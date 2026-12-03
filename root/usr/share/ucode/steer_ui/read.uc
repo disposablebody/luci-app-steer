@@ -30,7 +30,7 @@ export function coexist(p) {
 };
 export function source(p) {
     const before=p.rev(), result=before ? p.source() : null, spec=result?.code===0 ? decode(result.text) : null;
-    if (!before || type(spec)!='object' || before!==p.rev()) return {rev:null,spec:null,spec_error:'Не удалось прочитать стабильное исходное дерево spec.yaml.'};
+    if (!before || type(spec)!='object' || before!==p.rev()) return {rev:before===p.rev() ? before : null,spec:null,spec_error:'Не удалось прочитать стабильное исходное дерево spec.yaml.'};
     return {rev:before,spec};
 };
 export function mode(p,s) {
@@ -38,7 +38,7 @@ export function mode(p,s) {
     if (!s.spec) return ['no_source',fs.lstat(p.base+'/spec.json') ? 'Для записи нужен spec.yaml; миграция spec.json не выполняется.' : s.spec_error];
     const shared=coexist(p); if (shared) return shared;
     const v=p.ctl('version');
-    if (fs.lstat(p.base+'/spec.json') || (v && (v.code!==0 || v.spec_path!=p.base+'/spec.yaml')) || fs.lstat(p.base+'/.steer-ui-pending'))
+    if (fs.lstat(p.base+'/spec.json') || (!v && p.engine('running')===0) || (v && (v.code!==0 || v.spec_path!=p.base+'/spec.yaml')) || fs.lstat(p.base+'/.steer-ui-pending'))
         return ['readonly_unverified','Источник демона неоднозначен либо предыдущая запись не завершена.'];
     return ['write'];
 };
@@ -69,7 +69,7 @@ export function hosts(leases,ethers) {
 };
 export function core_error(code,v) {
     const msg={diag:'Не удалось получить диагностику.',status:'Не удалось получить состояние ядра.',explain:'Ядро не смогло объяснить маршрут.','dns-log':'Не удалось прочитать журнал DNS.',warp:'Команда WARP недоступна.'};
-    return fail(code,msg[code] ?? 'Ядро отклонило команду.',v?.stderr || (type(v?.error)=='string' ? v.error : null));
+    return fail(code,msg[code] ?? 'Ядро отклонило команду.',v?.stderr || v?.message || (type(v?.error)=='string' ? v.error : null));
 };
 export function reads(p) {
     let last=null;

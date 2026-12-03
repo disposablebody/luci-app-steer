@@ -111,6 +111,7 @@ export function apply(p,a) {
         if (p.rev()!==rev) return conflict();
         const tree=patch_tree(src.text,a.patch), body=tree.encode(tree.data), files=a.files ?? [];
         if (length(body)>MiB || type(files)!='array' || length(files)>32) return error('file');
+        if (!length(a.patch) && !length(files)) return {ok:true,rev};
         const tx=transaction(p), paths={}, seen={}, deadline=time()+20, marker=p.base+'/.steer-ui-pending';
         let marked=false, uncertain=false, result;
         try {
@@ -133,13 +134,19 @@ export function apply(p,a) {
             else if (p.rev()!==rev) result=conflict();
             else if (!permitted(p) || p.ctl('version')?.spec_path!=s.dst) result=error('readonly');
             else {
+                const candidate=tx.scratch(p.base);
+                if (!p.link(s.tmp,candidate)) die('io');
+                const candidateRev=p.sha(candidate); if (!candidateRev) die('io');
                 const prev=tx.stage('spec.yaml.prev'); if (!p.link(s.old,prev.tmp)) die('io');
                 const journal=tx.scratch(p.base);
                 if (!put(journal,sprintf('%J',tx.rows)) || !fs.rename(journal,marker)) die('io');
                 marked=true;
-                for (let row in tx.rows) tx.install(row);
+                tx.install(prev);
+                for (let row in tx.rows) if (row!==prev) tx.install(row);
                 uncertain=true; // Timeout/lost ACK is not proof of rejection.
-                const v=p.ctl('apply',[],s.dst);
+                if (p.rev()!==candidateRev) die('unknown');
+                const v=p.ctl('apply',[],candidate);
+                if (p.rev()!==candidateRev && !(v?.saved===false && p.rev()===rev)) die('unknown');
                 if (v?.code===0 && !v.error && v.saved===true && type(v.applied)=='bool') {
                     uncertain=false; result={ok:true,rev:p.rev(),...(v.stderr ? {warn:v.stderr} : {})};
                 } else if (v && v.saved===false && v.applied===false) {

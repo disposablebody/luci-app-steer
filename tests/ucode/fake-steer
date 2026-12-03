@@ -1,0 +1,24 @@
+#!/bin/sh
+# NDJSON protocol fixture for the actual platform adapter. Never touches host networking.
+set -eu
+case "$1" in
+ spec) test "$2 $3 $4 $5" = "source --json --spec $FIX/spec.yaml"; cat "$5";;
+ spec-schema) echo '{"properties":{"outputs":{"additionalProperties":{"x-variants":{"direct":{},"warp":{},"legacy":{"x-absent":"no"}}}}}}';;
+ version) echo '{"core":"2.3.0"}';;
+ plugin) echo '{"ok":true,"plugins":[{"id":"tgws","version":"1.0"}]}';;
+ ctl) test "$2 $3" = "--socket $FIX/steer.sock"; shift 3; cmd=$1; shift; code=0; extra=; stderr=; out='{}'
+ case "$cmd" in
+ version) extra=",\"spec_path\":\"$FIX/spec.yaml\"";;
+ check|apply) cat >"$FIX/last-$cmd"; if [ -e "$FIX/reject-$cmd" ]; then code=2; extra=',"applied":false,"saved":false'; stderr=refused; else extra=',"applied":true,"saved":true'; fi; [ ! -e "$FIX/lost-$cmd" ] || exit 1;;
+ status) out='{\"outputs\":{},\"channels\":[{\"bytes\":72}]}';;
+ diag) echo hit >>"$FIX/diags"; code=1; out='{\"warn\":1,\"fail\":1,\"checks\":[]}';;
+ explain) out="route $1";;
+ dns-log) out='{\"names\":[\"host.test\"],\"upstreams\":[]}';;
+ warp-caps) out='{\"ok\":true,\"actions\":[\"repair_reset\"]}';;
+ warp-action) test "$1" = cf; cat >"$FIX/last-warp"; out='{\"ok\":true,\"phase\":\"queued\"}';;
+ warp-status) test "$1" = cf; out='{\"ok\":true,\"phase\":\"ready\"}';;
+ warp-job) test $# = 2; out='{\"ok\":true,\"phase\":\"done\"}';;
+ reload) :;; *) exit 2;; esac
+ printf '{"v":1,"cmd":"%s","code":%s,"stdout":"%s","stderr":"%s"%s}\n' "$cmd" "$code" "$out" "$stderr" "$extra"; exit "$code";;
+ enabled) exit 0;; running) test ! -f "$FIX/stopped";;
+ start|stop|restart) if [ "$1" = stop ]; then touch "$FIX/stopped"; else rm -f "$FIX/stopped"; fi; echo "$1" >"$FIX/engine";; *) exit 2;; esac

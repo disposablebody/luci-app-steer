@@ -89,8 +89,9 @@ export function adapter(opts) {
         return r.code===0 ? 'sha256:'+split(r.text,' ')[0] : null;
     }
     function ctl(cmd, args, stdin) {
-        const r=run([cli,'ctl','--socket',base+'/steer.sock',cmd,...(args ?? [])],stdin,cmd=='apply' || cmd=='reload' ? 425 : cmd=='check' ? 125 : 10);
+        const r=run([cli,'ctl','--socket',base+'/steer.sock',cmd,...(args ?? [])],stdin,cmd=='apply' || cmd=='reload' ? 20 : 10);
         const v=decode(r.text);
+        if (v?.v===1 && type(v.error)=='string' && !v.cmd) return v;
         return v?.v===1 && v.cmd===cmd && v.code===r.code ? v : null;
     }
     return {base,cli,target,temp,sha,ctl,
@@ -98,7 +99,15 @@ export function adapter(opts) {
         rev:()=>target('spec.yaml') ? sha(base+'/spec.yaml') : null,
         source:()=>run([cli,'spec','source','--json','--spec',base+'/spec.yaml']),
         exec:args=>run([cli,...args]), engine:act=>run([init,act],null,30).code,
-        objects:()=>bus(), devices:()=>bus('network.device','status'),
+        objects:()=>bus(), devices:()=>{
+            const devices=bus('network.device','status');
+            // A WireGuard link may be reported merely as a generic netdevice.
+            for (let iface in (bus('network.interface','dump')?.interface ?? [])) {
+                const dev=devices?.[iface.l3_device];
+                if (dev && (iface.proto=='wireguard' || iface.proto=='amneziawg')) dev.devtype=iface.proto;
+            }
+            return devices;
+        },
         residue:()=>fs.lstat('/usr/libexec/rpcd/splify2')!=null,
         packages:()=>fs.stat('/usr/bin/apk') || fs.stat('/lib/apk/db/installed') ? {installed:apk_state()} : {opkg:local_text('/usr/lib/opkg/status')},
         lock:()=>{
@@ -115,7 +124,11 @@ export function adapter(opts) {
             return r.code===0 && st?.type=='file' && st.size>0 && st.size<=8*MiB;
         },
         link:(src,dst)=>run(['/bin/ln','-f',src,dst]).code===0,
-        schema:id=>decode(local_text((opts?.plugins ?? '/usr/lib/steer/plugins')+'/'+id+'/settings.schema.json')),
+        schema:id=>{
+            const dir=(opts?.plugins ?? '/usr/lib/steer/plugins')+'/'+id;
+            const rel=decode(local_text(dir+'/plugin.json'))?.splify2?.settings?.schema;
+            return safe_rel(rel) ? decode(local_text(dir+'/'+rel)) : null;
+        },
         packaged:()=>decode(local_text('/usr/share/steer-ui/catalog.json')),
         leases:()=>fs.readfile('/tmp/dhcp.leases',131072), ethers:()=>fs.readfile('/etc/ethers',131072)
     };
