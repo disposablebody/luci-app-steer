@@ -389,3 +389,7 @@ button.sr-svc:disabled { cursor: default; }
 .sr-chip-label { all: unset; cursor: pointer; }
 .sr-chip-label:hover { text-decoration: underline; text-underline-offset: 2px; }
 .sr-svc-qual { font-weight: 400; color: var(--an-text-muted); }
+/* Каталог — три колонки (как плитки на главной); на узком — две и одна */
+.sr-svc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1280px) { .sr-svc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .sr-svc-grid { grid-template-columns: minmax(0, 1fr); } }
