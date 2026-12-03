@@ -201,6 +201,9 @@ function Plugins() {
           {job.log && <pre class="sr-mono sr-joblog">{job.log}</pre>}
         </div>
       )}
+      {avail && !avail.length && (
+        <div class="sr-callout" style={{ marginBottom: 10 }}>Ставить нечего: в пакете ядра нет плагинов в комплекте, а подключённые репозитории их не дали (или их подпись не сходится с ключами ядра). Проверьте по SSH: <span class="sr-mono">steer plugin search</span>.</div>
+      )}
       <div class="sr-plugins">
         {rows.map((p) => {
           const m = meta(p.id)
