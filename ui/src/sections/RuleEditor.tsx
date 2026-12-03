@@ -1,0 +1,385 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { Icon } from '../icons'
+import { addFile, canWrite, edit, getStore, useStore } from '../store'
+import { CATEGORIES, arr, catalogServices, clientLabel, isConnection, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
+import type { Obj, Spec } from '../rpc'
+import { Block, Btn, Field, Modal, Seg, State, SvcIco, Switch } from '../ui/kit'
+import { Select } from '../ui/Select'
+
+export default function RuleEditor({ index, onBack, onIndex }: { index: number | 'new'; onBack: () => void; onIndex: (i: number) => void }) {
+  const st = useStore()
+  const created = useRef(false)
+  useEffect(() => {
+    if (index !== 'new') return
+    const d = getStore().draft
+    const firstConn = Object.entries(d?.outputs ?? {}).find(([, o]) => isConnection(o))?.[0] ?? 'direct'
+    edit((s) => { s.rules ??= []; s.rules.push({ name: 'Новое правило', to: [], out: firstConn }) })
+    created.current = true
+    onIndex((getStore().draft?.rules?.length ?? 1) - 1)
+  }, [index])
+  if (index === 'new' || !st.draft) return null
+  const rule = st.draft.rules?.[index]
+  if (!rule) return <div class="sr-empty">Правила нет. <Btn onClick={onBack}>К списку</Btn></div>
+  const w = canWrite()
+  const set = (fn: (r: Obj, d: Spec) => void) => edit((d) => fn(d.rules![index], d))
+  const leave = () => {
+    const r = getStore().draft?.rules?.[index]
+    if (created.current && r && !arr(r.to).length) edit((d) => { d.rules!.splice(index, 1) })
+    onBack()
+  }
+  const total = st.draft.rules?.length ?? 0
+
+  return (
+    <div>
+      <div class="sr-page-head" style={{ alignItems: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button type="button" class="sr-icon-btn" aria-label="Назад к правилам" onClick={leave}><Icon name="back" size={20} /></button>
+          <h1 class="sr-page-title">Правило {index + 1} из {total}</h1>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span class="sr-sec sr-small">{ruleOn(rule) ? 'включено' : 'выключено'}</span>
+          <Switch on={ruleOn(rule)} label="Правило включено" disabled={!w} onChange={(v) => set((r) => { if (v) delete r.enabled; else r.enabled = false })} />
+          <Btn onClick={leave}>Готово</Btn>
+        </div>
+      </div>
+
+      <div class="sr-cols">
+        <div class="sr-stack">
+          <Block title="Название">
+            <input value={str(rule.name)} disabled={!w} placeholder="Например: Видео и соцсети" onInput={(e) => set((r) => { r.name = (e.target as HTMLInputElement).value })} />
+          </Block>
+          <Who rule={rule} index={index} />
+          <Where rule={rule} index={index} />
+          <Advanced rule={rule} index={index} />
+        </div>
+        <What rule={rule} index={index} />
+      </div>
+    </div>
+  )
+}
+
+/* ── Кого касается ───────────────────────────────────────────────────────── */
+function Who({ rule, index }: { rule: Obj; index: number }) {
+  const st = useStore()
+  const w = canWrite()
+  const f = arr(rule.for).filter((x) => x !== 'lan')
+  const all = !f.length
+  const clients = Object.keys(st.draft?.clients ?? {})
+  const hosts = st.live?.hosts ?? []
+  const setFor = (list: string[]) => edit((d) => { const r = d.rules![index]; if (list.length) r.for = list; else delete r.for })
+  const addHost = (mac: string, name: string) => edit((d) => {
+    d.clients ??= {}
+    const ex = Object.entries(d.clients).find(([, c]) => arr(c.mac).map((m) => m.toLowerCase()).includes(mac.toLowerCase()))
+    const id = ex ? ex[0] : uniqueKey(safeId(name || mac, 'dev'), d.clients)
+    if (!ex) d.clients[id] = { mac: [mac], title: name || mac }
+    const r = d.rules![index]; const cur = arr(r.for).filter((x) => x !== 'lan')
+    if (!cur.includes(id)) r.for = [...cur, id]
+  })
+  const [pick, setPick] = useState(false)
+  return (
+    <Block title="Кого касается">
+      <Seg full value={all ? 'all' : 'some'} disabled={!w} options={[{ v: 'all', label: 'Все устройства в сети' }, { v: 'some', label: 'Только выбранные' }]}
+        onChange={(v) => { if (v === 'all') setFor([]); else setPick(true) }} />
+      {!all && (
+        <div class="sr-chips" style={{ marginTop: 12 }}>
+          {f.map((c) => <span class="sr-chip" key={c}>{clientLabel(c, st.draft, st.live)}{w && <button type="button" aria-label="Убрать" onClick={() => setFor(f.filter((x) => x !== c))}><Icon name="x" size={12} /></button>}</span>)}
+          {w && <Btn sm icon="plus" onClick={() => setPick(true)}>Устройство</Btn>}
+        </div>
+      )}
+      {pick && (
+        <Modal title="Какие устройства" onClose={() => setPick(false)}>
+          {clients.length > 0 && <p class="sr-small sr-sec" style={{ marginBottom: 8 }}>Группы и устройства из настроек</p>}
+          <div class="sr-pick">
+            {clients.map((c) => (
+              <button type="button" key={c} aria-pressed={f.includes(c)} onClick={() => setFor(f.includes(c) ? f.filter((x) => x !== c) : [...f, c])}>
+                <span class="sr-radio" />{clientLabel(c, st.draft, st.live)}<span class="sr-pick-meta">{arr(st.draft?.clients?.[c]?.mac).join(', ') || arr(st.draft?.clients?.[c]?.ip).join(', ')}</span>
+              </button>
+            ))}
+          </div>
+          <p class="sr-small sr-sec" style={{ margin: '14px 0 8px' }}>Сейчас в сети</p>
+          <div class="sr-pick">
+            {hosts.length ? hosts.map((h) => (
+              <button type="button" key={h.mac} aria-pressed={false} onClick={() => addHost(h.mac, h.name)}>
+                <span class="sr-radio" />{h.name || h.mac}<span class="sr-pick-meta">{h.ip} · {h.mac}</span>
+              </button>
+            )) : <span class="sr-muted sr-small">Роутер не видит устройств (нет аренд DHCP).</span>}
+          </div>
+          <div style={{ marginTop: 14, textAlign: 'right' }}><Btn kind="primary" onClick={() => setPick(false)}>Готово</Btn></div>
+        </Modal>
+      )}
+    </Block>
+  )
+}
+
+/* ── Куда ────────────────────────────────────────────────────────────────── */
+function Where({ rule, index }: { rule: Obj; index: number }) {
+  const st = useStore()
+  const w = canWrite()
+  const outs = Object.entries(st.draft?.outputs ?? {})
+  const order = [...outs.filter(([, o]) => str(o.kind) === 'direct'), ...outs.filter(([, o]) => isConnection(o)), ...outs.filter(([, o]) => str(o.kind) === 'block')]
+  const cur = str(rule.out)
+  const s = outState(cur, st.draft?.outputs?.[cur], st.live)
+  return (
+    <Block title="Куда — через что пустить">
+      <div class="sr-pick">
+        {order.map(([name, o]) => {
+          const os = outState(name, o, st.live)
+          return (
+            <button type="button" key={name} aria-pressed={cur === name} disabled={!w} onClick={() => edit((d) => { d.rules![index].out = name })}>
+              <span class="sr-radio" /><span>{outTitle(name, o)}</span><span class="sr-badge">{kindLabel(o)}</span>
+              <span class="sr-pick-meta"><State tone={os.tone} text={os.text} /></span>
+            </button>
+          )
+        })}
+        {!order.length && <span class="sr-muted sr-small">Нет ни одного выхода. Добавьте подключение на доске.</span>}
+      </div>
+      {cur && s.tone === 'bad' && <p class="sr-callout" style={{ marginTop: 10 }}>Это подключение сейчас не отвечает — трафик правила не пойдёт, пока оно не поднимется.</p>}
+    </Block>
+  )
+}
+
+/* ── Расширенное ─────────────────────────────────────────────────────────── */
+function Advanced({ rule, index }: { rule: Obj; index: number }) {
+  const st = useStore()
+  const w = canWrite()
+  const set = (k: string, v: unknown) => edit((d) => { const r = d.rules![index]; if (v === undefined || v === '') delete r[k]; else r[k] = v as never })
+  const ups = Object.keys((st.draft?.dns?.upstreams as Obj | undefined) ?? {})
+  const dns = typeof rule.dns === 'string' ? rule.dns : rule.dns ? '__inline' : ''
+  return (
+    <Block>
+      <details class="sr-details">
+        <summary><Icon name="chevron" size={16} />Расширенное <span class="sr-muted sr-small">— торренты, QUIC, IPv6, DNS, область</span></summary>
+        <div class="sr-form" style={{ marginTop: 14 }}>
+          <div class="sr-form-2">
+            <Field label="Торренты" hint="Что делать с BitTorrent этого правила">
+              <Select disabled={!w} value={str(rule.torrent)} onChange={(e) => set('torrent', (e.target as HTMLSelectElement).value)}>
+                <option value="">как весь трафик правила</option><option value="direct">напрямую</option><option value="block">блокировать</option>
+              </Select>
+            </Field>
+            <Field label="QUIC (HTTP/3)" hint="Блок заставляет браузер перейти на TCP">
+              <Select disabled={!w} value={str(rule.quic)} onChange={(e) => set('quic', (e.target as HTMLSelectElement).value)}>
+                <option value="">пропускать</option><option value="block">блокировать</option>
+              </Select>
+            </Field>
+            <Field label="Семейство IP">
+              <Select disabled={!w} value={str(rule.family)} onChange={(e) => set('family', (e.target as HTMLSelectElement).value ? Number((e.target as HTMLSelectElement).value) : undefined)}>
+                <option value="">IPv4 и IPv6</option><option value="4">только IPv4</option><option value="6">только IPv6</option>
+              </Select>
+            </Field>
+            <Field label="Если семейства нет у выхода">
+              <Select disabled={!w} value={str(rule.on_family_unavailable)} onChange={(e) => set('on_family_unavailable', (e.target as HTMLSelectElement).value)}>
+                <option value="">по умолчанию</option><option value="drop">не пускать</option><option value="direct">напрямую</option>
+              </Select>
+            </Field>
+            <Field label="Режим доменов" hint="Пусто — общий режим со страницы DNS">
+              <Select disabled={!w} value={str(rule.resolve)} onChange={(e) => set('resolve', (e.target as HTMLSelectElement).value)}>
+                <option value="">как в DNS</option><option value="fakeip">точнее по доменам (fake-IP)</option><option value="realip">настоящие адреса (real-IP)</option>
+              </Select>
+            </Field>
+            <Field label="Область" hint="«Устройство» — весь трафик выбранных устройств мимо остальных правил">
+              <Select disabled={!w} value={str(rule.scope)} onChange={(e) => set('scope', (e.target as HTMLSelectElement).value)}>
+                <option value="">обычная</option><option value="device">устройство</option>
+              </Select>
+            </Field>
+          </div>
+          <Field label="DNS для имён этого правила">
+            <Select disabled={!w || dns === '__inline'} value={dns} onChange={(e) => set('dns', (e.target as HTMLSelectElement).value)}>
+              <option value="">общий (страница DNS)</option>
+              {ups.map((u) => <option key={u} value={u}>{u}</option>)}
+              {dns === '__inline' && <option value="__inline">задан прямо в правиле</option>}
+            </Select>
+          </Field>
+        </div>
+      </details>
+    </Block>
+  )
+}
+
+/* ── Что перенаправляем: чипы, плитки ZM, свой список, по URL ─────────────── */
+function What({ rule, index }: { rule: Obj; index: number }) {
+  const st = useStore()
+  const w = canWrite()
+  const spec = st.draft!
+  const svcs = useMemo(() => catalogServices(st.catalog), [st.catalog])
+  const to = arr(rule.to)
+  const all = to.includes('all')
+  const onSvc = (s: Svc) => to.some((t) => serviceOfList(t, spec.lists?.[t], svcs)?.id === s.id)
+  const [cat, setCat] = useState('all')
+  const [q, setQ] = useState('')
+  const [showAll, setShowAll] = useState(false)
+  const [find, setFind] = useState(false)
+  const [info, setInfo] = useState<Svc | null>(null)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setFind(true) } }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [])
+
+  const toggle = (s: Svc) => {
+    if (onSvc(s)) {
+      edit((d) => {
+        const r = d.rules![index]
+        r.to = arr(r.to).filter((t) => serviceOfList(t, d.lists?.[t], svcs)?.id !== s.id)
+        cleanupLists(d)
+      })
+      return
+    }
+    const e = s.entry!
+    const name = listNameFor(s)
+    edit((d) => {
+      d.lists ??= {}
+      if (!d.lists[name]) d.lists[name] = listObjFor(e)
+      const r = d.rules![index]
+      r.to = [...arr(r.to).filter((t) => t !== 'all'), name]
+    })
+    if (!e.present && e.url) addFile({ path: 'lists/' + e.file, url: e.url })
+  }
+  const remove = (t: string) => edit((d) => { const r = d.rules![index]; r.to = arr(r.to).filter((x) => x !== t); cleanupLists(d) })
+
+  const filtered = svcs.filter((s) => (cat === 'all' || s.category === cat) && (!q || s.name.toLowerCase().includes(q.toLowerCase())))
+  const sorted = [...filtered.filter(onSvc), ...filtered.filter((s) => !onSvc(s))]
+  const visible = showAll || q || cat !== 'all' ? sorted : sorted.slice(0, 16)
+  const cats = CATEGORIES.filter((c) => svcs.some((s) => s.category === c.id))
+
+  return (
+    <div class="sr-stack">
+      <Block title="Что перенаправляем" note={all ? 'Весь трафик выбранных устройств' : `${to.length} выбрано`}
+        actions={<Btn sm icon="search" onClick={() => setFind(true)}>Найти сайт или IP <span class="sr-kbd">Ctrl+K</span></Btn>}>
+        <div class="sr-chips" style={{ marginBottom: 14 }}>
+          {to.map((t) => { const l = listLabel(t, spec, svcs); return <span class="sr-chip" key={t}><SvcIco sm color={l.color} mark={l.mark} />{l.label}{w && <button type="button" aria-label={`Убрать ${l.label}`} onClick={() => remove(t)}><Icon name="x" size={12} /></button>}</span> })}
+          {!to.length && <span class="sr-muted sr-small">Пока ничего — выберите сервисы ниже или «Весь трафик».</span>}
+          {w && !all && <Btn sm onClick={() => edit((d) => { d.rules![index].to = ['all'] })}>Весь трафик</Btn>}
+        </div>
+
+        <div class="sr-search" style={{ marginBottom: 10 }}><Icon name="search" size={16} /><input value={q} placeholder={`Фильтр по названию — ${svcs.length} в каталоге`} onInput={(e) => setQ((e.target as HTMLInputElement).value)} /></div>
+        <div class="sr-cat-bar" style={{ marginBottom: 12 }}>
+          <button type="button" aria-pressed={cat === 'all'} onClick={() => setCat('all')}>Все</button>
+          {cats.map((c) => <button type="button" key={c.id} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>{c.label}</button>)}
+          {svcs.some((s) => s.category === 'other') && <button type="button" aria-pressed={cat === 'other'} onClick={() => setCat('other')}>Другое</button>}
+        </div>
+        {!st.catalog ? <p class="sr-muted sr-small">Каталог списков загружается…</p> : (
+          <div class="sr-svc-grid">
+            {visible.map((s) => <SvcTile key={s.id} s={s} on={onSvc(s)} disabled={!w} onToggle={() => toggle(s)} onInfo={() => setInfo(s)} />)}
+          </div>
+        )}
+        {!showAll && !q && cat === 'all' && sorted.length > visible.length && (
+          <div style={{ marginTop: 10 }}><Btn sm kind="ghost" onClick={() => setShowAll(true)}>Показать весь каталог ({sorted.length})</Btn></div>
+        )}
+      </Block>
+      <OwnList index={index} rule={rule} />
+      {find && <FindModal svcs={svcs} onSvc={onSvc} toggle={toggle} onClose={() => setFind(false)} />}
+      {info && <SvcInfo s={info} onClose={() => setInfo(null)} />}
+    </div>
+  )
+}
+
+function SvcTile({ s, on, disabled, onToggle, onInfo }: { s: Svc; on: boolean; disabled: boolean; onToggle: () => void; onInfo: () => void }) {
+  const kind = s.entry?.format === 'prefixes' ? 'адреса' : s.entry?.format === 'srs' ? 'набор SRS' : 'домены'
+  return (
+    <div class={`sr-svc${on ? ' on' : ''}`}>
+      <SvcIco color={s.color} mark={s.mark} />
+      <span class="sr-svc-name">{s.name}<small>{kind}{s.entry?.present === false ? ' · скачается' : ''}</small></span>
+      <button type="button" class="sr-icon-btn" aria-label={`Состав: ${s.name}`} title="Состав" onClick={onInfo}><Icon name="list" size={15} /></button>
+      <Switch on={on} label={s.name} disabled={disabled} onChange={onToggle} />
+    </div>
+  )
+}
+
+function SvcInfo({ s, onClose }: { s: Svc; onClose: () => void }) {
+  const e = s.entry
+  const dom = (e as unknown as { domains?: string[] })?.domains ?? []
+  return (
+    <Modal title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}><SvcIco color={s.color} mark={s.mark} />{s.name}</span>} onClose={onClose}>
+      <div class="sr-form">
+        <div class="sr-small sr-sec">Источник: {e?.source || '—'} · формат: {e?.format}{e?.count ? ` · записей: ${e.count}` : ''}</div>
+        {dom.length ? <div class="sr-chips">{dom.slice(0, 80).map((d) => <span class="sr-chip sr-mono" key={d}>{d}</span>)}{dom.length > 80 && <span class="sr-more">ещё {dom.length - 80}</span>}</div>
+          : <p class="sr-muted sr-small">Полный состав набора хранится в файле на роутере{e?.present === false ? ' и скачается при применении' : ''}.</p>}
+        {e?.url && <div class="sr-mono sr-muted" style={{ wordBreak: 'break-all' }}>{e.url}</div>}
+      </div>
+    </Modal>
+  )
+}
+
+function FindModal({ svcs, onSvc, toggle, onClose }: { svcs: Svc[]; onSvc: (s: Svc) => boolean; toggle: (s: Svc) => void; onClose: () => void }) {
+  const [q, setQ] = useState('')
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => { ref.current?.focus() }, [])
+  const needle = q.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
+  const hits = needle ? svcs.filter((s) => {
+    const dom = (s.entry as unknown as { domains?: string[] })?.domains ?? []
+    return s.name.toLowerCase().includes(needle) || dom.some((d) => needle === d || needle.endsWith('.' + d) || d.includes(needle))
+  }) : []
+  return (
+    <Modal title="Найти сайт или IP" onClose={onClose}>
+      <div class="sr-search"><Icon name="search" size={16} /><input ref={ref} value={q} placeholder="discord.com, youtube или IP" onInput={(e) => setQ((e.target as HTMLInputElement).value)} /></div>
+      <p class="sr-small sr-muted" style={{ margin: '10px 0' }}>{needle ? `Найдено: ${hits.length}` : 'Ищу по названию сервиса и по известным доменам каталога.'}</p>
+      <div class="sr-svc-grid">
+        {hits.map((s) => <SvcTile key={s.id} s={s} on={onSvc(s)} disabled={!canWrite()} onToggle={() => toggle(s)} onInfo={() => {}} />)}
+      </div>
+    </Modal>
+  )
+}
+
+/* Свой список и списки по URL */
+function OwnList({ index, rule }: { index: number; rule: Obj }) {
+  const w = canWrite()
+  const [text, setText] = useState('')
+  const [url, setUrl] = useState('')
+  const name = `user_${safeId(str(rule.name) || `rule${index + 1}`, 'r')}`
+  const addText = () => {
+    const lines = text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean)
+    if (!lines.length) return
+    const ip = lines.filter((l) => /^[0-9a-f:.]+(\/\d+)?$/i.test(l) && /[.:]/.test(l) && !/[a-z]{2,}/i.test(l.replace(/[a-f]/gi, '')))
+    const dom = lines.filter((l) => !ip.includes(l))
+    edit((d) => {
+      d.lists ??= {}
+      const id = uniqueKey(name, d.lists)
+      const l: Obj = { title: `Свой список: ${str(rule.name) || index + 1}` }
+      if (dom.length) { l.domains_file = [`lists/user/${id}.lst`]; addFile({ path: `lists/user/${id}.lst`, text: dom.join('\n') + '\n' }) }
+      if (ip.length) { l.prefixes_file = [`lists/user/${id}.ip.lst`]; addFile({ path: `lists/user/${id}.ip.lst`, text: ip.join('\n') + '\n' }) }
+      d.lists[id] = l
+      const r = d.rules![index]; r.to = [...arr(r.to).filter((t) => t !== 'all'), id]
+    })
+    setText('')
+  }
+  const addUrl = () => {
+    const u = url.trim()
+    if (!/^https:\/\/\S+$/.test(u)) return
+    const srs = /\.srs(\?|$)/.test(u)
+    edit((d) => {
+      d.lists ??= {}
+      const id = uniqueKey(`url_${safeId(u.split('/').pop()!.replace(/\.(srs|lst|txt)$/, ''), 'u')}`, d.lists)
+      const path = `lists/url/${id}${srs ? '.srs' : '.lst'}`
+      d.lists[id] = { title: u.split('/').pop() || id, ...(srs ? { srs: [path] } : { domains_file: [path] }) }
+      addFile({ path, url: u })
+      const r = d.rules![index]; r.to = [...arr(r.to).filter((t) => t !== 'all'), id]
+    })
+    setUrl('')
+  }
+  return (
+    <Block title="Свой список">
+      <details class="sr-details">
+        <summary><Icon name="chevron" size={16} />Свои домены и адреса</summary>
+        <div class="sr-form" style={{ marginTop: 10 }}>
+          <textarea rows={5} disabled={!w} value={text} placeholder={'example.com\nchat.example.org\n203.0.113.0/24'} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+          <div><Btn sm kind="primary" disabled={!w || !text.trim()} onClick={addText}>Добавить в правило</Btn> <span class="sr-small sr-muted">Домены и подсети — по одному в строке; поддомены входят сами.</span></div>
+        </div>
+      </details>
+      <details class="sr-details" style={{ marginTop: 8 }}>
+        <summary><Icon name="chevron" size={16} />Список по ссылке</summary>
+        <div class="sr-form" style={{ marginTop: 10 }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input disabled={!w} value={url} placeholder="https://…/list.lst или …/rules.srs" onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
+            <Btn sm kind="primary" disabled={!w || !/^https:\/\/\S+$/.test(url.trim())} onClick={addUrl}>Добавить</Btn>
+          </div>
+          <span class="sr-small sr-muted">Только https. Роутер скачает список при применении.</span>
+        </div>
+      </details>
+    </Block>
+  )
+}
+
+/** Списки каталога (cat_*), на которые больше не ссылается ни одно правило, убираются из спеки. */
+function cleanupLists(d: Spec) {
+  const used = new Set((d.rules ?? []).flatMap((r) => arr(r.to)))
+  for (const k of Object.keys(d.lists ?? {})) if (k.startsWith('cat_') && !used.has(k)) delete d.lists![k]
+}

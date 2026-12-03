@@ -1,0 +1,122 @@
+import { useState } from 'preact/hooks'
+import { Icon } from '../icons'
+import { canWrite, edit, useStore } from '../store'
+import { arr, bytes, catalogServices, forLabel, isConnection, kindLabel, listLabel, outBytes, outState, outTitle, ruleOn, str } from '../model'
+import { rpc, type Obj } from '../rpc'
+import { Block, Btn, Dot, IconBtn, Page, State, SvcIco, Switch } from '../ui/kit'
+import RuleEditor from './RuleEditor'
+import ConnEditor from './ConnEditor'
+import { ConnCard } from './ConnCard'
+
+type View = { page: 'board' } | { page: 'rule'; index: number | 'new' } | { page: 'conn'; name: string | null }
+
+export default function Rules() {
+  const [view, setView] = useState<View>({ page: 'board' })
+  const back = () => setView({ page: 'board' })
+  if (view.page === 'rule') return <RuleEditor index={view.index} onBack={back} onIndex={(i) => setView({ page: 'rule', index: i })} />
+  if (view.page === 'conn') return <ConnEditor name={view.name} onBack={back} />
+  return <Board open={setView} />
+}
+
+function Board({ open }: { open: (v: View) => void }) {
+  const st = useStore()
+  const spec = st.draft
+  const outs = spec?.outputs ?? {}
+  const conns = Object.entries(outs).filter(([, o]) => isConnection(o))
+  const rules = spec?.rules ?? []
+  const svcs = catalogServices(st.catalog)
+  const w = canWrite()
+  const [drag, setDrag] = useState<number | null>(null)
+  const [over, setOver] = useState<number | null>(null)
+  const [more, setMore] = useState<Record<string, boolean>>(() => JSON.parse(sessionStorage.getItem('steer-ui:more') || '{}'))
+  const toggleMore = (k: string) => { const m = { ...more, [k]: !more[k] }; setMore(m); sessionStorage.setItem('steer-ui:more', JSON.stringify(m)) }
+  const connsShown = more.conns ? conns : conns.slice(0, 3)
+  const rulesShown = more.rules ? rules : rules.slice(0, 3)
+  const move = (from: number, to: number) => edit((d) => { const r = d.rules!; const [x] = r.splice(from, 1); r.splice(to, 0, x) })
+
+  return (
+    <Page title="Правила и VPN" sub="Правила проверяются сверху вниз — срабатывает первое совпавшее." actions={<Explain />}>
+      <Block title="Подключения" count={conns.length} actions={w && <Btn sm icon="plus" title="WireGuard, AmneziaWG, VLESS, подписка, группа" onClick={() => open({ page: 'conn', name: null })}>Подключение</Btn>}>
+        <div class="sr-grid sr-grid-3">
+          {connsShown.map(([name, o]) => <ConnCard key={name} name={name} o={o} live={st.live} names={conns.map(([n]) => n)} used={rules.filter((r) => str(r.out) === name).length} onOpen={() => open({ page: 'conn', name })} />)}
+        </div>
+        {conns.length > 3 && <button type="button" class="sr-more-row" onClick={() => toggleMore('conns')}><Icon name={more.conns ? 'up' : 'down'} size={14} />{more.conns ? 'Свернуть' : `Показать ещё ${conns.length - 3}`}</button>}
+      </Block>
+
+      <Block title="Правила" count={rules.length} actions={w && <Btn sm icon="plus" onClick={() => open({ page: 'rule', index: 'new' })}>Правило</Btn>}>
+        <div class="sr-grid sr-grid-3">
+          {rulesShown.map((r, i) => {
+            const on = ruleOn(r)
+            const out = str(r.out)
+            const o = outs[out]
+            const s = outState(out, o, st.live)
+            const to = arr(r.to)
+            const shown = to.slice(0, 2)
+            const b = channelBytes(r, i, st)
+            return (
+              <div key={i} class={`sr-tile sr-rule${on ? '' : ' off'}${drag === i ? ' dragging' : ''}${over === i && drag !== null && drag !== i ? ' drop' : ''}`}
+                draggable={w} onDragStart={() => setDrag(i)} onDragEnd={() => { setDrag(null); setOver(null) }}
+                onDragOver={(e) => { e.preventDefault(); setOver(i) }} onDrop={() => { if (drag !== null && drag !== i) move(drag, i); setDrag(null); setOver(null) }}>
+                <button type="button" class="sr-open" aria-label={`Открыть правило: ${str(r.name) || i + 1}`} onClick={() => open({ page: 'rule', index: i })} />
+                <div class="sr-tile-top">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    {w && <span class="sr-grip sr-above" title="Перетащите, чтобы поменять порядок"><Icon name="grip" size={16} /></span>}
+                    <span class="sr-rule-num">{i + 1}</span>
+                    <span class="sr-tile-name">{str(r.name) || `Правило ${i + 1}`}</span>
+                  </div>
+                  <span class="sr-above" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                    <Switch on={on} label="Правило включено" disabled={!w} onChange={(v) => edit((d) => { if (v) delete d.rules![i].enabled; else d.rules![i].enabled = false })} /></span>
+                </div>
+                <div class="sr-rule-out"><Icon name="arrow" size={14} style={{ color: 'var(--an-text-muted)' }} />
+                  {o ? <><Dot tone={on ? s.tone : 'idle'} /><b>{outTitle(out, o)}</b><span class="sr-muted">{forLabel(r, spec, st.live)}</span></> : <span class="sr-state bad">выход «{out}» не найден</span>}
+                </div>
+                <div class="sr-chips">
+                  {shown.map((t) => { const l = listLabel(t, spec, svcs); return <span class="sr-chip" key={t}><SvcIco sm color={l.color} mark={l.mark} />{l.label}</span> })}
+                  {to.length > shown.length && <span class="sr-more">ещё {to.length - shown.length}</span>}
+                  {!to.length && <span class="sr-muted sr-small">ничего не выбрано</span>}
+                </div>
+                <div class="sr-tile-foot"><span>{b ? `↓ ${bytes(b.down)} ↑ ${bytes(b.up)}` : 'нет трафика'}</span>
+                  {w && <span class="sr-rule-tools sr-above">
+                      <IconBtn icon="up" label="Выше" disabled={i === 0} onClick={() => move(i, i - 1)} />
+                      <IconBtn icon="down" label="Ниже" disabled={i === rules.length - 1} onClick={() => move(i, i + 1)} />
+                      <IconBtn icon="trash" label="Удалить правило" onClick={() => { if (confirm(`Удалить правило «${str(r.name) || i + 1}»?`)) edit((d) => { d.rules!.splice(i, 1) }) }} />
+                    </span>}</div>
+                            </div>
+            )
+          })}
+        </div>
+        {rules.length > 3 && <button type="button" class="sr-more-row" onClick={() => toggleMore('rules')}><Icon name={more.rules ? 'up' : 'down'} size={14} />{more.rules ? 'Свернуть' : `Показать ещё ${rules.length - 3}`}</button>}
+      </Block>
+
+    </Page>
+  )
+}
+
+function channelBytes(r: Obj, _i: number, st: ReturnType<typeof useStore>) {
+  const name = str(r.name)
+  let down = 0, up = 0, hit = false
+  for (const c of st.live?.status?.channels ?? []) if (name && c.channels?.includes(name)) { hit = true; up += c.bytes ?? 0; down += c.down_bytes ?? 0 }
+  return hit ? { down, up } : null
+}
+
+function Explain() {
+  const [q, setQ] = useState('')
+  const [res, setRes] = useState<{ text: string } | { error: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const run = async (e: Event) => {
+    e.preventDefault()
+    if (!q.trim()) return
+    setBusy(true)
+    try { setRes(await rpc.explain(q.trim())) } catch (err) { setRes({ error: err instanceof Error ? err.message : String(err) }) }
+    setBusy(false)
+  }
+  return (
+    <div style={{ position: 'relative' }}>
+      <form class="sr-explain" onSubmit={run} title="Какое правило и подключение сработают для сайта или IP (по применённой настройке)">
+        <div class="sr-search"><Icon name="search" size={16} /><input value={q} onInput={(e) => { setQ((e.target as HTMLInputElement).value); setRes(null) }} placeholder="Куда пойдёт: youtube.com, 1.1.1.1" /></div>
+        <Btn type="submit" disabled={busy || !q.trim()}>Проверить</Btn>
+      </form>
+      {res && <pre class="sr-mono sr-explain-res" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 6, zIndex: 5, minWidth: '100%', color: 'error' in res ? 'var(--an-danger-ink)' : undefined }} onClick={() => setRes(null)}>{'error' in res ? res.error : res.text}</pre>}
+    </div>
+  )
+}

@@ -1,0 +1,179 @@
+import { useEffect, useState } from 'preact/hooks'
+import { Icon } from '../icons'
+import { canWrite, load, useStore } from '../store'
+import { str } from '../model'
+import { rpc, type Check, type Diag } from '../rpc'
+import { Block, Btn, IconBtn, Page, State, SvcIco } from '../ui/kit'
+import pkg from '../../package.json'
+
+/* Плагины ядра, которые знает панель: что дают человеку. Порядок — по пользе. */
+const PLUGINS: { id: string; name: string; text: string; color: string; mark: string }[] = [
+  { id: 'vless', name: 'VLESS', text: 'Подписки и узлы VLESS (Reality, XHTTP, gRPC)', color: '#5e72e4', mark: 'VL' },
+  { id: 'warpbox', name: 'WARP', text: 'Cloudflare WARP с подбором точек', color: '#f38020', mark: 'CF' },
+  { id: 'tgws', name: 'Мост Telegram', text: 'Telegram через Cloudflare без прокси', color: '#229ed9', mark: 'TG' },
+  { id: 'awg', name: 'AmneziaWG', text: 'Модуль ядра WireGuard/AmneziaWG', color: '#88171a', mark: 'WG' },
+  { id: 'hysteria2', name: 'Hysteria2', text: 'Протокол по QUIC', color: '#8b5cf6', mark: 'HY' },
+  { id: 'proxy', name: 'Прокси', text: 'Trojan, Shadowsocks, VMess, SOCKS, HTTP', color: '#0ea5e9', mark: 'PX' },
+  { id: 'xsteer', name: 'xsteer', text: 'Свой туннель steer', color: '#334155', mark: 'XS' },
+  { id: 'obfs', name: 'Обфускация', text: 'WireGuard поверх поддельного TCP', color: '#64748b', mark: 'OB' },
+]
+const TONE: Record<string, 'bad' | 'warn' | 'ok' | 'idle'> = { fail: 'bad', warn: 'warn', note: 'idle', ok: 'ok' }
+
+export default function Settings() {
+  const st = useStore()
+  const [diag, setDiag] = useState<Diag | null>(null)
+  const [dErr, setDErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    setBusy(true); setDErr('')
+    try { setDiag(await rpc.diag()) } catch (e) { setDErr(e instanceof Error ? e.message : String(e)) }
+    setBusy(false)
+  }
+  useEffect(() => { void run() }, [])
+  return (
+    <Page title="Настройки и диагностика" sub="Что не так с роутером прямо сейчас, ядро steer, плагины и списки сайтов.">
+      <div class="sr-cols sr-cols-wide">
+        <div class="sr-stack">
+          <Health diag={diag} err={dErr} busy={busy} onRun={() => void run()} />
+          <Plugins />
+        </div>
+        <div class="sr-stack">
+          <Engine />
+          <Lists />
+          <Block title="SteerUI">
+            <div class="sr-kv"><span>Версия панели</span><b>{pkg.version}</b></div>
+            <div class="sr-kv"><span>Режим</span><b>{st.state?.mode === 'write' ? 'изменения разрешены' : 'только просмотр'}</b></div>
+            <div class="sr-kv"><span>Ревизия настроек</span><b class="sr-mono">{str(st.state?.rev).replace(/^sha256:/, '').slice(0, 12) || '—'}</b></div>
+          </Block>
+        </div>
+      </div>
+    </Page>
+  )
+}
+
+/* ── Здоровье: проблемы первыми, остальное свёрнуто ───────────────────────── */
+function Health({ diag, err, busy, onRun }: { diag: Diag | null; err: string; busy: boolean; onRun: () => void }) {
+  const [showOk, setShowOk] = useState(false)
+  const checks = diag?.checks ?? []
+  const order = (c: Check) => ({ fail: 0, warn: 1, note: 2, ok: 3 } as Record<string, number>)[c.verdict] ?? 2
+  const sorted = [...checks].sort((a, b) => order(a) - order(b))
+  const bad = sorted.filter((c) => c.verdict === 'fail' || c.verdict === 'warn')
+  const notes = sorted.filter((c) => c.verdict === 'note')
+  const ok = sorted.filter((c) => c.verdict === 'ok')
+  const head = !diag ? (err ? ['bad', 'не удалось проверить'] : ['idle', 'проверяю…'])
+    : diag.fail ? ['bad', `проблем: ${diag.fail}${diag.warn ? `, предупреждений: ${diag.warn}` : ''}`]
+    : diag.warn ? ['warn', `предупреждений: ${diag.warn}`] : ['ok', 'всё в порядке']
+  return (
+    <Block title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>Диагностика<State tone={head[0] as never} text={head[1]} /></span>}
+      actions={<Btn sm icon="refresh" disabled={busy} onClick={onRun}>{busy ? 'Проверяю…' : 'Проверить снова'}</Btn>}>
+      {err && <div class="sr-callout bad">{err}</div>}
+      {[...bad, ...notes].map((c, i) => <CheckRow key={c.id + i} c={c} />)}
+      {diag && !bad.length && !notes.length && <p class="sr-small sr-sec">Ни одной проблемы — steer перехватывает трафик, DNS и выходы работают.</p>}
+      {ok.length > 0 && (
+        <>
+          <button type="button" class="sr-more-row" onClick={() => setShowOk(!showOk)}>
+            <Icon name={showOk ? 'up' : 'check'} size={14} />{showOk ? 'Свернуть' : `Всё остальное в порядке (${ok.length})`}
+          </button>
+          {showOk && ok.map((c, i) => <CheckRow key={c.id + i} c={c} />)}
+        </>
+      )}
+    </Block>
+  )
+}
+function CheckRow({ c }: { c: Check }) {
+  const tone = TONE[c.verdict] ?? 'idle'
+  return (
+    <div class={`sr-check sr-check-${tone}`}>
+      <span class="sr-check-ico"><Icon name={tone === 'ok' ? 'check' : tone === 'idle' ? 'info' : 'shield'} size={16} /></span>
+      <div><div class="sr-check-what">{c.what || c.id}</div>{c.why && <div class="sr-check-why">{c.why}</div>}</div>
+    </div>
+  )
+}
+
+/* ── Ядро ─────────────────────────────────────────────────────────────────── */
+function Engine() {
+  const st = useStore()
+  const core = st.state?.core
+  const w = canWrite()
+  const [busy, setBusy] = useState('')
+  const [err, setErr] = useState('')
+  const act = async (a: 'start' | 'stop' | 'restart') => {
+    if (a === 'stop' && !confirm('Остановить steer? Правила перестанут работать, трафик пойдёт обычным путём.')) return
+    setBusy(a); setErr('')
+    try { await rpc.engine(a); await load(true) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    setBusy('')
+  }
+  return (
+    <Block title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>Ядро steer
+      {core && <State tone={core.running ? 'ok' : 'bad'} text={core.running ? 'работает' : 'остановлено'} />}</span>}>
+      <div class="sr-kv"><span>Версия</span><b>{core?.version ?? 'не найдено'}</b></div>
+      <div class="sr-kv"><span>Запуск при загрузке</span><b>{core ? (core.enabled ? 'да' : 'нет') : '—'}</b></div>
+      {err && <div class="sr-callout bad" style={{ marginTop: 8 }}>{err}</div>}
+      {w && core && (
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+          {core.running ? <>
+            <Btn sm icon="refresh" disabled={!!busy} onClick={() => void act('restart')}>{busy === 'restart' ? 'Перезапускаю…' : 'Перезапустить'}</Btn>
+            <Btn sm kind="danger" icon="power" disabled={!!busy} onClick={() => void act('stop')}>{busy === 'stop' ? 'Останавливаю…' : 'Остановить'}</Btn>
+          </> : <Btn sm kind="primary" icon="power" disabled={!!busy} onClick={() => void act('start')}>{busy === 'start' ? 'Запускаю…' : 'Запустить'}</Btn>}
+        </div>
+      )}
+    </Block>
+  )
+}
+
+/* ── Списки сайтов (каталог splify2-lists) ───────────────────────────────── */
+function Lists() {
+  const st = useStore()
+  const w = canWrite()
+  const cat = st.catalog
+  const [busy, setBusy] = useState(false)
+  const [res, setRes] = useState<{ updated: number; failed: string[] } | { error: string } | null>(null)
+  const present = cat?.entries.filter((e) => e.present).length ?? 0
+  const used = new Set(Object.values(st.draft?.lists ?? {}).flatMap((l) => Object.values(l).flat().map(String)))
+  const inUse = cat?.entries.filter((e) => used.has('lists/' + e.file)).length ?? 0
+  const fetchAll = async () => {
+    setBusy(true); setRes(null)
+    try { setRes(await rpc.fetchLists()); await load(true) } catch (e) { setRes({ error: e instanceof Error ? e.message : String(e) }) }
+    setBusy(false)
+  }
+  const ver = cat?.version?.replace(/^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})$/, '$3.$2.$1 $4:$5')
+  return (
+    <Block title="Списки сайтов" actions={w && <Btn sm icon="refresh" disabled={busy || !cat} onClick={() => void fetchAll()}>{busy ? 'Обновляю…' : 'Обновить'}</Btn>}>
+      {!cat ? <p class="sr-muted sr-small">Каталог загружается…</p> : <>
+        <div class="sr-kv"><span>Каталог</span><b>{ver ?? cat.version}</b></div>
+        <div class="sr-kv"><span>В правилах</span><b>{inUse}</b></div>
+        <div class="sr-kv"><span>Скачано на роутер</span><b>{present} из {cat.entries.length}</b></div>
+      </>}
+      {res && ('error' in res
+        ? <div class="sr-callout bad" style={{ marginTop: 8 }}>{res.error}</div>
+        : <p class="sr-small sr-sec" style={{ marginTop: 8 }}>Обновлено: {res.updated}{res.failed.length ? ` · не скачались: ${res.failed.join(', ')}` : ''}</p>)}
+    </Block>
+  )
+}
+
+/* ── Плагины ──────────────────────────────────────────────────────────────── */
+function Plugins() {
+  const st = useStore()
+  const have = st.state?.plugins ?? {}
+  const known = new Set(PLUGINS.map((p) => p.id))
+  const extra = Object.keys(have).filter((k) => !known.has(k))
+  const [copied, setCopied] = useState('')
+  const copy = (id: string) => { void navigator.clipboard?.writeText(`steer plugin install ${id}`); setCopied(id); setTimeout(() => setCopied(''), 1500) }
+  return (
+    <Block title="Плагины ядра" count={Object.keys(have).length} note="Протоколы и мосты — плагины. Недостающий ставится командой steer plugin install на роутере, без интернета.">
+      <div class="sr-plugins">
+        {[...PLUGINS.map((p) => ({ ...p, v: have[p.id] })), ...extra.map((id) => ({ id, name: id, text: '', color: '#475569', mark: id.slice(0, 2).toUpperCase(), v: have[id] }))]
+          .sort((x, y) => Number(!x.v) - Number(!y.v)).map((p) => (
+          <div key={p.id} class={`sr-plugin${p.v ? '' : ' off'}`} title={p.text}>
+            <SvcIco sm color={p.color} mark={p.mark} />
+            <span class="sr-plugin-name">{p.name}</span>
+            {p.v ? <span class="sr-state ok"><span class="sr-dot ok" />{p.v}</span> : <>
+              <span class="sr-mono sr-small sr-muted">plugin install {p.id}</span>
+              <IconBtn icon={copied === p.id ? 'check' : 'copy'} label={`Скопировать: steer plugin install ${p.id}`} onClick={() => copy(p.id)} />
+            </>}
+          </div>
+        ))}
+      </div>
+    </Block>
+  )
+}
