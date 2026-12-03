@@ -371,3 +371,8 @@
 /* Индикатор проблем в рельсе: точка без цифры — нечего центрировать, одинаково на любой ОС */
 .sr-nav-alarm { flex: none; margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--an-danger);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--an-danger) 22%, transparent); }
+/* Темы LuCI держат страницу в узкой колонке (bootstrap ~940px): на широком экране панель выходит из неё
+   по центру окна, до 1600px с полями 24px. Без transform — иначе fixed-окна считались бы от панели. */
+@media (min-width: 901px) {
+  .sr-root { --sr-w: min(1600px, calc(100vw - 48px)); width: var(--sr-w); max-width: none; margin-left: calc((100% - var(--sr-w)) / 2); }
+}
