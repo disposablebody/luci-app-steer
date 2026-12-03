@@ -40,11 +40,11 @@ export default function App() {
   const warpN = Object.values(outs).filter((o) => str(o.kind) === 'warp').length
   const tgN = Object.values(outs).filter((o) => str(o.kind) === 'tgws').length
   const fail = st.live?.diag.fail ?? 0
-  const counts: Partial<Record<SectionId, { text: string; alarm?: boolean }>> = {
+  const counts: Partial<Record<SectionId, { text: string; alarm?: boolean; title?: string }>> = {
     rules: rulesN ? { text: String(rulesN) } : undefined,
     warp: warpN ? { text: String(warpN) } : undefined,
     telegram: tgN ? { text: 'вкл' } : undefined,
-    settings: fail ? { text: String(fail), alarm: true } : undefined,
+    settings: fail ? { text: String(fail), alarm: true, title: `Диагностика: проблем — ${fail}. Подробности в «Настройках»` } : undefined,
   }
   const n = changes()
   const core = st.state?.core
@@ -60,7 +60,7 @@ export default function App() {
           {SECTIONS.map((s) => (
             <button type="button" key={s.id} class="sr-nav-item" aria-current={section === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
               <Icon name={s.icon} />{s.label}
-              {counts[s.id] && <span class={`sr-nav-count${counts[s.id]!.alarm ? ' alarm' : ''}`}>{counts[s.id]!.text}</span>}
+              {counts[s.id] && <span class={`sr-nav-count${counts[s.id]!.alarm ? ' alarm' : ''}`} title={counts[s.id]!.title}>{counts[s.id]!.text}</span>}
             </button>
           ))}
         </nav>

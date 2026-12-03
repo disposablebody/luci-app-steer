@@ -359,3 +359,5 @@
 .sr-nav-count { flex: none; white-space: nowrap; }
 .sr-nav-count.alarm { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center;
   background: var(--an-danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+.sr-nav-count.alarm { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 18px; min-width: 18px;
+  padding: 1px 5px 0; line-height: 1; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
