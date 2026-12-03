@@ -77,7 +77,7 @@ function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null })
   useEffect(() => {
     let stop = false, t = 0
     const tick = async () => {
-      try { const r = await rpc.warp('status', { output: name }); if (!stop) { setS(r.reply ?? {}); setErr('') } } catch (e) { if (!stop) setErr(e instanceof Error ? e.message : String(e)) }
+      try { const r = await rpc.warp('status', { out: name }); if (!stop) { setS(r.reply ?? {}); setErr('') } } catch (e) { if (!stop) setErr(e instanceof Error ? e.message : String(e)) }
       if (!stop) t = window.setTimeout(tick, 5000)
     }
     void tick(); return () => { stop = true; clearTimeout(t) }
@@ -86,7 +86,7 @@ function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null })
     if (!job || ['done', 'failed', 'partial', 'interrupted', 'rolled_back', 'rollback_failed', 'expired'].includes(job.state)) return
     const t = window.setTimeout(async () => {
       try {
-        const r = await rpc.warp('job', { output: name, request_id: job.id }); const rep = r.reply ?? {}
+        const r = await rpc.warp('job', { out: name, request_id: job.id }); const rep = r.reply ?? {}
         const bad = (rep.results ?? []).filter((x: Obj) => x.error).map((x: Obj) => `туннель ${x.member}: ${str((x.error as Obj)?.message) || str((x.error as Obj)?.code)}`)
         setJob({ ...job, state: str(rep.state) || 'queued', text: bad.join('; ') || undefined })
         if (rep.state && rep.state !== 'queued' && rep.state !== 'running') setNonce((n) => n + 1)
@@ -100,7 +100,7 @@ function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null })
     const id = rid()
     const label = `${ACTION[action] ?? action}${member === 'all' ? ' — все' : ` — туннель ${member}`}`
     setJob({ id, label, state: 'queued' })
-    try { await rpc.warp('action', { output: name, request_id: id, config_rev: s.config_rev, member, action, ...extra }) }
+    try { await rpc.warp('action', { out: name, request_id: id, config_rev: s.config_rev, member, action, ...extra }) }
     catch (e) { setJob({ id, label, state: 'failed', text: e instanceof Error ? e.message : String(e) }) }
   }
   const set = (k: string, v: unknown) => edit((d) => { const x = d.outputs![name]; if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) delete x[k]; else x[k] = v as never })
