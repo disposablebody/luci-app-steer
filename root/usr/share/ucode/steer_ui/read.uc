@@ -1,6 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {decode,fail} from 'steer_ui.platform';
+import {installed,inventory} from 'steer_ui.plugin_catalog';
 const limit=1048576, names=['splify2','luci-app-splify2'];
 export function opkg_state(raw) {
     if (!raw || length(raw) > limit || substr(raw, -1) != '\n') return null;
@@ -43,8 +44,7 @@ export function mode(p,s) {
     return ['write'];
 };
 export function plugins(p) {
-    const r=p.exec(['plugin','list','--json']), rows=decode(r?.text)?.plugins, result={};
-    if (r?.code!==0 || type(rows)!='array') return null;
+    const rows=installed(p), result={}; if (!rows) return null;
     for (let row in rows) if (type(row.id)=='string') result[row.id]=row.version;
     return result;
 };
@@ -89,7 +89,9 @@ export function reads(p) {
             for (let key in keys(variants)) {
                 const k=split(key,':')[0]; if (!variants[key]['x-absent'] && index(kinds,k)<0) push(kinds,k);
             }
-            return {ok:true,...s,mode:m[0],reasons:slice(m,1),core:{version:decode(ver.text)?.core,running:p.engine('running')===0,enabled:p.engine('enabled')===0},plugins:plugins(p) ?? {},kinds};
+            const inv=inventory(p), versions={};
+            for (let id in keys(inv?.own ?? {})) versions[id]=inv.own[id].version;
+            return {ok:true,...s,mode:m[0],reasons:slice(m,1),core:{version:decode(ver.text)?.core,running:p.engine('running')===0,enabled:p.engine('enabled')===0},plugins:versions,plugins_available:inv?.available ?? [],kinds};
         }, diag,
         live:()=>{
             const v=p.ctl('status'), status=decode(v?.stdout);
