@@ -4,7 +4,9 @@ usr/share/rpcd/ucode/steer-ui.uc
 usr/share/steer-ui/JetBrainsMono-OFL.txt
 usr/share/steer-ui/Onest-OFL.txt
 usr/share/steer-ui/catalog.json
+usr/share/ucode/steer_ui/api.uc
 usr/share/ucode/steer_ui/apply.uc
+usr/share/ucode/steer_ui/catalog.uc
 usr/share/ucode/steer_ui/platform.uc
 usr/share/ucode/steer_ui/read.uc
 www/luci-static/resources/steer-ui/app.css

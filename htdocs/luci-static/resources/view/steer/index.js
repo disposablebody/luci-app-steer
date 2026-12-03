@@ -4,8 +4,9 @@
 
 var bundle;
 var methodArgs = {
-	capabilities: [], spec_get: ['section', 'cursor', 'rev'], objects_get: ['section', 'cursor', 'rev'],
-	status_get: ['fast'], diag_get: [], dns_status: [], explain: ['target'], devices_get: [], splify2_present: [], apply: ['draft_ops', 'rev']
+	state: [], live: [], diag: [], explain: ['target'], dns_log: [], catalog: [],
+	plugin_get: ['id'], warp: ['cmd', 'args'], apply: ['rev', 'patch', 'files'],
+	plugin_set: ['id', 'settings'], fetch_lists: [], engine: ['action']
 };
 
 function loadBundle() {

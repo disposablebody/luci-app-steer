@@ -1,29 +1,28 @@
 {
   "luci-app-steer": {
-    "description": "View Steer rules and runtime state",
+    "description": "Read and administer Steer",
     "read": {
       "ubus": {
         "steer-ui": [
-          "capabilities",
-          "status_get",
-          "diag_get",
-          "dns_status",
+          "state",
+          "live",
+          "diag",
           "explain",
-          "spec_get",
-          "objects_get",
-          "devices_get",
-          "splify2_present"
+          "dns_log",
+          "catalog",
+          "plugin_get",
+          "warp"
         ]
       }
     },
-    "write": {}
-  },
-  "luci-app-steer-write": {
-    "description": "Change and apply Steer rules",
     "write": {
       "ubus": {
         "steer-ui": [
-          "apply"
+          "apply",
+          "warp",
+          "plugin_set",
+          "fetch_lists",
+          "engine"
         ]
       }
     }
