@@ -5,7 +5,7 @@
 var bundle;
 var methodArgs = {
 	state: [], live: [], diag: [], explain: ['target'], dns_log: [], catalog: [],
-	plugin_get: ['id'], warp: ['cmd', 'args'], apply: ['rev', 'patch', 'files'],
+	plugin_install: ['id'], plugin_remove: ['id'], plugin_job: ['job'], plugin_get: ['id'], warp: ['cmd', 'args'], apply: ['rev', 'patch', 'files'],
 	plugin_set: ['id', 'settings'], fetch_lists: [], engine: ['action']
 };
 

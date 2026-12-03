@@ -96,7 +96,9 @@ export function adapter(opts) {
         return v?.v===1 && v.cmd===cmd && type(v.code)=='int' &&
             (v.code===0 ? r.code===0 : r.code===1 || r.code===v.code) ? v : null;
     }
-    return {base,cli,target,temp,sha,ctl,
+    return {base,cli,target,temp,sha,ctl,owner,seed:opts?.seed ?? '/usr/share/steer/seed',
+        runtime:opts?.runtime ?? '/tmp/steer-ui-plugins', jobSeconds:opts?.jobSeconds ?? 600,
+        searchView:dir=>run(['/usr/bin/env','STEER_PLUGIN_ETC='+dir,'STEER_PLUGIN_RUN='+dir+'/cache',cli,'plugin','search','--json']),
         idn:t=>{ const r=run(['/usr/bin/idn2','--',t]); return r.code===0 ? trim(r.text) : null; },
         rev:()=>target('spec.yaml') ? sha(base+'/spec.yaml') : null,
         source:()=>run([cli,'spec','source','--json','--spec',base+'/spec.yaml']),

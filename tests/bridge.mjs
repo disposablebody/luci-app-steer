@@ -8,7 +8,7 @@ let callback,bridge;
 globalThis.MutationObserver=class {constructor(fn){callback=fn;} observe(){} disconnect(){} };
 globalThis.document={body:{}}; globalThis.window={addEventListener(){}};
 view.render((node,b)=>{bridge=b;return ()=>{};});callback();
-const methods={state:[],live:[],diag:[],explain:['target'],dns_log:[],catalog:[],plugin_get:['id'],warp:['cmd','args'],apply:['rev','patch','files'],plugin_set:['id','settings'],fetch_lists:[],engine:['action']};
+const methods={state:[],live:[],diag:[],explain:['target'],dns_log:[],catalog:[],plugin_install: ['id'], plugin_remove: ['id'], plugin_job: ['job'], plugin_get:['id'],warp:['cmd','args'],apply:['rev','patch','files'],plugin_set:['id','settings'],fetch_lists:[],engine:['action']};
 assert.deepEqual(Object.keys(bridge).sort(),[...Object.keys(methods),'write_access'].sort());
 for(const [method,params] of Object.entries(methods)){
     const args=Object.fromEntries(params.map((key,i)=>[key,'value'+i]));

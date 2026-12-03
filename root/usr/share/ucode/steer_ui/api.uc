@@ -4,6 +4,7 @@ import {reads,plugins,source,mode,core_error} from 'steer_ui.read';
 import {fail,decode,local_text} from 'steer_ui.platform';
 import {apply,locked,transaction,put,error} from 'steer_ui.apply';
 import {catalog,fetch_lists} from 'steer_ui.catalog';
+import {start_job,plugin_job} from 'steer_ui.plugin_jobs';
 function bad() { return fail('invalid_args','Проверьте параметры запроса.'); }
 function id(s) { return type(s)=='string' && length(s)<=63 && index(s,chr(0))<0 && !!match(s,/^[a-zA-Z0-9_]/) && !match(s,/[^a-zA-Z0-9_.-]/); }
 function settings(p,name) {
@@ -78,10 +79,13 @@ function warp(p,cmd,args) {
 }
 export function api(p) {
     const r=reads(p);
-    function write(fn) { return locked(p,()=>{
+    function write(fn,pluginStart) { return locked(p,()=>{
         const s=source(p); return mode(p,s)[0]=='write' ? fn(s.spec) : error('readonly');
-    }); }
-    return {...r,catalog:()=>catalog(p),plugin_get:a=>settings(p,a.id),apply:a=>apply(p,a),
+    },pluginStart); }
+    return {...r,plugin_job:a=>plugin_job(p,a),
+        plugin_install:a=>write(spec=>start_job(p,spec,'install',a.id),true),
+        plugin_remove:a=>write(spec=>start_job(p,spec,'remove',a.id),true),
+        catalog:()=>catalog(p),plugin_get:a=>settings(p,a.id),apply:a=>apply(p,a),
         warp:a=>a.cmd=='action' ? write(()=>warp(p,a.cmd,a.args ?? {})) : warp(p,a.cmd,a.args ?? {}),
         fetch_lists:()=>write(spec=>fetch_lists(p,spec)),plugin_set:a=>write(()=>set_plugin(p,a)),
         engine:a=>index(['start','stop','restart'],a.action)<0 ? bad() : write(()=>{
