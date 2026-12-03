@@ -45,7 +45,7 @@ function seed_asset(p,index,row) {
     }
     return false;
 }
-export function inventory(p) {
+export function inventory(p,wanted) {
     const list=installed(p), own={}, candidates={}, meta={}, available=[];
     if (!list) return null;
     for (let row in list) if (plugin_id(row?.id)) own[row.id]=row;
@@ -56,10 +56,15 @@ export function inventory(p) {
     }
     const idx=decode(local_text(p.seed+'/index.json'));
     if (idx) for (let row in search_view(p,'seed')) if (seed_asset(p,idx,row)) add(row,'seed',false);
-    for (let row in (rows(p.exec(['plugin','search','--json']),'plugins') ?? [])) add(row,'repo',false);
-    const repos=rows(p.exec(['plugin','repo','list','--json']),'repos');
-    if (repos && !length(filter(repos,r=>r.id==extended)) && !('tgws' in candidates))
-        for (let row in search_view(p,'extended')) if (row.id=='tgws' && row.repo==extended) add(row,'repo',true);
+    // A click on a local seed/installed row must not wait for remote catalog discovery.
+    if (!wanted || (!(wanted in own) && !(wanted in candidates))) {
+        for (let row in (rows(p.exec(['plugin','search','--json']),'plugins') ?? [])) add(row,'repo',false);
+        if ((!wanted || wanted=='tgws') && !('tgws' in candidates)) {
+            const repos=rows(p.exec(['plugin','repo','list','--json']),'repos');
+            if (repos && !length(filter(repos,r=>r.id==extended)))
+                for (let row in search_view(p,'extended')) if (row.id=='tgws' && row.repo==extended) add(row,'repo',true);
+        }
+    }
     // An installed-only plugin must remain removable even after disconnecting its feed.
     for (let id in keys(own)) if (!(id in candidates)) {
         const r=own[id]; candidates[id]={id,name:r.name || id,version:r.version ?? '',source:r.from=='seed' ? 'seed' : 'repo',needs_network:true,installed:true};

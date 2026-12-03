@@ -6,7 +6,7 @@ import {enable_extended,inventory,plugin_id,private_dir,trusted_dir} from 'steer
 // Only the kernel-generated token selects a directory. No argv fragment is shell source.
 function token(s) { return type(s)=='string' && length(s)==36 && index(s,chr(0))<0 && !!match(s,/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/); }
 function err(code,message) { return {ok:false,state:'failed',code,message,log_tail:message}; }
-function clean(s) { return type(s)=='string' ? trim(replace(s,/[\x00-\x08\x0b-\x1f\x7f]/g,' ')) : ''; }
+function clean(s) { return type(s)=='string' ? trim(replace(s,/[[:cntrl:]]/g,' ')) : ''; }
 function refusal(v,rc) {
     const code=type(v?.code)=='string' ? v.code : 'plugin_failed', msg=clean(v?.error);
     if (rc==124 || rc==137) return err('timeout','Истекло время операции. Перед повтором обновите состояние плагинов.');
@@ -49,7 +49,7 @@ export function active_job(p) {
     return {job,...decode(local_text(p.runtime+'/'+job+'/request',256))};
 };
 function blocked(spec,row) {
-    const outputs=spec.outputs ?? {}, names=[];
+    const outputs='outputs' in spec ? spec.outputs : {}, names=[];
     if (type(row.kinds)!='array' || row.state=='failed' || (type(outputs)!='array' && type(outputs)!='object'))
         return fail('unverified','Не удалось проверить виды плагина и выходы спеки.');
     for (let key in (type(outputs)=='array' ? map(outputs,(v,i)=>i) : keys(outputs))) {
@@ -87,7 +87,7 @@ export function start_job(p,spec,op,id) {
     if (!private_dir(p,p.runtime)) return fail('jobs_io','Недоступен закрытый каталог заданий.');
     const active=active_job(p);
     if (active) return active.error ?? (active.id===id && active.op===op ? {ok:true,job:active.job} : fail('busy','Другая операция с плагином ещё выполняется.'));
-    const inv=inventory(p); if (!inv) return fail('unverified','Менеджер не вернул список установленных плагинов.');
+    const inv=inventory(p,id); if (!inv) return fail('unverified','Менеджер не вернул список установленных плагинов.');
     const row=inv.candidates[id]; if (!row) return fail('unavailable','Этого плагина нет в каталоге роутера.');
     if (op=='remove') {
         if (!row.installed) return fail('not_installed','Плагин не установлен.');

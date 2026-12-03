@@ -3,9 +3,9 @@
 set -eu
 case "$1" in
  spec) test "$2 $3 $4 $5" = "source --json --spec $FIX/spec.yaml"; cat "$5";;
- spec-schema) echo '{"properties":{"outputs":{"additionalProperties":{"x-variants":{"direct":{},"warp":{},"legacy":{"x-absent":"no"}}}}}}';;
+ spec-schema) if [ -e "$FIX/plugin-suite" ]; then exec python3 "${FAKE_STEER%/*}/fake-plugins.py" schema; fi; echo '{"properties":{"outputs":{"additionalProperties":{"x-variants":{"direct":{},"warp":{},"legacy":{"x-absent":"no"}}}}}}';;
  version) echo '{"core":"2.3.0"}';;
- plugin) echo '{"ok":true,"plugins":[{"id":"tgws","version":"1.0"}]}';;
+ plugin) if [ -e "$FIX/plugin-suite" ]; then shift; exec python3 "${FAKE_STEER%/*}/fake-plugins.py" "$@"; fi; echo '{"ok":true,"plugins":[{"id":"tgws","version":"1.0"}]}';;
  ctl) test "$2 $3" = "--socket $FIX/steer.sock"; shift 3; cmd=$1; shift; code=0; extra=; stderr=; out='{}'
  case "$cmd" in
  version) extra=",\"spec_path\":\"$FIX/spec.yaml\"";;
