@@ -1,3 +1,4 @@
+import { LOGOS } from './logos'
 import type { Catalog, CatalogEntry, Json, Live, Obj, OutStatus, Spec } from './rpc'
 
 export const arr = (v: Json | undefined): string[] => (Array.isArray(v) ? v.map(String) : v == null || v === '' ? [] : [String(v)])
@@ -63,15 +64,17 @@ export function bytes(n: number): string {
 export interface Svc { id: string; name: string; color: string; mark: string; category: string; entry?: CatalogEntry; qual?: string; alt?: string[] }
 
 const BRANDS: [RegExp, string, string][] = [
+  [/h\.o\.d\.c\.a|hodca/i, '#0f766e', 'HC'],
   [/youtube/i, '#ff0033', 'YT'], [/discord/i, '#5865f2', 'DC'], [/telegram/i, '#229ed9', 'TG'], [/^meta\b/i, '#0866ff', 'M'],
   [/whatsapp/i, '#25d366', 'WA'], [/instagram/i, '#e1306c', 'IG'], [/facebook/i, '#1877f2', 'FB'], [/twitter|^x\b|\(x\)/i, '#16181c', 'X'],
   [/tiktok/i, '#fe2c55', 'TT'], [/google play/i, '#01875f', 'GP'], [/google ai|gemini/i, '#4285f4', 'GA'], [/openai|chatgpt/i, '#10a37f', 'GPT'],
   [/anthropic|claude/i, '#d97757', 'CL'], [/github/i, '#24292f', 'GH'], [/google meet/i, '#00897b', 'GM'], [/google/i, '#4285f4', 'G'],
   [/roblox/i, '#e2231a', 'RB'], [/rezka/i, '#3f8f3f', 'HD'], [/spotify/i, '#1db954', 'SP'], [/twitch/i, '#9146ff', 'TW'], [/netflix/i, '#e50914', 'NF'],
   [/steam|valve/i, '#1b2838', 'ST'], [/cloudflare/i, '#f38020', 'CF'], [/amazon|aws|cloudfront/i, '#ff9900', 'AW'], [/hetzner/i, '#d50c2d', 'HZ'],
-  [/ovh/i, '#123f6d', 'OV'], [/digitalocean/i, '#0080ff', 'DO'], [/h\.o\.d\.c\.a|hodca/i, '#0f766e', 'HC'], [/apple/i, '#555555', ''],
+  [/ovh/i, '#123f6d', 'OV'], [/digitalocean/i, '#0080ff', 'DO'], [/apple/i, '#555555', 'AP'],
   [/epic/i, '#2a2a2a', 'EG'], [/xbox/i, '#107c10', 'XB'], [/playstation|sony/i, '#0070d1', 'PS'], [/nintendo/i, '#e60012', 'NN'],
-  [/blizzard/i, '#148eff', 'BZ'], [/riot/i, '#d13639', 'RG'], [/ubisoft/i, '#0070ff', 'UB'], [/electronic arts/i, '#ff4747', 'EA'],
+  [/blizzard/i, '#148eff', 'BZ'], [/riot/i, '#d13639', 'RG'], [/ubisoft/i, '#0070ff', 'UB'], [/electronic arts|battlefield/i, '#ff4747', 'EA'], [/vrchat/i, '#1a1a1a', 'VR'], [/bungie|destiny/i, '#0075bb', 'BG'],
+  [/take-two|rockstar/i, '#d39a12', 'R*'], [/call ?of ?duty|activision/i, '#1a1a1a', 'AC'], [/photon/i, '#004480', 'PH'],
   [/slack/i, '#4a154b', 'SL'], [/adobe/i, '#fa0f00', 'AD'], [/dpi/i, '#7c3aed', 'DP'],
   [/заблокирован/i, '#ef4444', 'ЗБ'], [/геоблок/i, '#0ea5e9', 'ГБ'], [/новост/i, '#64748b', 'НВ'], [/аниме/i, '#ec4899', 'АН'], [/взросл|18\+/i, '#be123c', '18'],
   [/изнутри/i, '#2563eb', 'ВС'], [/снаружи/i, '#7c3aed', 'РФ'], [/украин/i, '#0057b7', 'UA'],
@@ -81,7 +84,9 @@ export function brand(name: string, key = ''): { color: string; mark: string } {
   for (const [re, color, mark] of BRANDS) if (re.test(name)) return { color, mark: mark || name.slice(0, 2).toUpperCase() }
   let h = 0; for (const ch of key || name) h = (h * 31 + ch.charCodeAt(0)) >>> 0
   const w = name.replace(/^[^A-Za-zА-Яа-яЁё0-9]+/, '').split(/[\s._\-·(),]+/).filter(Boolean)
-  return { color: PALETTE[h % PALETTE.length], mark: (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || '?').slice(0, 2)).toUpperCase() }
+  const mark = (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || '?').slice(0, 2)).toUpperCase()
+  // Буквы из названия не должны совпасть с меткой бренда, иначе «Wargaming» или выход «wan» получат логотип WhatsApp.
+  return { color: PALETTE[h % PALETTE.length], mark: LOGOS[mark] ? mark[0] + mark.slice(1).toLowerCase() : mark }
 }
 
 export const CATEGORIES: { id: string; label: string; re: RegExp }[] = [

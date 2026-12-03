@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { createPortal } from 'preact/compat'
 import { Icon } from '../icons'
+import { LOGOS } from '../logos'
 import type { Tone } from '../model'
 
 export function Page({ title, sub, actions, children }: { title: string; sub?: ComponentChildren; actions?: ComponentChildren; children: ComponentChildren }) {
@@ -49,7 +50,10 @@ export const Dot = ({ tone }: { tone: Tone }) => <span class={`sr-dot ${tone ===
 export const State = ({ tone, text }: { tone: Tone; text: string }) => <span class={`sr-state ${tone === 'idle' ? 'sr-muted' : tone}`}><Dot tone={tone} />{text}</span>
 
 export function SvcIco({ color, mark, sm }: { color: string; mark: string; sm?: boolean }) {
-  return <span class={`sr-ico${sm ? ' sm' : ''}`} style={{ background: color }} aria-hidden="true">{mark}</span>
+  const d = LOGOS[mark]
+  return <span class={`sr-ico${sm ? ' sm' : ''}${d ? ' logo' : ''}`} style={{ background: color }} aria-hidden="true">
+    {d ? <svg viewBox="0 0 24 24"><path d={d} fill="currentColor" /></svg> : mark}
+  </span>
 }
 
 export function Btn({ children, kind, sm, icon, ...rest }: { kind?: 'primary' | 'danger' | 'ghost'; sm?: boolean; icon?: string } & JSX.ButtonHTMLAttributes<HTMLButtonElement>) {
