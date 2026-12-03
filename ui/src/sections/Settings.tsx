@@ -187,7 +187,7 @@ function Plugins() {
     .sort((x, y) => Number(!x.v) - Number(!y.v))
   const meta = (id: string) => avail?.find((a) => a.id === id)
   return (
-    <Block title="Плагины ядра" count={Object.keys(have).length} note="Протоколы и мосты — плагины ядра. Ставятся из пакета ядра, без интернета (AmneziaWG скачивает модуль ядра).">
+    <Block title="Плагины ядра" count={Object.keys(have).length} note={avail ? 'Протоколы и мосты — плагины ядра. Ставятся из пакета ядра, без интернета (AmneziaWG скачивает модуль ядра).' : 'Этот роутер пока не умеет ставить плагины из панели — скопируйте команду (значок справа) и выполните по SSH.'}>
       {job && (
         <div class={`sr-callout${job.state === 'failed' ? ' bad' : ''}`} style={{ marginBottom: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -207,13 +207,23 @@ function Plugins() {
               <span class="sr-plugin-name">{p.name}{m?.needs_network && !p.v && <span class="sr-muted sr-small" style={{ fontWeight: 400 }}> · нужна сеть</span>}</span>
               {p.v ? <>
                 <span class="sr-state ok"><span class="sr-dot ok" />{p.v}</span>
-                {w && <span class="sr-plugin-rm"><IconBtn icon="trash" label={`Удалить ${p.name}`} disabled={busy} onClick={() => void start(p.id, 'remove')} /></span>}
-              </> : w ? <Btn sm disabled={busy} onClick={() => void start(p.id, 'install')}>{busy && job?.plugin === p.id ? 'Ставлю…' : 'Установить'}</Btn>
-                : <span class="sr-muted sr-small">не установлен</span>}
+                {w && avail && <span class="sr-plugin-rm"><IconBtn icon="trash" label={`Удалить ${p.name}`} disabled={busy} onClick={() => void start(p.id, 'remove')} /></span>}
+              </> : w && avail ? <Btn sm disabled={busy} onClick={() => void start(p.id, 'install')}>{busy && job?.plugin === p.id ? 'Ставлю…' : 'Установить'}</Btn>
+                : <CmdCopy cmd={`steer plugin install ${p.id}`} />}
             </div>
           )
         })}
       </div>
     </Block>
+  )
+}
+
+/* Бэкенд без установки плагинов (нет plugins_available): команда для SSH с копированием. */
+function CmdCopy({ cmd }: { cmd: string }) {
+  const [ok, setOk] = useState(false)
+  return (
+    <span class="sr-plugin-cmd" title={`Установить по SSH: ${cmd}`}>
+      <IconBtn icon={ok ? 'check' : 'copy'} label={`Скопировать: ${cmd}`} onClick={() => { void navigator.clipboard?.writeText(cmd); setOk(true); setTimeout(() => setOk(false), 1500) }} />
+    </span>
   )
 }
