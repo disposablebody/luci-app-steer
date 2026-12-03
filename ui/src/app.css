@@ -377,3 +377,15 @@
   .sr-root { --sr-w: min(1600px, calc(100vw - 48px)); width: var(--sr-w); max-width: none; margin-left: calc((100% - var(--sr-w)) / 2); }
 }
 .sr-plugin-cmd { flex: none; margin-left: auto; }
+/* Каталог сервисов: две колонки на ширине редактора, название целиком, вся плитка — переключатель */
+.sr-svc-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+button.sr-svc { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; padding: 8px 10px; gap: 10px; min-height: 42px; }
+button.sr-svc:hover:not(:disabled) { border-color: color-mix(in srgb, var(--an-accent) 35%, var(--an-glass-border)); }
+button.sr-svc:focus-visible { outline: 2px solid var(--an-accent); outline-offset: 1px; }
+button.sr-svc:disabled { cursor: default; }
+.sr-svc .sr-svc-name { font-weight: 500; font-size: 13.5px; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.sr-tick { flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--an-glass-border-strong, var(--an-text-muted)); display: grid; place-items: center; color: #fff; }
+.sr-svc.on .sr-tick { background: var(--an-accent); border-color: var(--an-accent); }
+.sr-chip-label { all: unset; cursor: pointer; }
+.sr-chip-label:hover { text-decoration: underline; text-underline-offset: 2px; }
+.sr-svc-qual { font-weight: 400; color: var(--an-text-muted); }
