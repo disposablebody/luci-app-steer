@@ -44,7 +44,7 @@ const live = () => {
   return {
     ok: true, at: Math.floor(Date.now() / 1000),
     status: {
-      outputs: { nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443' }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820' }, home: { up: false, failed: true, endpoint: 'home.example.org:51820' }, warp: { up: true, rtt_ms: 44 }, 'warp.1': { up: true }, 'warp.2': { up: true }, telegram: { up: true, rtt_ms: 61 } },
+      outputs: { nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443', exits: [{ node: 'nl-ams-3', ip: '203.0.113.41', cc: 'NL' }, { node: 'nl-ams-5', ip: '203.0.113.58', cc: 'NL' }] }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820', exit_ip: '198.51.100.7', exit_cc: 'DE' }, home: { up: false, failed: true, endpoint: 'home.example.org:51820' }, warp: { up: true, rtt_ms: 44, group: { pick: 'latency', selected: 'warp.1' } }, 'warp.1': { up: true, exit_ip: '104.28.40.17', exit_cc: 'NL' }, 'warp.2': { up: true }, telegram: { up: true, rtt_ms: 61 } },
       channels: [
         { name: 'nl_dom', out: 'nl', bytes: ctr('nu', 4.1e8, 9e5, k), down_bytes: ctr('nd', 6.2e10, 3e7, k), channels: ['Видео и соцсети'] },
         { name: 'wg0_dev', out: 'wg0', bytes: ctr('wu', 2.2e8, 1e5, k), down_bytes: ctr('wd', 3.9e9, 2e6, k), channels: ['Телевизор в зале'] },
@@ -93,7 +93,7 @@ export const bridge: Bridge = {
     const n = Number((spec.outputs as Record<string, Record<string, unknown>>).warp?.count ?? 1)
     const geo = [['NL', 'AMS', '162.159.192.7', 2408, 41], ['DE', 'FRA', '188.114.97.3', 4500, 48], ['FI', 'HEL', '162.159.195.12', 500, 57], ['SE', 'ARN', '188.114.98.9', 1701, 63]]
     return { ok: true, reply: { config_rev: 'r' + rev, phase: 'ready', in_use: true, pick: 'latency', selected: 1, active_job: null,
-      members: Array.from({ length: n }, (_, i) => { const g = geo[i % geo.length]; return { member: i + 1, phase: i === 2 ? 'failed' : 'ready', ok: i !== 2, ip: g[2], port: g[3], seen_country: g[0], colo: g[1], colo_country: g[0], rtt_ms: i === 2 ? null : (g[4] as number) + Math.round(Math.random() * 6), loss: 0, pinned: i === 1, capabilities: ['repick', 'restart', 'rotate', 'repair_reset', 'unpin'] } }) } }
+      members: Array.from({ length: n }, (_, i) => { const g = geo[i % geo.length]; return { member: i + 1, out: `warp.${i + 1}`, device: `warp.${i + 1}`, impl: 'wireguard', health: i === 2 ? 'unhealthy' : 'healthy', reason: i === 2 ? 'handshake_stale' : null, endpoint: { ip: g[2], port: g[3] }, pin: i === 1 ? { ip: g[2], port: g[3] } : null, geo: { colo: g[1], colo_country: g[0], seen_country: g[0], ip: `104.28.${40 + i}.${17 + i * 3}` }, metrics: { handshake_age_s: 30, rtt_ms: i === 2 ? null : (g[4] as number) + Math.round(Math.random() * 6), rx_bytes: '51688', tx_bytes: '22596' }, capabilities: ['repick', 'restart', 'rotate', 'repair_reset', 'unpin'] } }) } }
   },
   apply: async (a) => {
     await wait(900)

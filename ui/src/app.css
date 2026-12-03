@@ -407,3 +407,10 @@ button.sr-svc:disabled { cursor: default; }
 @media (prefers-reduced-motion: reduce) { .sr-rule-service-scroll { scroll-behavior: auto; } }
 
 .sr-rule-service-scroll::-webkit-scrollbar { display: none; }
+/* IP выхода под бейджем вида: скрыт по умолчанию, глазик показывает (общий для всех карточек) */
+.sr-conn2-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; min-width: 0; max-width: 48%; }
+.sr-exit-ip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--an-text-secondary); white-space: nowrap; }
+.sr-exit-ip .sr-mono { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+.sr-eye { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; color: var(--an-text-muted); }
+.sr-eye:hover { color: var(--an-text); background: var(--an-glass-hover); }
+.sr-eye:focus-visible { outline: 2px solid var(--an-accent); }
