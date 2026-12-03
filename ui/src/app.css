@@ -367,4 +367,4 @@
 .sr-nav-count.alarm { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 18px; min-width: 18px;
   padding: 1px 5px 0; line-height: 1; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 .sr-nav-count.alarm { font-family: var(--an-font-mono); font-size: 11px; padding: 0 4px; font-weight: 700; }
-.sr-nav-count.alarm { padding-top: 2px; }
+.sr-nav-count.alarm { padding-top: 1.5px; }
