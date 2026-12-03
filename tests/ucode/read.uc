@@ -25,4 +25,6 @@ assert(m.plugin_get({id:'tgws'}).ok && !m.plugin_set({id:'tgws',settings:{pick:'
 assert(m.plugin_set({id:'tgws',settings:{pick:true}}).ok && m.plugin_get({id:'tgws'}).settings.pick===true);
 for (let action in ['stop','start','restart']) assert(m.engine({action}).ok && trim(fs.readfile(base+'/engine'))==action);
 assert(!m.engine({action:'disable'}).ok);
+save(base+'/reject-reload','on'); assert(m.plugin_set({id:'tgws',settings:{pick:false}}).code=='apply' && m.plugin_get({id:'tgws'}).settings.pick===true);
+fs.unlink(base+'/reject-reload'); save(base+'/lost-reload','on'); assert(m.plugin_set({id:'tgws',settings:{pick:false}}).code=='unknown' && m.state().mode=='readonly_unverified');
 print('RPC read, catalog refresh, WARP, plugins, engine: OK\n');

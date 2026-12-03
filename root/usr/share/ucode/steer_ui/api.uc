@@ -33,16 +33,27 @@ function set_plugin(p,a) {
     if (a.id!='tgws') return bad();
     const cur=settings(p,a.id); if (!cur.ok) return cur;
     if (!valid(a.settings,cur.schema)) return bad();
-    const tx=transaction(p); let result;
+    const tx=transaction(p), marker=p.base+'/.steer-ui-pending';
+    let result,marked=false,unknown=false;
     try {
         const r=tx.stage('plugins/conf/tgws/settings.json');
         if (!put(r.tmp,sprintf('%J\n',a.settings))) die('io');
-        tx.install(r); const reply=p.ctl('reload');
-        if (reply?.code===0 && !reply.error) result={ok:true};
-        else if (!tx.undo()) result=error('unknown');
-        else result=fail('apply','Настройки восстановлены на диске; проверьте состояние демона.',reply?.stderr);
+        const journal=tx.scratch(p.base);
+        if (!put(journal,sprintf('%J',tx.rows)) || !fs.rename(journal,marker)) die('io');
+        marked=true; tx.install(r); unknown=true;
+        const reply=p.ctl('reload');
+        if (reply && type(reply.code)=='int') {
+            unknown=false;
+            if (reply.code===0 && !reply.error) result={ok:true};
+            else result=fail('apply','Ядро отклонило настройки плагина.',reply.stderr);
+        }
     } catch (_) { result=error('io'); }
-    if (result.code!='unknown') tx.clean(); return result;
+    if (marked && !unknown) {
+        if (!result?.ok && !tx.undo()) unknown=true;
+        if (!unknown && !fs.unlink(marker)) unknown=true;
+    }
+    if (unknown) return error('unknown');
+    tx.clean(); return result;
 }
 function warp(p,cmd,args) {
     if (index(['caps','status','action','job'],cmd)<0 || type(args)!='object') return bad();
@@ -73,5 +84,9 @@ export function api(p) {
     return {...r,catalog:()=>catalog(p),plugin_get:a=>settings(p,a.id),apply:a=>apply(p,a),
         warp:a=>a.cmd=='action' ? write(()=>warp(p,a.cmd,a.args ?? {})) : warp(p,a.cmd,a.args ?? {}),
         fetch_lists:()=>write(spec=>fetch_lists(p,spec)),plugin_set:a=>write(()=>set_plugin(p,a)),
-        engine:a=>index(['start','stop','restart'],a.action)<0 ? bad() : write(()=>p.engine(a.action)===0 ? {ok:true,running:p.engine('running')===0} : fail('engine','Служба Steer отклонила команду.'))};
+        engine:a=>index(['start','stop','restart'],a.action)<0 ? bad() : write(()=>{
+            const running=p.engine('running')===0;
+            if ((a.action=='start' && running) || (a.action=='stop' && !running)) return {ok:true,running};
+            return p.engine(a.action)===0 ? {ok:true,running:p.engine('running')===0} : fail('engine','Служба Steer отклонила команду.');
+        })};
 };

@@ -56,7 +56,8 @@ export function fetch_lists(p,spec) {
                         const r=t.stage(rel); if (!p.download(e.url,r.tmp,deadline-time())) die('download');
                         const prefix=fs.readfile(r.tmp,128);
                         if (!prefix || (e.format=='srs' ? substr(prefix,0,3)!='SRS' : match(prefix,/^[[:space:]]*</))) die('download');
-                        t.install(r); updated++;
+                        const previous=r.old ? p.sha(r.old) : null;
+                        if (!previous || previous!==p.sha(r.tmp)) { t.install(r); updated++; }
                     } catch (_) { push(failed,e.id); }
                     t.clean();
                 }
@@ -64,5 +65,5 @@ export function fetch_lists(p,spec) {
             }
         }
     } catch (_) { result=fail('io','Не удалось сохранить каталог.'); }
-    tx.clean(); return result;
+    tx.clean(); return result.ok ? result : {...result,updated,failed:['lists.json']};
 };

@@ -92,7 +92,9 @@ export function adapter(opts) {
         const r=run([cli,'ctl','--socket',base+'/steer.sock',cmd,...(args ?? [])],stdin,cmd=='apply' || cmd=='reload' ? 20 : 10);
         const v=decode(r.text);
         if (v?.v===1 && type(v.error)=='string' && !v.cmd) return v;
-        return v?.v===1 && v.cmd===cmd && v.code===r.code ? v : null;
+        // steer ctl maps remote nonzero statuses (e.g. validation code 2) to exit 1.
+        return v?.v===1 && v.cmd===cmd && type(v.code)=='int' &&
+            (v.code===0 ? r.code===0 : r.code===1 || r.code===v.code) ? v : null;
     }
     return {base,cli,target,temp,sha,ctl,
         idn:t=>{ const r=run(['/usr/bin/idn2','--',t]); return r.code===0 ? trim(r.text) : null; },

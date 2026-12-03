@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {MiB,decode,fail,safe_rel,https} from 'steer_ui.platform';
-import {coexist,mode} from 'steer_ui.read';
+import {coexist,mode,source} from 'steer_ui.read';
 
 // Preserve original numeric tokens, including uint64/decimals outside VM precision.
 const token = /"([^"\\]|\\.)*"|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/g;
@@ -98,14 +98,14 @@ function staged_refs(x,paths) {
     if (type(x)=='object') { const out={}; for (let k in keys(x)) out[k]=staged_refs(x[k],paths); return out; }
     return x;
 };
-function reason(v) { return v?.stderr || (type(v?.error)=='string' ? v.error : null) || v?.stdout; }
+function reason(v) { return v?.stderr || v?.message || (type(v?.error)=='string' ? v.error : null) || v?.stdout; }
 export function apply(p,a) {
     // Mode takes precedence even if no base directory exists to lock.
     if (!permitted(p)) return error('readonly');
     return locked(p,()=>{
         if (!permitted(p)) return error('readonly');
         const rev=p.rev(), conflict=()=>({...error('conflict'),rev:p.rev()});
-        if (rev!==a.rev) return conflict();
+        if (rev!==a.rev) return mode(p,source(p))[0]=='write' ? conflict() : error('readonly');
         const src=p.source();
         if (src.code!==0 || type(decode(src.text))!='object' || mode(p,{spec:true})[0]!='write' || p.ctl('version')?.spec_path!=p.base+'/spec.yaml') return error('readonly');
         if (p.rev()!==rev) return conflict();
