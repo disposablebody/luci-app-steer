@@ -349,3 +349,15 @@
 .sr-plugin.off { border-style: dashed; background: transparent; }
 .sr-plugin-name { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr-plugin.off .sr-plugin-name { font-weight: 500; color: var(--an-text-secondary); }
+.sr-plugin-rm { opacity: 0; transition: opacity .12s; }
+.sr-plugin:hover .sr-plugin-rm, .sr-plugin:focus-within .sr-plugin-rm { opacity: 1; }
+@media (hover: none) { .sr-plugin-rm { opacity: 1; } }
+.sr-joblog { margin-top: 8px; max-height: 120px; overflow: auto; white-space: pre-wrap; font-size: 11.5px; opacity: .85; }
+/* Пункты рельса — в одну строку; счётчик не переносится, тревога — красная плашка */
+.sr-nav-item { white-space: nowrap; }
+.sr-nav-item > svg { flex: none; }
+.sr-nav-count { flex: none; white-space: nowrap; }
+.sr-nav-count.alarm { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center;
+  background: var(--an-danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+.sr-rail { width: 268px; }
+.sr-nav-item { padding: 10px 10px; gap: 9px; }

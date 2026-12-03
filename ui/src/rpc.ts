@@ -10,6 +10,7 @@ export interface State {
   mode: Mode; reasons: string[]; rev: string; spec: Spec | null; spec_error?: string
   core: { version: string | null; running: boolean; enabled: boolean }
   plugins: Record<string, string>; kinds: string[]
+  plugins_available?: { id: string; name?: string; version?: string; source?: 'seed' | 'repo'; needs_network?: boolean; installed?: boolean }[]
 }
 export interface OutStatus { up?: boolean; failed?: boolean; unavail?: boolean; reason?: string; kind?: string; device?: string; [k: string]: unknown }
 export interface Channel { name: string; out: string; bytes?: number; down_bytes?: number; channels?: string[]; live?: boolean }
@@ -61,4 +62,7 @@ export const rpc = {
   apply: (rev: string, patch: PatchOp[], files: FileOp[]) => call<{ rev: string; warn?: string }>('apply', { rev, patch, files }),
   fetchLists: () => call<{ updated: number; failed: string[] }>('fetch_lists'),
   engine: (action: 'start' | 'stop' | 'restart') => call<{ running: boolean }>('engine', { action }),
+  pluginInstall: (id: string) => call<{ job: string }>('plugin_install', { id }),
+  pluginRemove: (id: string) => call<{ job?: string }>('plugin_remove', { id }),
+  pluginJob: (job: string) => call<{ state: 'running' | 'done' | 'failed'; log_tail?: string; version?: string; message?: string }>('plugin_job', { job }),
 }

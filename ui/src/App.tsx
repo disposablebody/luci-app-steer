@@ -44,7 +44,7 @@ export default function App() {
     rules: rulesN ? { text: String(rulesN) } : undefined,
     warp: warpN ? { text: String(warpN) } : undefined,
     telegram: tgN ? { text: 'вкл' } : undefined,
-    settings: fail ? { text: `${fail} !`, alarm: true } : undefined,
+    settings: fail ? { text: String(fail), alarm: true } : undefined,
   }
   const n = changes()
   const core = st.state?.core

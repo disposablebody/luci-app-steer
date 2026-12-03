@@ -28,6 +28,8 @@ const spec: Spec = {
   ],
 }
 let rev = 1
+const plugins: Record<string, string> = { warpbox: '1.6.0', tgws: '2.3.0', vless: '2.3.0', awg: '2.3.0', net1: '1.5.0' }
+let pjob = { id: '', plugin: '', verb: '', polls: 0 }
 let warpJob = { id: '', polls: 0 }
 const hosts = [
   { mac: '3c:22:fb:7a:41:9e', ip: '192.168.1.20', name: 'LG-TV' }, { mac: 'a4:83:e7:11:22:33', ip: '192.168.1.31', name: 'Pixel-8' },
@@ -70,7 +72,8 @@ function applyPatch(root: Json, ops: PatchOp[]) {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export const bridge: Bridge = {
   state: async () => ({ ok: true, mode: 'write', reasons: [], rev: `sha256:${rev}`, spec: JSON.parse(JSON.stringify(spec)), core: { version: '2.3.1', running: true, enabled: true },
-    plugins: { warpbox: '1.6.0', tgws: '2.3.0', vless: '2.3.0', awg: '2.3.0', net1: '1.5.0' }, kinds: ['direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'warp', 'tgws', 'xsteer'] }),
+    plugins: { ...plugins },
+    plugins_available: ['vless', 'warpbox', 'tgws', 'awg', 'hysteria2', 'proxy', 'xsteer', 'obfs', 'net1'].map((id) => ({ id, version: '2.3.0', source: id === 'tgws' ? 'repo' : 'seed', needs_network: id === 'awg' || id === 'tgws', installed: id in plugins })), kinds: ['direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'warp', 'tgws', 'xsteer'] }),
   live: async () => live(),
   catalog: async () => catalog,
   diag: async () => ({ ok: true, warn: 1, fail: 1, checks: [
@@ -101,4 +104,13 @@ export const bridge: Bridge = {
   },
   fetch_lists: async () => { await wait(800); return { ok: true, updated: 3, failed: [] } },
   engine: async () => ({ ok: true, running: true }),
+  plugin_install: async (a) => { pjob = { id: 'j' + Date.now(), plugin: String(a?.id), verb: 'install', polls: 0 }; return { ok: true, job: pjob.id } },
+  plugin_remove: async (a) => { const id = String(a?.id); if (id === 'warpbox' || id === 'tgws') return { ok: false, code: 'in_use', message: `плагин используется выходом ${id === 'warpbox' ? 'warp' : 'telegram'}` }; pjob = { id: 'j' + Date.now(), plugin: id, verb: 'remove', polls: 0 }; return { ok: true, job: pjob.id } },
+  plugin_job: async () => {
+    pjob.polls++
+    const log = ['распаковываю из пакета ядра…', 'проверяю подпись…', pjob.verb === 'install' ? `ставлю ${pjob.plugin} 2.3.0` : `удаляю ${pjob.plugin}`, 'перечитываю схему видов'].slice(0, pjob.polls).join('\n')
+    if (pjob.polls < 4) return { ok: true, state: 'running', log_tail: log }
+    if (pjob.verb === 'install') plugins[pjob.plugin] = '2.3.0'; else delete plugins[pjob.plugin]
+    return { ok: true, state: 'done', log_tail: log, version: '2.3.0' }
+  },
 }

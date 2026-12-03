@@ -151,28 +151,68 @@ function Lists() {
   )
 }
 
-/* ── Плагины ──────────────────────────────────────────────────────────────── */
+/* ── Плагины: установка и удаление из семени ядра (plugin_install / plugin_remove / plugin_job) ── */
+type Job = { id: string; plugin: string; verb: 'install' | 'remove'; state: 'running' | 'done' | 'failed'; log?: string; message?: string }
 function Plugins() {
   const st = useStore()
+  const w = canWrite()
   const have = st.state?.plugins ?? {}
+  const avail = st.state?.plugins_available
   const known = new Set(PLUGINS.map((p) => p.id))
   const extra = Object.keys(have).filter((k) => !known.has(k))
-  const [copied, setCopied] = useState('')
-  const copy = (id: string) => { void navigator.clipboard?.writeText(`steer plugin install ${id}`); setCopied(id); setTimeout(() => setCopied(''), 1500) }
+  const [job, setJob] = useState<Job | null>(null)
+  useEffect(() => {
+    if (!job || job.state !== 'running') return
+    const t = window.setTimeout(async () => {
+      try {
+        const r = await rpc.pluginJob(job.id)
+        setJob({ ...job, state: r.state, log: r.log_tail, message: r.message })
+        if (r.state === 'done') await load(true)
+      } catch (e) { setJob({ ...job, state: 'failed', message: e instanceof Error ? e.message : String(e) }) }
+    }, 1200)
+    return () => clearTimeout(t)
+  }, [job])
+  const start = async (id: string, verb: 'install' | 'remove') => {
+    if (verb === 'remove' && !confirm(`Удалить плагин «${id}»?`)) return
+    setJob({ id: '', plugin: id, verb, state: 'running' })
+    try {
+      const r = verb === 'install' ? await rpc.pluginInstall(id) : await rpc.pluginRemove(id)
+      if (r.job) setJob({ id: r.job, plugin: id, verb, state: 'running' })
+      else { setJob({ id: '', plugin: id, verb, state: 'done' }); await load(true) }
+    } catch (e) { setJob({ id: '', plugin: id, verb, state: 'failed', message: e instanceof Error ? e.message : String(e) }) }
+  }
+  const busy = job?.state === 'running'
+  const rows = [...PLUGINS.map((p) => ({ ...p, v: have[p.id] })), ...extra.map((id) => ({ id, name: id, text: '', color: '#475569', mark: id.slice(0, 2).toUpperCase(), v: have[id] }))]
+    .filter((p) => p.v || !avail || avail.some((a) => a.id === p.id))
+    .sort((x, y) => Number(!x.v) - Number(!y.v))
+  const meta = (id: string) => avail?.find((a) => a.id === id)
   return (
-    <Block title="Плагины ядра" count={Object.keys(have).length} note="Протоколы и мосты — плагины. Недостающий ставится командой steer plugin install на роутере, без интернета.">
-      <div class="sr-plugins">
-        {[...PLUGINS.map((p) => ({ ...p, v: have[p.id] })), ...extra.map((id) => ({ id, name: id, text: '', color: '#475569', mark: id.slice(0, 2).toUpperCase(), v: have[id] }))]
-          .sort((x, y) => Number(!x.v) - Number(!y.v)).map((p) => (
-          <div key={p.id} class={`sr-plugin${p.v ? '' : ' off'}`} title={p.text}>
-            <SvcIco sm color={p.color} mark={p.mark} />
-            <span class="sr-plugin-name">{p.name}</span>
-            {p.v ? <span class="sr-state ok"><span class="sr-dot ok" />{p.v}</span> : <>
-              <span class="sr-mono sr-small sr-muted">plugin install {p.id}</span>
-              <IconBtn icon={copied === p.id ? 'check' : 'copy'} label={`Скопировать: steer plugin install ${p.id}`} onClick={() => copy(p.id)} />
-            </>}
+    <Block title="Плагины ядра" count={Object.keys(have).length} note="Протоколы и мосты — плагины ядра. Ставятся из пакета ядра, без интернета (AmneziaWG скачивает модуль ядра).">
+      {job && (
+        <div class={`sr-callout${job.state === 'failed' ? ' bad' : ''}`} style={{ marginBottom: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {busy && <span class="sr-spin" />}
+            <span><b>{job.verb === 'install' ? 'Установка' : 'Удаление'} {job.plugin}</b> — {busy ? 'идёт…' : job.state === 'done' ? 'готово' : `ошибка${job.message ? `: ${job.message}` : ''}`}</span>
+            {!busy && <span style={{ marginLeft: 'auto' }}><IconBtn icon="x" label="Скрыть" onClick={() => setJob(null)} /></span>}
           </div>
-        ))}
+          {job.log && <pre class="sr-mono sr-joblog">{job.log}</pre>}
+        </div>
+      )}
+      <div class="sr-plugins">
+        {rows.map((p) => {
+          const m = meta(p.id)
+          return (
+            <div key={p.id} class={`sr-plugin${p.v ? '' : ' off'}`} title={p.text}>
+              <SvcIco sm color={p.color} mark={p.mark} />
+              <span class="sr-plugin-name">{p.name}{m?.needs_network && !p.v && <span class="sr-muted sr-small" style={{ fontWeight: 400 }}> · нужна сеть</span>}</span>
+              {p.v ? <>
+                <span class="sr-state ok"><span class="sr-dot ok" />{p.v}</span>
+                {w && <span class="sr-plugin-rm"><IconBtn icon="trash" label={`Удалить ${p.name}`} disabled={busy} onClick={() => void start(p.id, 'remove')} /></span>}
+              </> : w ? <Btn sm disabled={busy} onClick={() => void start(p.id, 'install')}>{busy && job?.plugin === p.id ? 'Ставлю…' : 'Установить'}</Btn>
+                : <span class="sr-muted sr-small">не установлен</span>}
+            </div>
+          )
+        })}
       </div>
     </Block>
   )
