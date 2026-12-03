@@ -1,6 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {methods as m,p,base,save,spec} from './fixture.uc';
+let syncs=0; p.firewall=()=>{ syncs++; return {code:1,text:'fw4 busy'}; };
 const original='{"version":2,"rules":[{"a":1},{"b":2}],"other":{"n":123456789012345678901.2300,"null":null}}'; save(spec,original);
 const rev=p.rev(), files=[{path:'lists/user/a.lst',text:'domains'},{path:'sub/nl',url:'https://sub.test/key?token=a&b=c'}];
 const patch=[{op:'set',path:['rules',0,'enabled'],value:false},{op:'del',path:['rules',1,'b']},{op:'insert',path:['rules',2],value:{c:3}},{op:'move',path:['rules',2],to:0}];
@@ -32,7 +33,7 @@ save(base+'/sub/nl','old'); save(base+'/reject-check','on'); let r=call({}); ass
 assert(fs.readfile(spec)==original && fs.readfile(base+'/sub/nl')=='old' && !fs.stat(base+'/lists/user/a.lst') && !fs.stat(spec+'.prev'));
 save(base+'/reject-apply','on'); r=call({}); assert(r.code=='apply' && r.detail=='refused',r); fs.unlink(base+'/reject-apply');
 assert(fs.readfile(spec)==original && fs.readfile(base+'/sub/nl')=='old' && !fs.stat(base+'/lists/user/a.lst') && !fs.stat(base+'/.steer-ui-pending'));
-r=call({}); assert(r.ok && r.rev==p.rev() && r.rev!=rev,r); assert(fs.readfile(spec+'.prev')==original);
+assert(syncs==0); r=call({}); assert(syncs==1 && index(r.warn,'fw4 busy')>=0); assert(r.ok && r.rev==p.rev() && r.rev!=rev,r); assert(fs.readfile(spec+'.prev')==original);
 const body=fs.readfile(spec), tree=json(body); assert(index(body,'123456789012345678901.2300')>=0 && 'null' in tree.other);
 assert(tree.rules[0].c==3 && tree.rules[1].enabled===false && !('b' in tree.rules[2]));
 assert(fs.readfile(base+'/lists/user/a.lst')=='domains' && fs.readfile(base+'/sub/nl')=='SRSfixture');

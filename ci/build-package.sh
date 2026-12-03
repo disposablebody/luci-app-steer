@@ -25,6 +25,21 @@ fetch() {
     echo "$digest  $path" | sha256sum --status -c - || { echo "Bad checksum: $url" >&2; exit 1; }
 }
 
+cat > "$tmp/postinst" <<'HOOK'
+#!/bin/sh
+[ -z "${IPKG_INSTROOT:-}" ] || exit 0
+/etc/init.d/steer-ui-firewall start
+HOOK
+# apk only calls post-deinstall on removal; opkg also calls postrm on upgrade.
+{ cat <<'HOOK'
+#!/bin/sh
+[ -z "${IPKG_INSTROOT:-}" ] && [ "${PKG_UPGRADE:-0}" != 1 ] && [ "${1:-}" != upgrade ] || exit 0
+set -- remove
+HOOK
+  tail -n +2 "$payload/usr/libexec/steer-ui-fw-zone"
+} > "$tmp/postrm"
+chmod 0755 "$tmp/postinst" "$tmp/postrm"
+
 # apk must run before CONTROL is added to the shared staging tree.
 if [[ "$format" != ipk ]]; then
     apk=${APK:-apk}
@@ -45,7 +60,9 @@ if [[ "$format" != ipk ]]; then
     if [[ -n ${APK_SIGN_KEY:-} ]]; then sign=(--sign-key "$APK_SIGN_KEY"); fi
     "${owner[@]}" "$apk" mkpkg --info "name:$STEER_NAME" --info "version:$version" --info arch:noarch \
         --info "license:$STEER_LICENSE" --info 'description:Steer rules, output status and diagnostics for LuCI.' \
-        --info "depends:$STEER_DEPENDS" --files "$payload" --output "$tmp/$filename" "${sign[@]}"
+        --info "depends:$STEER_DEPENDS" --script "post-install:$tmp/postinst" --script "post-upgrade:$tmp/postinst" \
+        --script "pre-deinstall:$tmp/postrm" --script "post-deinstall:$tmp/postrm" \
+        --files "$payload" --output "$tmp/$filename" "${sign[@]}"
     mv "$tmp/$filename" "$out/$filename"
     printf '%s\n' "$out/$filename"
 fi
@@ -57,6 +74,8 @@ if [[ "$format" != apk ]]; then
         install -Dm755 "$tmp/ipkg-build" "$ipkg"
     fi
     mkdir "$payload/CONTROL"
+    cp "$tmp/postinst" "$tmp/postrm" "$payload/CONTROL/"
+    cp "$tmp/postrm" "$payload/CONTROL/prerm"
     cat > "$payload/CONTROL/control" <<META
 Package: $STEER_NAME
 Version: $version

@@ -160,6 +160,11 @@ export function apply(p,a) {
             if (!uncertain && !fs.unlink(marker)) uncertain=true;
         }
         if (uncertain) return error('unknown');
-        tx.clean(); return result;
+        tx.clean();
+        if (result?.ok) {
+            const fw=p.firewall();
+            if (fw.code!==0) result.warn=join('\n',filter([result.warn,'Спека сохранена, но зона steer не синхронизирована.',substr(fw.text || '',0,512)],s=>!!s));
+        }
+        return result;
     });
 };

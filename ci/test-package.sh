@@ -18,6 +18,9 @@ for artifact in "$@"; do
             grep -Fx "Package: $STEER_NAME" "$tmp/control"
             grep -Fx "Version: $base-r$STEER_RELEASE" "$tmp/control"
             grep -Fx 'Architecture: all' "$tmp/control"
+            tar -xOf "$outer/control.tar.gz" ./postrm > "$tmp/postrm"
+            tar -xOf "$outer/control.tar.gz" ./prerm | cmp - "$tmp/postrm"
+            tar -xOf "$outer/control.tar.gz" ./postinst > "$tmp/postinst"
             dependencies=$(sed -n 's/^Depends: //p' "$tmp/control" | tr -d ' ' | tr , '\n')
             ;;
         *.apk)
@@ -25,9 +28,13 @@ for artifact in "$@"; do
             if [[ -z ${APK:-} && -x $repo/build/apk ]]; then apk=$repo/build/apk; fi
             "$apk" --allow-untrusted extract --destination "$payload" "$artifact"
             "$apk" adbdump --format json "$artifact" > "$tmp/adb"
-            dependencies=$(python3 - "$tmp/adb" "$STEER_NAME" "$base-r$STEER_RELEASE" <<'PY'
+            dependencies=$(python3 - "$tmp/adb" "$STEER_NAME" "$base-r$STEER_RELEASE" "$tmp" <<'PY'
 import json, sys
-p = json.load(open(sys.argv[1]))['info']
+from pathlib import Path
+a = json.load(open(sys.argv[1])); p = a['info']; scripts = a['scripts']
+assert scripts['post-install'] == scripts['post-upgrade'] and scripts['pre-deinstall'] == scripts['post-deinstall']
+for hook, key in [('postrm', 'post-deinstall'), ('postinst', 'post-install')]:
+    (Path(sys.argv[4]) / hook).write_text(scripts[key])
 assert p['name'] == sys.argv[2] and p['version'] == sys.argv[3] and p['arch'] == 'noarch', p
 print('\n'.join(p['depends']))
 PY
@@ -35,6 +42,11 @@ PY
             ;;
         *) echo "Unknown package: $artifact" >&2; exit 2;;
     esac
+    grep -Fxq '/etc/init.d/steer-ui-firewall start' "$tmp/postinst"
+    grep -Fxq 'set -- remove' "$tmp/postrm"
+    diff -u <(sed '1,/^set -- remove$/d' "$tmp/postrm") <(tail -n +2 "$payload/usr/libexec/steer-ui-fw-zone")
+    [[ $(readlink "$payload/etc/rc.d/S99steer-ui-firewall") == ../init.d/steer-ui-firewall ]]
+    for exe in etc/init.d/steer-ui-firewall usr/libexec/steer-ui-fw-{zone,sync}; do test -x "$payload/$exe"; done
     for dep in $STEER_DEPENDS; do grep -Fxq "$dep" <<< "$dependencies"; done
     (cd "$payload" && find . -mindepth 1 ! -type d -printf '%P\n' | sort) > "$tmp/files"
     diff -u "$repo/tests/package-files.txt" "$tmp/files"
