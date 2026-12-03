@@ -1,6 +1,9 @@
+import {NavItem} from '../vendor/andromeda/components/navigation/NavItem'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { RpcError, type Answer, type Caps, type Coexist, type Device, type Diag, type RuntimeOutput, type Snapshot, type SteerRpc } from './rpc'
 import { label, who, outputState, selectedDestinations } from './presentation'
+import {DnsPage} from './components/DnsPage'
+import {dnsModel,dnsOps,dnsProblem,type DnsDraft} from './dns'
 import { draftOps } from './draft'
 import { Editor, newDraft, type Draft } from './components/Editor'
 import { Card, Dialog, ListRow, StatusDot, Toggle } from './components/ui'
@@ -17,6 +20,14 @@ export function moveRule(order: number[], id: number, to: number) {
   return next
 }
 
+export function CheckReport({checks}:{checks:Diag['checks']}) {
+  const ok=checks.filter(c=>c.verdict==='ok'), notes=checks.filter(c=>c.verdict==='note')
+  const issues=checks.filter(c=>c.verdict!=='ok'&&c.verdict!=='note')
+  function details(c:Diag['checks'][number],i:number){return <div class="su-check-info" key={i}><strong>{c.what||'Подробности проверки не переданы'}</strong>{c.why&&<p>{c.why}</p>}</div>}
+  return <>{!checks.length?<p>Ядро не передало результаты проверок.</p>:issues.length?<section><h3>Требует внимания</h3>{issues.map(details)}</section>:<StatusDot tone="good">Проблем не обнаружено</StatusDot>}
+    {!!notes.length&&<section><h3>Советы</h3>{notes.map(details)}</section>}
+    {!!ok.length&&<details class="su-advanced"><summary>Всё остальное в порядке ({ok.length})</summary>{ok.map(details)}</details>}</>
+}
 function Diagnosis({ rpc, onClose }: { rpc: SteerRpc; onClose: () => void }) {
   const [diag, setDiag] = useState<Diag>()
   const [devices, setDevices] = useState<Device[]>()
@@ -40,9 +51,9 @@ function Diagnosis({ rpc, onClose }: { rpc: SteerRpc; onClose: () => void }) {
   }
   return <Dialog title="Диагностика" onClose={onClose}><div class="su-dialog-body">
     {errors.map(error => <p role="alert" key={error}>{error}</p>)}
-    {!!diag && <><StatusDot tone={diag.healthy ? 'good' : 'bad'}>{diag.healthy ? 'Проверки пройдены' : 'Проверки нашли ошибки'}</StatusDot>
-      <ul>{diag.checks.map((c, i) => <li key={i}>{c.id}: {c.verdict}</li>)}</ul></>}
-    {!!devices && <p>Устройства: {devices.map(d => `${d.id} (${d.up ? 'активно' : 'неактивно'})`).join(', ') || 'нет'}</p>}
+    {!diag&&!errors.length&&<p role="status">Проверяем подключения…</p>}
+    {diag&&<CheckReport checks={diag.checks}/>}
+    {devices&&<details class="su-advanced"><summary>Устройства и подключения</summary><ul>{devices.filter(d=>d.id!=='lo').map(d=><li key={d.id}>{d.name||`Интерфейс ${d.id}`} {d.name&&!d.selectable&&<small>({d.id})</small>} · {d.up?'активно':'неактивно'}</li>)}</ul></details>}
     <form onSubmit={submit} class="su-fields">
       <label class="su-field">Домен или IP в применённых правилах<input value={target} onInput={e => setTarget(e.currentTarget.value)} /></label>
       <button type="submit" disabled={busy || !target.trim()}>{busy ? 'Выполняется…' : 'Объяснить маршрут'}</button>
@@ -66,12 +77,16 @@ export function App({ rpc }: { rpc: SteerRpc }) {
   const [errorSaving, setErrorSaving] = useState(false)
   const [uncertain,setUncertain] = useState(false)
   const [errors, setErrors] = useState({ snapshot: '', status: '', caps: '' })
+  const [dnsDraft,setDnsDraft]=useState<DnsDraft>()
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [order, setOrder] = useState<number[]>()
   const dragged = useRef<number | null>(null)
   const [dropTarget, setDropTarget] = useState<number>()
   const [announcement, announce] = useState('')
   const [editing, setEditing] = useState<Draft>()
+  const [filter,setFilter]=useState('')
+  const [section, setSection] = useState('Правила')
+  const [expanded,setExpanded] = useState(false)
   const [diagnosing, setDiagnosing] = useState(false)
   useEffect(() => {
     const ctrl = new AbortController()
@@ -122,7 +137,9 @@ export function App({ rpc }: { rpc: SteerRpc }) {
   const byId = new Map(original.map(row=>[row.rule.index,row]))
   const ids = [...byId.keys()]
   const current = preview && order ? [...order.filter(id=>byId.has(id)),...ids.filter(id=>!order.includes(id))] : ids
-  const dirty = new Set([...removed,...drafts.map(d=>d.rule.index),...current.filter((id,i)=>id!==ids[i])]).size
+  const dnsChanges=snapshot&&dnsDraft?dnsOps(snapshot,dnsDraft):[]
+  const dnsError=dnsDraft&&dnsChanges.length?dnsProblem(dnsDraft,snapshot?.outputs??[]):''
+  const dirty =dnsChanges.length+ new Set([...removed,...drafts.map(d=>d.rule.index),...current.filter((id,i)=>id!==ids[i])]).size
   function move(id:number,position:number) {
     if(!editable)return
     const next=moveRule(current,id,position)
@@ -130,7 +147,7 @@ export function App({ rpc }: { rpc: SteerRpc }) {
     setOrder(next); announce(`${byId.get(id)?.rule.name || 'Правило'}: позиция ${position+1} из ${next.length}.`)
   }
   function endDrag() { dragged.current=null; setDropTarget(undefined) }
-  function resetDrafts() { setDrafts([]); setRemoved([]); setOrder(undefined); announce(''); endDrag() }
+  function resetDrafts() { setDnsDraft(undefined); setDrafts([]); setRemoved([]); setOrder(undefined); announce(''); endDrag() }
   function update() {
     setSnapshot(undefined); setCoexist(undefined); setCaps(undefined); setStatus(undefined); setAccess(undefined)
     setEditing(undefined); resetDrafts(); setErrors({snapshot:'',status:'',caps:''}); refresh(i=>i+1)
@@ -149,7 +166,8 @@ export function App({ rpc }: { rpc: SteerRpc }) {
     if(!writable||!snapshot||busy||uncertain)return
     setNotice('');setErrorSaving(false);setBusy(true)
     try {
-      const ops=draftOps(snapshot,drafts,removed,current,devices)
+      if(dnsError)throw Error(dnsError)
+      const ops=[...dnsChanges,...draftOps(snapshot,drafts,removed,current,devices)]
       if(!ops.length){resetDrafts();return}
       if(new TextEncoder().encode(JSON.stringify(ops)).length>48*1024) throw Error('Черновик слишком большой. Примените изменения несколькими частями.')
       let res
@@ -159,24 +177,30 @@ export function App({ rpc }: { rpc: SteerRpc }) {
         }
         throw e
       }
-      update();setNotice(res.unchanged?'Изменений нет.':res.applied?'Правила применены.':'Правила сохранены, но Steer их пока не применил.')
+      update();setNotice(res.unchanged?'Изменений нет.':res.applied?dnsChanges.length?'Настройки применены.':'Правила применены.':'Правила сохранены, но Steer их пока не применил.')
     } catch(e) {setNotice(problem(e));setErrorSaving(true)} finally {setBusy(false)}
   }
-  return <main class={`steer-ui ${preview&&dirty?'su-has-draft':''}`}>
-    <header class="su-hero">
-      <div><p class="su-kicker">STEER / OPENWRT</p><h1>Правила</h1><p class="su-muted">Кто, куда и через какое подключение выходит в интернет</p></div>
-      <div class="su-actions"><button type="button" onClick={()=>setDiagnosing(true)}>Диагностика</button>
+  return <main class={`steer-ui an-root an-backdrop ${preview&&dirty?'su-has-draft':''}`}>
+    <button class="su-mobile-nav" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>☰　{section}</button>
+    <nav aria-label="Разделы Steer" class={`su-rail an-glass-chrome ${expanded?'expanded':''}`}><b>Steer</b>{['Правила','Выходы','DNS','Диагностика','Настройки'].map((name,i)=><NavItem key={name} active={section===name} label={name} icon={<span aria-hidden="true">{['☷','⇥','◎','◴','⚙'][i]}</span>} count={[current.length,snapshot?.outputs.length,snapshot?.dns.length][i]} onClick={()=>{setExpanded(false);if(name==='Диагностика')setDiagnosing(true);else {setSection(name);setEditing(undefined)}}}/>)}<footer>Ядро steer · {caps?.core.version??'…'}</footer></nav>
+    <div class="su-content">{!editing&&<><header class="su-hero">
+      <div><p class="su-kicker">STEER / OPENWRT</p><h1>{section}</h1>{section==='Правила'&&<p class="su-muted">Кто, куда и через какое подключение выходит в интернет</p>}</div>
+      <div class="su-actions">
         <button type="button" disabled={busy} onClick={()=>{if(!dirty||window.confirm('Отменить несохранённые изменения и обновить правила?')) update()}}>Обновить</button>
-        {preview&&<button class="su-primary" type="button" disabled={busy} onClick={()=>setEditing(newDraft({index:Math.min(0,...drafts.map(d=>d.rule.index))-1}))}>+ Правило</button>}
+        {section==='Правила'&&preview&&<button class="su-primary" type="button" disabled={busy} onClick={()=>setEditing(newDraft({index:Math.min(0,...drafts.map(d=>d.rule.index))-1}))}>+ Правило</button>}
       </div>
     </header>
     {reason&&<aside class="su-banner" role="status">Только просмотр: {reason}</aside>}
     {!!errors.caps&&<p role="alert" class="su-banner">Режим работы не подтверждён: {errors.caps}</p>}
     {notice&&<p class="su-banner" role={errorSaving?'alert':'status'}>{notice}</p>}
-    <Card>
+    {section==='Настройки'&&<Card><h2>Панель Steer</h2><p>Ядро: {caps?.core.version??'нет данных'}</p><p>{writable?'Изменения применяются только после сохранения черновика.':reason}</p></Card>}
+    {section==='Выходы'&&<div class="su-object-grid">{snapshot?.outputs.map(o=>{const state=outputState(status?.find(x=>x.id===o.id));return <Card key={o.id}><h2>{label(o.id,o)}</h2><p><StatusDot tone={state.tone}>{state.text}</StatusDot></p></Card>})}</div>}
+    {section==='DNS'&&snapshot&&<DnsPage rpc={rpc} outputs={snapshot.outputs} disabled={!editable} model={preview&&dnsDraft||dnsModel(snapshot)} change={setDnsDraft}/>}
+    {section==='Правила'&&<Card>
       <header class="su-section-head"><h2>Порядок правил</h2><StatusDot tone={status?'good':'idle'}>{status?'Steer работает':errors.status?'Нет данных о подключениях':'Проверяем подключения'}</StatusDot></header>
       {!!errors.snapshot&&<p role="alert">{errors.snapshot}</p>}
       {!snapshot&&!errors.snapshot&&<p role="status">Читаем правила…</p>}
+      {snapshot&&<label class="su-search"><input type="search" aria-label="Поиск правил" placeholder="Поиск по названию, устройству или выходу" value={filter} onInput={e=>setFilter(e.currentTarget.value)} /></label>}
       {snapshot&&!current.length&&<p>Правил пока нет.</p>}
       {snapshot&&!!current.length&&<>
         <div class="su-row su-columns" aria-hidden="true"><span>№</span><span>Включено</span><span>Правило · кто → что → куда</span><span>Подключение</span><span /></div>
@@ -187,6 +211,7 @@ export function App({ rpc }: { rpc: SteerRpc }) {
           for(const u of d.urls.filter(u=>u.enabled&&u.url))targets.push({key:`url:${u.id}`,name:u.label||'Список по URL'})
           const state=outputState(status?.find(x=>x.id===r.out))
           const whoText=who(r,snapshot.clients,devices)
+          if(![name,whoText,r.out,label(r.out,snapshot.outputs.find(o=>o.id===r.out)),...targets.map(t=>t.name)].join(' ').toLowerCase().includes(filter.trim().toLowerCase()))return null
           const changed=drafts.includes(d)
           return <ListRow key={id} className={dropTarget===id?'su-drop-target':''} onClick={()=>{if(!busy)setEditing(d)}}
             onDragOver={e=>{if(!editable||dragged.current==null||dragged.current===id)return;e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';setDropTarget(id)}}
@@ -203,22 +228,24 @@ export function App({ rpc }: { rpc: SteerRpc }) {
             {preview&&<div class="su-order" onClick={e=>e.stopPropagation()}><div class="su-order-arrows">
               <button type="button" aria-label={`Выше: ${name}`} disabled={!editable||position===0} onClick={()=>move(id,position-1)}>↑</button>
               <button type="button" aria-label={`Ниже: ${name}`} disabled={!editable||position===current.length-1} onClick={()=>move(id,position+1)}>↓</button>
-            </div><details class="su-order-menu" onClick={e=>e.stopPropagation()}><summary aria-label={`Действия: ${name}`}>⋮</summary><div>
+            </div><div class="su-edit-actions"><button aria-label={`Изменить: ${name}`} disabled={!editable} onClick={()=>setEditing(d)}>✎</button><button aria-label={`Удалить: ${name}`} disabled={!editable} onClick={()=>{if(window.confirm(`Удалить «${name}» из черновика?`)){if(id>=0)setRemoved(x=>[...x,id]);setDrafts(x=>x.filter(y=>y.rule.index!==id))}}}>×</button></div><details class="su-order-menu" onClick={e=>e.stopPropagation()}><summary aria-label={`Действия: ${name}`}>⋮</summary><div>
               <button type="button" aria-label={`Переместить выше: ${name}`} disabled={!editable||position===0} onClick={()=>move(id,position-1)}>↑ <span>Выше</span></button>
               <button type="button" aria-label={`Переместить ниже: ${name}`} disabled={!editable||position===current.length-1} onClick={()=>move(id,position+1)}>↓ <span>Ниже</span></button>
               <button type="button" disabled={!editable} onClick={()=>{if(id>=0)setRemoved(x=>[...x,id]);setDrafts(x=>x.filter(y=>y.rule.index!==id))}}>Удалить</button>
             </div></details></div>}
           </ListRow>
         })}</ol>
+        {!!filter.trim()&&<p class="su-no-matches">Нет правил по этому запросу. <button onClick={()=>setFilter('')}>Очистить поиск</button></p>}
         <p class="su-muted su-order-hint">Выше — важнее. Правила для конкретного устройства идут перед общими.</p>
       </>}
       <p class="su-sr-only" aria-live="polite">{announcement}</p>
-    </Card>
-    {preview&&dirty>0&&<footer class="su-drafts"><div><strong>Изменено правил: {dirty}</strong>{!writable&&<p class="su-muted">Сейчас доступен только черновик.</p>}{errorSaving&&notice&&<p class="su-warning">{notice}</p>}</div>
+    </Card>}
+    {preview&&dirty>0&&<footer class="su-drafts"><div><strong>{dnsChanges.length?'Изменений в черновике':'Изменено правил'}: {dirty}</strong>{!writable&&<p class="su-muted">Сейчас доступен только черновик.</p>}{dnsError&&<p class="su-warning">{dnsError}</p>}{errorSaving&&notice&&<p class="su-warning">{notice}</p>}</div>
       <button type="button" disabled={busy} onClick={()=>{resetDrafts();setNotice('')}}>Отменить</button>
-      <button type="button" class="su-primary" disabled={!writable||busy||uncertain} onClick={()=>void apply()}>{busy?'Применяем…':'Сохранить и применить'}</button>
+      <button type="button" class="su-primary" disabled={!writable||busy||uncertain||!!dnsError} onClick={()=>void apply()}>{busy?'Применяем…':'Сохранить и применить'}</button>
     </footer>}
-    {editing&&<Editor key={editing.rule.index} initial={editing} position={current.indexOf(editing.rule.index)+1} snapshot={snapshot??empty} devices={devices} runtime={status??[]} readonly={!editable} onClose={()=>setEditing(undefined)} onDone={save} />}
+    </>}{editing&&<Editor key={editing.rule.index} initial={editing} position={current.indexOf(editing.rule.index)+1} snapshot={snapshot&&dnsDraft&&preview?{...snapshot,dns:dnsDraft.servers}:snapshot??empty} devices={devices} runtime={status??[]} readonly={!editable} onClose={()=>setEditing(undefined)} onDone={save} />}
     {diagnosing&&<Diagnosis rpc={rpc} onClose={()=>setDiagnosing(false)} />}
+    </div>
   </main>
 }

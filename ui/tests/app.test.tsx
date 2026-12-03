@@ -15,7 +15,7 @@ const snapshot: Snapshot = { rev:'sample', sourceFormat:'yaml', editable:true,
 function mock(mode: Mode='preview', writable=true): SteerRpc {
   const caps: Caps = { mode, present:mode==='readonly_splify2', reasons:[], core:{available:true,version:'2.3.1'},
     daemon:{available:true,customSource:false},features:{write:writable,draft:mode==='preview',specSource:'source_or_convert'} }
-  return { capabilities:vi.fn(async()=>caps), coexist:vi.fn(async()=>caps), writeAccess:vi.fn(async()=>writable),
+  return { dnsStatus:vi.fn(async()=>[]), capabilities:vi.fn(async()=>caps), coexist:vi.fn(async()=>caps), writeAccess:vi.fn(async()=>writable),
     apply:vi.fn(async()=>({ saved:true, applied:true, rev:'next' })),
     status:vi.fn(async()=>[{id:'vpn',up:false,failed:true,unavailable:false},{id:'block',kind:'block',up:true,failed:false,unavailable:false}]),
     snapshot:vi.fn(async()=>snapshot),diag:vi.fn(async()=>({healthy:false,checks:[{id:'table',verdict:'fail'}]})),
@@ -25,7 +25,7 @@ function mock(mode: Mode='preview', writable=true): SteerRpc {
 const toggle = (subject:ReturnType<typeof within>, name:string|RegExp) => subject.getAllByRole('switch', {name})[0]
 async function open() {
   fireEvent.click(await screen.findByRole('button',{name:'Открыть редактор: Видео и соцсети'}))
-  return within(screen.getByRole('dialog',{name:'Правило №1'}))
+  return within(screen.getByRole('region',{name:'Правило №1'}))
 }
 const rows = () => within(screen.getByRole('list')).getAllByRole('listitem')
 
@@ -105,7 +105,7 @@ it.each(['denied','readonly_splify2','fallback'] as const)('shows rules and comp
   render(<App rpc={rpc}/>)
   expect(await screen.findByText(/^Только просмотр:/)).toBeTruthy()
   fireEvent.click(await screen.findByRole('button',{name:'Просмотреть: Видео и соцсети'}))
-  expect((toggle(within(screen.getByRole('dialog')),'YouTube') as HTMLButtonElement).disabled).toBe(true)
+  expect((toggle(within(screen.getByRole('region',{name:'Правило №1'})),'YouTube') as HTMLButtonElement).disabled).toBe(true)
   expect(screen.queryByRole('button',{name:'Готово'})).toBeNull()
   expect(screen.queryByText('+ Правило')).toBeNull()
 })
@@ -142,7 +142,7 @@ it('shows daemon errors without hiding rules; the poll timer is disposed',async(
   const {unmount}=render(<App rpc={rpc}/>)
   expect(await screen.findByText('Видео и соцсети')).toBeTruthy()
   fireEvent.click(screen.getByText('Диагностика'))
-  expect(await screen.findByText('Проверки нашли ошибки')).toBeTruthy()
+  expect(await screen.findByText('Требует внимания')).toBeTruthy()
   fireEvent.input(screen.getByLabelText('Домен или IP в применённых правилах'),{target:{value:'192.0.2.4'}})
   fireEvent.submit(screen.getByText('Объяснить маршрут').closest('form')!)
   expect(await screen.findByText('192.0.2.4: выход «vpn»')).toBeTruthy()

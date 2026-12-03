@@ -8,6 +8,7 @@ const choices = { scope: ['global','device'], resolve: ['realip','fakeip'], fami
     on_family_unavailable: ['fallback','block'], quic: ['allow','block'], torrent: ['allow','direct','block'] };
 const errors = {
     invalid_ops: 'Проверьте заполнение правила и списков.', list_missing: 'Список сервиса ещё не установлен на роутере.',
+    download: 'Не удалось получить список сервиса по HTTPS. Проверьте доступ роутера к издателю; предел одного файла — 1 МиБ.',
     device_missing: 'Устройство больше не видно в локальной сети. Выберите его заново.',
     duplicate: 'Имя нового списка или клиента уже занято. Обновите страницу.',
     legacy_json: 'Для записи нужен единственный активный файл spec.yaml. Перенос spec.json выполняется отдельно.',
@@ -105,7 +106,7 @@ export function update_tree(raw, ops, p, w, suffix) {
     if (!arr(ops) || !length(ops) || length(ops) > 256 || length(sprintf('%J',ops)) > 131072) die('invalid_ops');
     const tree = source_tree(raw, ops), data = tree.data, encode = tree.encode;
     const original = encode(data);
-    const rules = {}, files = {};
+    const rules = {}, files = {}, downloads = {};
     let order = [], reorder = null;
     for (let i=0; i < length(data.rules ?? []); i++) { rules['' + i] = data.rules[i]; push(order,i); }
     for (let op in ops) {
@@ -133,6 +134,26 @@ export function update_tree(raw, ops, p, w, suffix) {
                 }
             }
             break;
+        case 'dns_settings':
+        case 'dns_ttl':
+        case 'dns_server':
+        case 'dns_remove':
+            data.dns ??= {};
+            if (!obj(data.dns)) die('invalid_ops');
+            if (op.op == 'dns_settings') {
+                patch(data.dns, op.set, op.unset, ['mode','upstream','other','bootstrap','cache','traceroute_hops','mesh_clients'], (k,v) =>
+                    k == 'mode' ? index(['realip','fakeip'],v)>=0 : k=='upstream'||k=='other' ? id(v) : k=='bootstrap' ? strings(v,128,x=>str(x,64)) :
+                    k=='cache' ? type(v)=='int' && v>=0 && v<=100000 : type(v)=='bool');
+            } else if (op.op == 'dns_ttl') {
+                data.dns.cache_ttl ??= {}; if (!obj(data.dns.cache_ttl)) die('invalid_ops');
+                patch(data.dns.cache_ttl,op.set,op.unset,['min','max','negative'],(k,v)=>type(v)=='int' && (k=='max' ? v>=1 && v<=604800 : v>=0 && v<=86400));
+            } else {
+                if (!id(i)) die('invalid_ops');
+                data.dns.upstreams ??= {}; if (!obj(data.dns.upstreams)) die('invalid_ops');
+                if (op.op=='dns_remove') delete data.dns.upstreams[i];
+                else { data.dns.upstreams[i] ??= {}; if (!obj(data.dns.upstreams[i])) die('invalid_ops'); patch(data.dns.upstreams[i],op.set,op.unset,dns_fields,dns_value); }
+            }
+            break;
         case 'reorder':
             if (reorder || !arr(op.order)) die('invalid_ops');
             reorder = op.order;
@@ -144,9 +165,18 @@ export function update_tree(raw, ops, p, w, suffix) {
             let list;
             if (op.kind == 'catalog') {
                 const item = filter(p.catalog(), x => x.id == op.catalog)[0];
-                const file = item && w.lookup(item.file);
-                if (!file) die('list_missing');
-                const format = match(item.file, /\.srs(\.lst)?$/) ? 'srs' : item.kind == 'Домены' ? 'domains_file' : 'prefixes_file';
+                if (!item) die('list_missing');
+                let file = w.lookup(item.file), format = item.format ?? (match(item.file,/\.srs(\.lst)?$/) ? 'srs' : item.kind=='Домены' ? 'domains_file' : 'prefixes_file');
+                if (!file && item.manifestFile && item.manifestFile != item.file) {
+                    file = w.lookup(item.manifestFile);
+                    if (file) format = item.kind=='Домены' ? 'domains_file' : 'prefixes_file';
+                }
+                if (!file) {
+                    if (!item.url || !w.fetch_list) die('list_missing');
+                    downloads[item.file] = item;
+                    if (length(keys(downloads))>8) die('too_large');
+                    file = 'lists/'+item.file;
+                }
                 list = { [format]: [file] };
             } else if (op.kind == 'manual') list = manual_lists(op.text, suffix, files, i);
             else die('invalid_ops');
@@ -177,7 +207,7 @@ export function update_tree(raw, ops, p, w, suffix) {
     }
     if ('rules' in data || length(order)) data.rules = map(order, i => rules[''+i]);
     const body = encode(data);
-    return { body, files, changed: body !== original };
+    return { body, files, downloads, changed: body !== original };
 };
 
 export function apply(p, w, arg, authorized) {
@@ -209,6 +239,13 @@ export function apply(p, w, arg, authorized) {
         if (!candidate.changed) result = { ok:true, saved:false, applied:false, unchanged:true, rev };
         else {
             if (length(candidate.body) > limit) die('too_large');
+            const deadline=time()+15;
+            for (let file in keys(candidate.downloads)) {
+                if (!still_current()) die('stale');
+                if (coexist(p).present !== false) die('readonly');
+                const remaining=deadline-time();
+                if (remaining<=0 || !w.fetch_list(dir,candidate.downloads[file],remaining)) die('download');
+            }
             if (!w.write(dir, candidate.body, original) || !w.materialize(dir, candidate.files)) die('io');
             const check = w.ctl('check', dir, false);
             if (check?.v !== 1 || check.cmd != 'check' || check.code !== 0 || check.error) die('check');

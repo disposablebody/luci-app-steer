@@ -1,8 +1,9 @@
+import {eligible} from '../dns'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { catalog, serviceFor } from '../catalog'
 import { type Device, type RuntimeOutput, type Dns, type Rule, type Snapshot } from '../rpc'
-import { Chip, Dialog, SegmentedControl, StatusDot, Toggle } from './ui'
+import { Card, Chip, SegmentedControl, StatusDot, Toggle } from './ui'
 import { Services, ServiceSearch } from './Services'
 
 import { refs, label, outputKind, outputState, selectedDestinations, who } from '../presentation'
@@ -41,7 +42,7 @@ function portsContain443(ports: (string | number)[]) {
 export function ruleWarnings(draft: Draft, snapshot: Snapshot) {
   const { rule } = draft
   const lists = refs(rule.to).map(id => snapshot.lists.find(item => item.id === id))
-  const srs = lists.some(x => x?.srs) || draft.services.some(id => catalogueById.get(id)?.file.includes('.srs.'))
+  const srs = lists.some(x => x?.srs) || draft.services.some(id => catalogueById.get(id)?.file.endsWith('.srs'))
     || draft.urls.some(source => source.enabled && /\.srs(?:[?#]|$)/i.test(source.url))
   const output = snapshot.outputs.find(item => item.id === rule.out)
   const warnings: string[] = []
@@ -98,10 +99,10 @@ function Advanced({ draft, patch, setDraft, snapshot }: {
       : <Text label="Имя апстрима" value={rule.dns as string} onChange={v => patch({ dns: v })} />)}
     {dnsKind === 'inline' && <div class="su-fields">
       <Text label={dns.urlRedacted ? 'URL (часть адреса скрыта)' : 'URL'} value={dns.url} onChange={v => changeDns({ url: v, urlRedacted: undefined })} />
-      <Choice label="Выход DNS" value={dns.out} options={linkOptions(snapshot.outputs)} onChange={out => changeDns({ out })} />
+      <Choice label="Выход DNS" value={dns.out} options={linkOptions(snapshot.outputs.filter(eligible))} onChange={out => changeDns({ out })} />
       <Tokens label="IP сервера (ips)" values={dns.ips ?? []} onChange={ips => changeDns({ ips })} />
       <Tokens label="Bootstrap" values={dns.bootstrap ?? []} onChange={bootstrap => changeDns({ bootstrap })} />
-      <label class="su-check"><input type="checkbox" checked={!!dns.fragment} onChange={e => changeDns({ fragment: e.currentTarget.checked })} /> Фрагментация TLS</label>
+      <label class="su-check"><input type="checkbox" disabled={!dns.fragment && !/^(tls|https):/.test(dns.url??'')} checked={!!dns.fragment} onChange={e => changeDns({ fragment: e.currentTarget.checked })} /> Фрагментация TLS</label>
     </div>}
     {dnsKind === 'group' && <div class="su-fields">
       <Tokens label="Серверы (в порядке выбора)" values={dns.servers ?? []} onChange={servers => changeDns({ servers })} />
@@ -172,13 +173,13 @@ export function Editor({ initial, snapshot, devices, runtime, readonly, position
     })
   }
   const displayTitle = rule.index < 0 ? 'Новое правило' : `Правило №${position}`
-  return <><Dialog title={displayTitle} className="su-editor" onClose={onClose} heading={<div class="su-editor-title">
+  return <><section aria-label={displayTitle} class="su-editor-page"><button onClick={onClose}>← К правилам</button><h1>{displayTitle}</h1><Card><div class="su-editor-title">
     <input aria-label="Название" placeholder={displayTitle} value={rule.name ?? ''} disabled={readonly} onInput={e=>patch({name:e.currentTarget.value})} />
     <div class="su-editor-toggle"><span>Включено</span><Toggle checked={rule.enabled!==false} label="Правило включено" disabled={readonly} onToggle={()=>patch({enabled:rule.enabled===false})} /></div>
-  </div>}>
+  </div></Card>
     <div class="su-dialog-body">
       <div class="su-summary"><strong>{selectedNames.join(', ') || 'Нет назначений'}</strong> → <strong>{outText}</strong> {needsPeople?'· выберите устройства':whoText==='Все устройства'?'для всех устройств':`для: ${whoText}`}</div>
-      <section class="su-step" aria-labelledby="su-what">
+      <Card className="su-step">
         <h3 id="su-what">1. Что</h3>
         <div class="su-pills" aria-label="Выбранные назначения">{destinations.map(d=><span class="su-pill" key={d.key}>
           {d.mark && <b style={{background:d.color}}>{d.mark}</b>}{d.name}{!readonly&&<button type="button" aria-label={`Убрать: ${d.name}`} onClick={()=>{
@@ -211,8 +212,8 @@ export function Editor({ initial, snapshot, devices, runtime, readonly, position
           </fieldset>
           <p class="su-muted">URL сохраняются только в черновике. Панель не скачивает и не проверяет эти адреса.</p>
         </details>
-      </section>
-      <section class="su-step" aria-labelledby="su-where"><h3 id="su-where">2. Куда</h3>
+      </Card>
+      <Card className="su-step"><h3 id="su-where">2. Куда</h3>
         <div class="su-outputs" role="group" aria-label="Выходы">{snapshot.outputs.map(x=>{
           const state = outputState(runtime.find(r=>r.id===x.id))
           return <button class="su-output" type="button" title={x.id} aria-pressed={rule.out===x.id} disabled={readonly} key={x.id} onClick={()=>patch({out:x.id})}>
@@ -220,18 +221,18 @@ export function Editor({ initial, snapshot, devices, runtime, readonly, position
           </button>
         })}</div>
         {rule.out && outputState(runtime.find(x=>x.id===rule.out)).tone==='bad' && <p class="su-warning">Этот выход недоступен. Его можно выбрать, но маршрут может не работать.</p>}
-      </section>
-      <section class="su-step" aria-labelledby="su-who"><h3 id="su-who">3. Для кого</h3>
+      </Card>
+      <Card className="su-step"><h3 id="su-who">3. Для кого</h3>
         <SegmentedControl label="Для кого" value={peopleMode} options={ [['all','Все устройства'],['pick','Выбрать']] } disabled={readonly}
           onChange={mode=>{setPeopleMode(mode);if(mode==='all') patch({for:undefined})}} />
         {peopleMode==='pick' && <div class="su-filter" aria-label="Группы и устройства">{[...snapshot.clients.filter(c=>c.id!=='lan'),...devices.filter(d=>d.selectable&&!snapshot.clients.some(c=>c.id===d.id))].map(x=>{
           const active=refs(rule.for).includes(x.id)
           return <button type="button" key={x.id} title={x.id} aria-pressed={active} disabled={readonly} onClick={()=>patch({for:active?refs(rule.for).filter(i=>i!==x.id):[...refs(rule.for).filter(i=>i!=='lan'),x.id]})}>{label(x.id,x)}</button>
         })}{!snapshot.clients.length&&!devices.some(d=>d.selectable)&&<p class="su-muted">Групп и отдельных устройств пока нет.</p>}</div>}
-      </section>
+      </Card>
       <fieldset disabled={readonly}><Advanced draft={draft} patch={patch} setDraft={setDraft} snapshot={snapshot} /></fieldset>
     </div>
     <footer class="su-dialog-foot">{!readonly && cannotFinish && <small class="su-warning">{nameHasQuote?'Уберите двойные кавычки из названия.':nameTooLong?'Сократите название (не больше 31 байта).':needsTarget?'Выберите, какой трафик обрабатывает правило.':!rule.out?'Выберите выход.':'Выберите группу или устройство.'}</small>}<button type="button" onClick={onClose}>{readonly ? 'Закрыть' : 'Отмена'}</button>
       {!readonly && <button class="su-primary" type="button" disabled={cannotFinish} onClick={() => onDone(draft)}>Готово</button>}</footer>
-  </Dialog>{search && <ServiceSearch {...selection} onClose={() => setSearch(false)} />}</>
+  </section>{search && <ServiceSearch {...selection} onClose={() => setSearch(false)} />}</>
 }
