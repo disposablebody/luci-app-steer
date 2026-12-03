@@ -414,3 +414,21 @@ button.sr-svc:disabled { cursor: default; }
 .sr-eye { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; color: var(--an-text-muted); }
 .sr-eye:hover { color: var(--an-text); background: var(--an-glass-hover); }
 .sr-eye:focus-visible { outline: 2px solid var(--an-accent); }
+/* «Куда»: отметки вариантов, веса балансира, живой выбор группы */
+.sr-pick-row { display: flex; align-items: center; gap: 8px; }
+.sr-pick-row > button { flex: 1; min-width: 0; }
+.sr-pick-row.on > button { border-color: color-mix(in srgb, var(--an-accent) 55%, var(--an-glass-border)); background: color-mix(in srgb, var(--an-accent) 10%, var(--an-glass-tint)); }
+.sr-pick-row .sr-tick { margin-right: 2px; }
+.sr-pick-row.on .sr-tick { background: var(--an-accent); border-color: var(--an-accent); }
+.sr-weight { flex: none; }
+.sr-livepick { margin-top: 12px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--an-glass-border); background: var(--an-glass-tint); display: grid; gap: 6px; }
+.sr-livepick-head { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+.sr-livepick-head .sr-btn { margin-left: auto; }
+.sr-livepick-row { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 28px; }
+.sr-livepick-row.on .sr-livepick-name { font-weight: 600; }
+.sr-livepick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-route-seg .sr-seg button { white-space: nowrap; padding-left: 4px; padding-right: 4px; font-size: 13px; min-width: 0; }
+/* Каталог: перенос только по словам (без разрыва «Заблокирован/ное») */
+.sr-svc .sr-svc-name { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.sr-svc-grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+@media (max-width: 640px) { .sr-svc-grid { grid-template-columns: minmax(0, 1fr); } }

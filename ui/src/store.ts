@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { rpc, RpcError, type Catalog, type FileOp, type Live, type Spec, type State } from './rpc'
 import { clone, diff } from './diff'
+import { syncGenerated } from './route'
 
 /* Одно хранилище на экран: исходное дерево спеки с роутера (base), черновик (draft), который
  * правят разделы, файлы к применению и живое состояние. Изменения копятся в черновике и уходят
@@ -64,6 +65,7 @@ export function edit(fn: (d: Spec) => void) {
   if (!s.draft) return
   const d = clone(s.draft)
   fn(d)
+  syncGenerated(d)
   set({ draft: d, applyError: null })
 }
 export function addFile(f: FileOp) { set({ files: { ...s.files, [f.path]: f } }) }

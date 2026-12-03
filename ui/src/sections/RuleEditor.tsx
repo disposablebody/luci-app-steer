@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
-import { CATEGORIES, arr, catalogServices, clientLabel, isConnection, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
-import type { Obj, Spec } from '../rpc'
+import { CATEGORIES, arr, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
+import { hasMethod, rpc, type Obj, type Spec } from '../rpc'
+import { allTags, connections, routeOf, setRoute, type Mode, type Route } from '../route'
+import { Countries } from '../ui/Countries'
 import { Block, Btn, Field, Modal, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 
@@ -12,7 +14,7 @@ export default function RuleEditor({ index, onBack, onIndex }: { index: number |
   useEffect(() => {
     if (index !== 'new') return
     const d = getStore().draft
-    const firstConn = Object.entries(d?.outputs ?? {}).find(([, o]) => isConnection(o))?.[0] ?? 'direct'
+    const firstConn = Object.entries(d?.outputs ?? {}).find(([n, o]) => isConnection(o) && !isGenerated(n))?.[0] ?? 'direct'
     edit((s) => { s.rules ??= []; s.rules.push({ name: 'Новое правило', to: [], out: firstConn }) })
     created.current = true
     onIndex((getStore().draft?.rules?.length ?? 1) - 1)
@@ -115,26 +117,119 @@ function Who({ rule, index }: { rule: Obj; index: number }) {
 function Where({ rule, index }: { rule: Obj; index: number }) {
   const st = useStore()
   const w = canWrite()
-  const outs = Object.entries(st.draft?.outputs ?? {})
-  const order = [...outs.filter(([, o]) => str(o.kind) === 'direct'), ...outs.filter(([, o]) => isConnection(o)), ...outs.filter(([, o]) => str(o.kind) === 'block')]
+  const spec = st.draft
+  const tagsInCore = (st.live?.status?.features ?? []).some((f: string) => /tag/.test(f))
+  const [rt, setRt] = useState<Route>(() => routeOf(spec, str(rule.out)))
+  useEffect(() => { setRt(routeOf(st.draft, str(rule.out))) }, [index])
+  const conns = connections(spec)
+  const put = (n: Route) => { setRt(n); if (w) edit((d) => { setRoute(d, index, n, tagsInCore) }) }
   const cur = str(rule.out)
-  const s = outState(cur, st.draft?.outputs?.[cur], st.live)
+  const incomplete = (rt.mode === 'fast' && !rt.members.length) || (rt.mode === 'bal' && rt.members.length < 2)
+  const toggle = (n: string) => {
+    const on = rt.members.includes(n)
+    const members = on ? rt.members.filter((x) => x !== n) : [...rt.members, n]
+    const weights = rt.mode === 'bal' ? members.map((m) => rt.weights[rt.members.indexOf(m)] ?? 1) : []
+    put({ ...rt, members, weights })
+  }
+  const tags = allTags(spec)
+  const autoN = conns.filter(([, o]) => !rt.tags.length || arr(o.tags).some((t) => rt.tags.includes(t))).length
   return (
     <Block title="Куда — через что пустить">
-      <div class="sr-pick">
-        {order.map(([name, o]) => {
-          const os = outState(name, o, st.live)
-          return (
-            <button type="button" key={name} aria-pressed={cur === name} disabled={!w} onClick={() => edit((d) => { d.rules![index].out = name })}>
-              <span class="sr-radio" /><span>{outTitle(name, o)}</span><span class="sr-badge">{kindLabel(o)}</span>
-              <span class="sr-pick-meta"><State tone={os.tone} text={os.text} /></span>
-            </button>
-          )
-        })}
-        {!order.length && <span class="sr-muted sr-small">Нет ни одного выхода. Добавьте подключение на доске.</span>}
-      </div>
-      {cur && s.tone === 'bad' && <p class="sr-callout" style={{ marginTop: 10 }}>Это подключение сейчас не отвечает — трафик правила не пойдёт, пока оно не поднимется.</p>}
+      <div class="sr-route-seg"><Seg full value={rt.mode} disabled={!w} onChange={(v) => put({ ...rt, mode: v as Mode, members: v === 'fast' || v === 'bal' ? rt.members.filter((n) => conns.some(([c]) => c === n)) : rt.members })}
+        options={[{ v: 'auto', label: 'Авто' }, { v: 'fast', label: <span title="Самый быстрый">Быстрый</span> }, { v: 'bal', label: 'Балансир' }, { v: 'direct', label: 'Напрямую' }, { v: 'block', label: 'Блок' }]} /></div>
+
+      {rt.mode === 'auto' && <div class="sr-form" style={{ marginTop: 12 }}>
+        <p class="sr-small sr-sec">Роутер сам берёт самое быстрое из подходящих подключений и переключается, если оно упало. Подходит сейчас: {autoN}.</p>
+        <div class="sr-form-2">
+          <Countries label="Только эти страны" hint="Пусто — любые. Страну знают узлы подписок" value={rt.only} other={rt.exclude} disabled={!w} onChange={(v) => put({ ...rt, only: v })} />
+          <Countries label="Кроме стран" hint="Интерфейсы и WG без страны не исключаются" value={rt.exclude} other={rt.only} disabled={!w} onChange={(v) => put({ ...rt, exclude: v })} />
+        </div>
+        <div class="sr-field"><span>Теги</span>
+          {tags.length ? <div class="sr-chips">{tags.map((t) => <button type="button" key={t} class="sr-chip sr-chip-btn" aria-pressed={rt.tags.includes(t)} disabled={!w}
+            onClick={() => put({ ...rt, tags: rt.tags.includes(t) ? rt.tags.filter((x) => x !== t) : [...rt.tags, t] })}>#{t}</button>)}</div>
+            : <small>{tagsInCore ? 'Ни у одного подключения нет тегов — добавьте их в настройках подключения («Мобильный», «LTE», «Быстрый»…).' : 'Теги («Мобильный», «LTE», «Быстрый») появятся с обновлением ядра роутера.'}</small>}
+          {tags.length > 0 && <small>Пусто — все подключения; выбран тег — только подключения с ним</small>}
+        </div>
+      </div>}
+
+      {(rt.mode === 'fast' || rt.mode === 'bal') && <>
+        <p class="sr-small sr-sec" style={{ margin: '12px 0 8px' }}>{rt.mode === 'fast'
+          ? 'Отметьте варианты — роутер возьмёт самый быстрый живой и переключится сам. Один вариант — трафик пойдёт ровно через него.'
+          : 'Отметьте два и больше — новые соединения разойдутся между ними. Подписки, WG, группы — всё вместе.'}</p>
+        <div class="sr-pick">
+          {conns.map(([name, o]) => {
+            const on = rt.members.includes(name)
+            const os = outState(name, o, st.live)
+            const i = rt.members.indexOf(name)
+            return (
+              <div key={name} class={`sr-pick-row${on ? ' on' : ''}`}>
+                <button type="button" role="checkbox" aria-checked={on} disabled={!w} onClick={() => toggle(name)}>
+                  <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
+                  <span>{outTitle(name, o)}</span><span class="sr-badge">{kindLabel(o)}</span>
+                  <span class="sr-pick-meta"><State tone={os.tone} text={os.text} /></span>
+                </button>
+                {rt.mode === 'bal' && on && rt.members.length > 1 && (
+                  <span class="sr-stepper sr-weight" title="Доля новых соединений">
+                    <button type="button" aria-label="Меньше" disabled={!w || (rt.weights[i] ?? 1) <= 1} onClick={() => { const ww = rt.members.map((_, j) => rt.weights[j] ?? 1); ww[i] = Math.max(1, ww[i] - 1); put({ ...rt, weights: ww }) }}>−</button>
+                    <b>×{rt.weights[i] ?? 1}</b>
+                    <button type="button" aria-label="Больше" disabled={!w || (rt.weights[i] ?? 1) >= 100} onClick={() => { const ww = rt.members.map((_, j) => rt.weights[j] ?? 1); ww[i] = Math.min(100, ww[i] + 1); put({ ...rt, weights: ww }) }}>+</button>
+                  </span>
+                )}
+              </div>
+            )
+          })}
+          {!conns.length && <span class="sr-muted sr-small">Нет ни одного подключения. Добавьте его на доске.</span>}
+        </div>
+        {rt.mode === 'bal' && <Field label="Как делить">
+          <Seg full value={rt.by} disabled={!w} onChange={(v) => put({ ...rt, by: v })}
+            options={[{ v: 'connection', label: 'Каждое соединение' }, { v: 'site', label: 'Сайт целиком' }, { v: 'site_client', label: 'Сайт у устройства' }]} />
+        </Field>}
+        {incomplete && <p class="sr-small sr-muted" style={{ marginTop: 8 }}>{rt.mode === 'bal' ? 'Отметьте хотя бы два — пока правило ведёт туда же, куда и раньше.' : 'Отметьте хотя бы один вариант.'}</p>}
+      </>}
+
+      {rt.mode === 'direct' && <p class="sr-small sr-sec" style={{ marginTop: 12 }}>Мимо туннелей, через провайдера.</p>}
+      {rt.mode === 'block' && <p class="sr-small sr-sec" style={{ marginTop: 12 }}>Соединения правила не пропускаются.</p>}
+
+      {isGenerated(cur) && (rt.mode === 'auto' || rt.mode === 'fast') && <LivePick group={cur} />}
+      {cur && !isGenerated(cur) && outState(cur, spec?.outputs?.[cur], st.live).tone === 'bad' && <p class="sr-callout" style={{ marginTop: 10 }}>Это подключение сейчас не отвечает — трафик правила не пойдёт, пока оно не поднимется.</p>}
     </Block>
+  )
+}
+
+/** Живой выбор группы: кто сейчас несёт трафик, задержки; закрепить член вручную или вернуть автовыбор (как Clash). */
+function LivePick({ group }: { group: string }) {
+  const st = useStore()
+  const g = (st.live?.status?.outputs?.[group] as Obj | undefined)?.group as Obj | undefined
+  const [busy, setBusy] = useState('')
+  const [err, setErr] = useState('')
+  if (!g) return <p class="sr-small sr-muted" style={{ marginTop: 10 }}>После «Сохранить и применить» здесь будет видно, какое подключение выбрано, и его можно будет закрепить.</p>
+  const can = hasMethod('select') && canWrite()
+  const alive = new Set(arr(g.alive))
+  const lat = (g.latency ?? {}) as Record<string, number>
+  const sel = str(g.selected)
+  const pinned = str(g.pinned)
+  const pick = async (m: string | null) => {
+    setBusy(m ?? 'auto'); setErr('')
+    try { await rpc.select(group, m) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    setBusy('')
+  }
+  return (
+    <div class="sr-livepick">
+      <div class="sr-livepick-head"><span>Сейчас</span>{pinned
+        ? <><span class="sr-badge">закреплено вручную</span>{can && <Btn sm kind="ghost" disabled={!!busy} onClick={() => void pick(null)}>Вернуть авто</Btn>}</>
+        : <span class="sr-muted sr-small">выбирает роутер</span>}</div>
+      {arr(g.members).map((m) => (
+        <div key={m} class={`sr-livepick-row${m === sel ? ' on' : ''}`}>
+          <span class={`sr-dot ${alive.has(m) ? 'ok' : 'bad'}`} />
+          <span class="sr-livepick-name">{outTitle(m, st.draft?.outputs?.[m])}</span>
+          <span class="sr-muted sr-small">{lat[m] != null ? `${lat[m]} мс` : alive.has(m) ? '' : 'не отвечает'}</span>
+          {m === sel ? <span class="sr-badge">{pinned === m ? 'закреплён' : 'сейчас'}</span>
+            : can && <Btn sm kind="ghost" disabled={!!busy || !alive.has(m)} onClick={() => void pick(m)}>{busy === m ? '…' : 'Закрепить'}</Btn>}
+        </div>
+      ))}
+      {!hasMethod('select') && <p class="sr-small sr-muted">Ручное переключение появится с обновлением панели и ядра роутера.</p>}
+      {err && <p class="sr-small sr-state bad">{err}</p>}
+    </div>
   )
 }
 

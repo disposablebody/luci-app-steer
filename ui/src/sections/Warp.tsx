@@ -5,6 +5,7 @@ import { arr, isConnection, outTitle, safeId, str, uniqueKey } from '../model'
 import { rpc, type Obj } from '../rpc'
 import { Block, Btn, Field, IconBtn, Page, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
+import { Countries } from '../ui/Countries'
 
 /* Ответ warp-status (docs/warp-owner.md ядра): читаем осторожно — незамеренное приходит null. */
 type Member = {
@@ -37,7 +38,6 @@ const PHASE: Record<string, [string, string]> = {
 const ACTION: Record<string, string> = {
   repick: 'Подобрать другую точку', restart: 'Переподключить', rotate: 'Новые ключи', repair_reset: 'Сбросить попытки ремонта', unpin: 'Открепить',
 }
-const COUNTRIES = ['NL', 'DE', 'FI', 'SE', 'PL', 'FR', 'GB', 'US', 'TR', 'KZ', 'AM', 'GE']
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
 
 export default function Warp() {
@@ -240,20 +240,3 @@ function Slot({ m, selected, transport, disabled, allowed, onAct }: { m: Member;
   )
 }
 
-function Countries({ label, hint, value, other, disabled, onChange }: { label: string; hint?: string; value: string[]; other: string[]; disabled: boolean; onChange: (v: string[]) => void }) {
-  const [add, setAdd] = useState('')
-  const opts = [...new Set([...COUNTRIES, 'RU', ...value])].filter((c) => !value.includes(c) && !other.includes(c))
-  return (
-    <div class="sr-field"><span>{label}</span>
-      <div class="sr-chips">
-        {value.map((c) => <span class="sr-chip" key={c}>{c}{!disabled && <button type="button" aria-label={`Убрать ${c}`} onClick={() => onChange(value.filter((x) => x !== c))}><Icon name="x" size={12} /></button>}</span>)}
-        {!disabled && (
-          <Select class="sr-chip-select" value={add} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) onChange([...value, v]); setAdd('') }}>
-            <option value="">+ страна</option>{opts.map((c) => <option key={c} value={c}>{c}</option>)}
-          </Select>
-        )}
-      </div>
-      {hint && <small>{hint}</small>}
-    </div>
-  )
-}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { Icon } from '../icons'
 import { canWrite, edit, getStore, useStore } from '../store'
-import { arr, isConnection, outTitle, safeId, str, uniqueKey } from '../model'
+import { arr, isConnection, isGenerated, outTitle, safeId, str, uniqueKey } from '../model'
 import { rpc, type DnsUp, type Obj, type Spec } from '../rpc'
 import { Block, Btn, Field, IconBtn, Modal, Page, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
@@ -227,7 +227,7 @@ function ServerCfg({ name: initial, onClose }: { name: string; onClose: () => vo
   const url = str(u.url)
   const p = providerOf(url)
   const set = (k: string, v: unknown) => edit((x) => { const o = upsOf(x)[name]; if (v === undefined || v === '' || v === false) delete o[k]; else o[k] = v as never })
-  const conns = Object.entries(st.draft?.outputs ?? {}).filter(([, o]) => isConnection(o))
+  const conns = Object.entries(st.draft?.outputs ?? {}).filter(([n, o]) => isConnection(o) && !isGenerated(n))
   const usedBy = [...(st.draft?.rules ?? []).filter((r) => str(r.dns) === name).map((r) => `правило «${str(r.name)}»`), ...(str((st.draft?.dns as Obj | undefined)?.other) === name ? ['сайты вне правил'] : [])]
   const remove = () => {
     if (usedBy.length) { alert(`Сервер используют: ${usedBy.join(', ')}.`); return }
