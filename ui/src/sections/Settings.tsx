@@ -210,7 +210,7 @@ function Plugins() {
           return (
             <div key={p.id} class={`sr-plugin${p.v ? '' : ' off'}`} title={p.text}>
               <SvcIco sm color={p.color} mark={p.mark} />
-              <span class="sr-plugin-name">{p.name}{m?.needs_network && !p.v && <span class="sr-muted sr-small" style={{ fontWeight: 400 }}> · нужна сеть</span>}</span>
+              <span class="sr-plugin-name">{p.name}{m?.needs_network && !p.v && <span class="sr-muted sr-small" style={{ fontWeight: 400 }}> · может понадобиться сеть</span>}</span>
               {p.v ? <>
                 <span class="sr-state ok"><span class="sr-dot ok" />{p.v}</span>
                 {w && avail && <span class="sr-plugin-rm"><IconBtn icon="trash" label={`Удалить ${p.name}`} disabled={busy} onClick={() => void start(p.id, 'remove')} /></span>}
