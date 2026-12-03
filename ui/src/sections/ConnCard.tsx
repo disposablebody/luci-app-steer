@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'preact/hooks'
+import { Icon } from '../icons'
 import { arr, bytes, kindLabel, outBytes, outState, outTitle, str } from '../model'
 import type { Live, Obj } from '../rpc'
 import { SvcIco, State } from '../ui/kit'
@@ -54,6 +56,44 @@ function Spark({ data, tone }: { data: { down: number; up: number }[]; tone: str
   )
 }
 
+/* IP выхода — что видят сайты. Ядро (work/231-steerui) отдаёт: exit_ip (interface/awg/xsteer), geo_ip (узел подписки),
+   exits[] (пул подписки: по IP на задействованный узел), у WARP — geo.ip членов; у группы — IP выбранного члена. */
+type Exit = { ip: string; cc?: string; node?: string | number }
+export function exitsOf(name: string, live: Live | null, seen = new Set<string>()): Exit[] {
+  if (seen.has(name)) return []
+  seen.add(name)
+  const s = (live?.status?.outputs?.[name] ?? {}) as Record<string, any>
+  const out: Exit[] = []
+  for (const e of (Array.isArray(s.exits) ? s.exits : [])) if (e?.ip) out.push({ ip: String(e.ip), cc: e.cc, node: e.node })
+  if (!out.length) {
+    const ip = s.exit_ip ?? s.geo_ip ?? s.geo?.ip
+    if (ip) out.push({ ip: String(ip), cc: s.exit_cc ?? s.geo_cc ?? s.geo?.seen_country })
+  }
+  if (!out.length && Array.isArray(s.plugin?.state?.members))
+    for (const m of s.plugin.state.members) if (m?.geo?.ip) out.push({ ip: String(m.geo.ip), cc: m.geo.seen_country, node: m.member })
+  if (!out.length && s.group?.selected) out.push(...exitsOf(String(s.group.selected), live, seen))
+  return out
+}
+
+const EYE_KEY = 'steer-ui:show-ip'
+function ExitIp({ name, live }: { name: string; live: Live | null }) {
+  const [show, setShow] = useState(() => sessionStorage.getItem(EYE_KEY) === '1')
+  useEffect(() => { const f = () => setShow(sessionStorage.getItem(EYE_KEY) === '1'); window.addEventListener(EYE_KEY, f); return () => window.removeEventListener(EYE_KEY, f) }, [])
+  const ex = exitsOf(name, live)
+  if (!ex.length) return null
+  const toggle = (e: Event) => { e.stopPropagation(); const v = !show; setShow(v); sessionStorage.setItem(EYE_KEY, v ? '1' : '0'); window.dispatchEvent(new Event(EYE_KEY)) }
+  const all = ex.map((x) => `${x.ip}${x.cc ? ` (${x.cc})` : ''}`).join('\n')
+  return (
+    <span class="sr-exit-ip sr-above" title={show ? `IP выхода:\n${all}` : 'Показать IP выхода'}>
+      <span class="sr-mono">{show ? ex[0].ip : '•••.•••.•••.•••'}</span>
+      {ex.length > 1 && <span class="sr-muted">+{ex.length - 1}</span>}
+      <button type="button" class="sr-eye" aria-label={show ? 'Скрыть IP выхода' : 'Показать IP выхода'} aria-pressed={show} onClick={toggle}>
+        <Icon name={show ? 'eyeOff' : 'eye'} size={13} />
+      </button>
+    </span>
+  )
+}
+
 /** Строка «что внутри»: короткие факты из спеки по типу. */
 function facts(name: string, o: Obj, live: Live | null): string[] {
   const k = str(o.kind)
@@ -94,7 +134,10 @@ export function ConnCard({ name, o, live, used, names, onOpen }: { name: string;
           <div class="sr-tile-name">{outTitle(name, o)}</div>
           <div class="sr-tile-sub">{endpoint || ' '}</div>
         </div>
-        <span class="sr-badge">{kindLabel(o)}</span>
+        <div class="sr-conn2-side">
+          <span class="sr-badge">{kindLabel(o)}</span>
+          <ExitIp name={name} live={live} />
+        </div>
       </div>
       <div class="sr-conn2-facts">{facts(name, o, live).map((x) => <span key={x}>{x}</span>)}</div>
       <div class="sr-conn2-traffic">

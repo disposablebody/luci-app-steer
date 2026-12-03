@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
-import { arr, bytes, catalogServices, forLabel, isConnection, kindLabel, listLabel, outBytes, outState, outTitle, ruleOn, str } from '../model'
+import { arr, bytes, catalogServices, forLabel, isConnection, isGenerated, kindLabel, listLabel, outBytes, outState, outTitle, ruleOn, str } from '../model'
 import { rpc, type Obj } from '../rpc'
 import { Block, Btn, Dot, IconBtn, Page, State, SvcIco, Switch } from '../ui/kit'
 import RuleEditor from './RuleEditor'
@@ -22,7 +22,7 @@ function Board({ open }: { open: (v: View) => void }) {
   const st = useStore()
   const spec = st.draft
   const outs = spec?.outputs ?? {}
-  const conns = Object.entries(outs).filter(([, o]) => isConnection(o))
+  const conns = Object.entries(outs).filter(([n, o]) => isConnection(o) && !isGenerated(n))
   const rules = spec?.rules ?? []
   const svcs = catalogServices(st.catalog)
   const w = canWrite()
@@ -120,7 +120,11 @@ function RuleServiceStrip({ items }: { items: ({ id: string } & ReturnType<typeo
   }
   if (!items.length) return <div class="sr-chips"><span class="sr-muted sr-small">ничего не выбрано</span></div>
   return (
-    <div class="sr-rule-service-strip sr-above" ref={outer}>
+    <div class="sr-rule-service-strip sr-above" ref={outer} onClick={(e) => {
+      // Строка ловит указатель ради прокрутки, но клик по ней — это клик по плитке: открыть правило.
+      if ((e.target as Element).closest('.sr-rule-service-next')) return
+      ;((e.currentTarget as Element).closest('.sr-tile')?.querySelector('.sr-open') as HTMLElement | null)?.click()
+    }}>
       <div class="sr-rule-service-scroll" ref={scroll} role={overflow ? 'region' : undefined}
         aria-label={overflow ? 'Сервисы правила' : undefined} tabIndex={overflow ? 0 : undefined} onScroll={syncPosition}>
         <div class="sr-rule-service-items" ref={content}>

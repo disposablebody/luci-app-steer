@@ -16,7 +16,7 @@ export interface OutStatus { up?: boolean; failed?: boolean; unavail?: boolean; 
 export interface Channel { name: string; out: string; bytes?: number; down_bytes?: number; channels?: string[]; live?: boolean }
 export interface Live {
   at: number
-  status: { outputs?: Record<string, OutStatus>; channels?: Channel[] } | null
+  status: { outputs?: Record<string, OutStatus>; channels?: Channel[]; features?: string[] } | null
   diag: { warn: number; fail: number }
   hosts: { mac: string; ip: string; name: string }[]
   ifaces: { name: string; up: boolean; kind?: string }[]
@@ -49,6 +49,8 @@ async function call<T>(method: string, args?: Record<string, unknown>, keep?: (r
   return r as T
 }
 
+export const hasMethod = (m: string) => !!bridge?.[m]
+
 export const rpc = {
   state: () => call<State>('state'),
   live: () => call<Live>('live'),
@@ -62,6 +64,8 @@ export const rpc = {
   apply: (rev: string, patch: PatchOp[], files: FileOp[]) => call<{ rev: string; warn?: string }>('apply', { rev, patch, files }),
   fetchLists: () => call<{ updated: number; failed: string[] }>('fetch_lists'),
   engine: (action: 'start' | 'stop' | 'restart') => call<{ running: boolean }>('engine', { action }),
+  /* Закрепить член группы (как Clash) или вернуть автовыбор: бэкенд astra-fw-zone, ctl select. */
+  select: (group: string, member: string | null) => call<{}>('select', member ? { group, member } : { group, auto: true }),
   pluginInstall: (id: string) => call<{ job: string }>('plugin_install', { id }),
   pluginRemove: (id: string) => call<{ job?: string }>('plugin_remove', { id }),
   /* Провал задания приходит как {ok:false, state:"failed", code, message, log_tail} — это ответ, а не исключение: журнал нужен человеку. */

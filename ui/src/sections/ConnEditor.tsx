@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
-import { arr, bytes, isConnection, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
+import { arr, bytes, isConnection, isGenerated, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
 import type { Obj } from '../rpc'
 import { Block, Btn, Field, IconBtn, Page, Seg, State } from '../ui/kit'
 import { Select } from '../ui/Select'
@@ -44,7 +44,7 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
       if (kind === 'awg') d.outputs[id] = { kind: 'awg', conf: `awg/${id}.conf` }
       if (kind === 'tunnel') d.outputs[id] = { kind: 'tunnel', protocol: proto, subscription: `sub/${id}` }
       if (kind === 'interface') d.outputs[id] = { kind: 'interface', device: dev }
-      if (kind === 'group') d.outputs[id] = { kind: 'group', pick: 'order', members: Object.entries(d.outputs).filter(([, o]) => isConnection(o) && str(o.kind) !== 'group').slice(0, 2).map(([n]) => n) }
+      if (kind === 'group') d.outputs[id] = { kind: 'group', pick: 'order', members: Object.entries(d.outputs).filter(([n, o]) => isConnection(o) && !isGenerated(n) && str(o.kind) !== 'group').slice(0, 2).map(([n]) => n) }
     })
     if (kind === 'awg') addFile({ path: `awg/${id}.conf`, text: conf.trim() + '\n' })
     if (kind === 'tunnel') addFile(src === 'url' ? { path: `sub/${id}`, url: sub.trim() } : { path: `sub/${id}`, text: sub.trim() + '\n' })
@@ -120,7 +120,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
   const b = outBytes(name, st.live)
   const users = (st.draft?.rules ?? []).filter((r) => str(r.out) === name)
   const kind = str(o.kind)
-  const others = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x))
+  const others = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x) && !isGenerated(n))
   const remove = () => {
     if (users.length) { alert(`Подключение используют правила: ${users.map((r) => str(r.name)).join(', ')}. Сначала переключите их на другое.`); return }
     if (!confirm(`Удалить подключение «${name}»?`)) return

@@ -5,11 +5,28 @@ import { arr, isConnection, outTitle, safeId, str, uniqueKey } from '../model'
 import { rpc, type Obj } from '../rpc'
 import { Block, Btn, Field, IconBtn, Page, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
+import { Countries } from '../ui/Countries'
 
 /* Ответ warp-status (docs/warp-owner.md ядра): читаем осторожно — незамеренное приходит null. */
 type Member = {
   member: number; phase?: string; ok?: boolean | null; ip?: string | null; port?: number | null; seen_country?: string | null; colo?: string | null
   colo_country?: string | null; rtt_ms?: number | null; loss?: number | null; pinned?: boolean; capabilities?: string[]; rx?: string; tx?: string
+  out?: string; exit_ip?: string | null; reason?: string | null
+}
+/* Настоящий warp-status ядра: health, endpoint{ip,port}, geo{colo,colo_country,seen_country,ip}, pin, metrics.
+   Сводим к плоскому виду карточки; плоские поля старого черновика тоже понимаем. */
+const HEALTH: Record<string, string> = { healthy: 'ready', degraded: 'degraded', starting: 'starting', probing: 'starting', unhealthy: 'failed', dead: 'failed', down: 'failed', failed: 'failed', stopped: 'stopped' }
+function norm(r: any): Member {
+  const g = r?.geo ?? {}, ep = r?.endpoint ?? {}, mt = r?.metrics ?? {}
+  return {
+    ...r, member: Number(r?.member),
+    phase: r?.phase ?? HEALTH[String(r?.health ?? '')] ?? undefined,
+    ok: r?.ok ?? (r?.health ? r.health === 'healthy' : null),
+    ip: r?.ip ?? ep.ip ?? null, port: r?.port ?? ep.port ?? null,
+    seen_country: r?.seen_country ?? g.seen_country ?? null, colo: r?.colo ?? g.colo ?? null, colo_country: r?.colo_country ?? g.colo_country ?? null,
+    rtt_ms: r?.rtt_ms ?? mt.rtt_ms ?? mt.latency_ms ?? null, loss: r?.loss ?? mt.loss ?? null,
+    pinned: r?.pinned ?? (r?.pin != null), exit_ip: g.ip ?? r?.exit_ip ?? null,
+  }
 }
 type WStatus = { config_rev?: string; phase?: string; in_use?: boolean; pick?: string; selected?: number | null; members?: Member[]; active_job?: { request_id: string } | null; repair?: { events?: { at: number; member: number; code: string }[] } }
 type Caps = { actions?: string[]; transports?: string[]; repair_modes?: string[] }
@@ -21,7 +38,6 @@ const PHASE: Record<string, [string, string]> = {
 const ACTION: Record<string, string> = {
   repick: 'Подобрать другую точку', restart: 'Переподключить', rotate: 'Новые ключи', repair_reset: 'Сбросить попытки ремонта', unpin: 'Открепить',
 }
-const COUNTRIES = ['NL', 'DE', 'FI', 'SE', 'PL', 'FR', 'GB', 'US', 'TR', 'KZ', 'AM', 'GE']
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
 
 export default function Warp() {
@@ -107,7 +123,7 @@ function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null })
   const count = Number(o.count ?? 1)
   const transport = str(o.transport) || 'awg'
   const phase = PHASE[s?.phase ?? ''] ?? ['idle', s ? str(s.phase) || 'нет данных' : 'загрузка…']
-  const members = s?.members ?? []
+  const members = (s?.members ?? []).map(norm)
   const allowed = new Set(caps?.actions ?? Object.keys(ACTION))
   const users = (st.draft?.rules ?? []).filter((r) => str(r.out) === name)
   const conns = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x) && str(x.kind) !== 'warp')
@@ -132,7 +148,7 @@ function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null })
         )}
         <div class="sr-grid sr-grid-3">
           {(members.length ? members : Array.from({ length: count }, (_, i) => ({ member: i + 1 } as Member))).map((m) => (
-            <Slot key={m.member} m={m} selected={s?.selected === m.member} transport={transport} disabled={!w || !s?.config_rev || !!job && ['queued', 'running'].includes(job.state)}
+            <Slot key={m.member} m={m} selected={s?.selected === m.member || (!!m.out && s?.selected === (m.out as never)) || (s?.selected == null && members.length === 1 && m.ok === true)} transport={transport} disabled={!w || !s?.config_rev || !!job && ['queued', 'running'].includes(job.state)}
               allowed={allowed} onAct={(a, x) => void act(m.member, a, x)} />
           ))}
         </div>
@@ -218,26 +234,9 @@ function Slot({ m, selected, transport, disabled, allowed, onAct }: { m: Member;
       </div>
       <div class="sr-tile-foot">
         <State tone={ph[0] as never} text={m.rtt_ms != null ? `${ph[1]} · ${m.rtt_ms} мс` : ph[1]} />
-        {country && <span>сайты видят: {country}</span>}
+        {country && <span>сайты видят: {country}{m.exit_ip ? ` · ${m.exit_ip}` : ''}</span>}
       </div>
     </div>
   )
 }
 
-function Countries({ label, hint, value, other, disabled, onChange }: { label: string; hint?: string; value: string[]; other: string[]; disabled: boolean; onChange: (v: string[]) => void }) {
-  const [add, setAdd] = useState('')
-  const opts = [...new Set([...COUNTRIES, 'RU', ...value])].filter((c) => !value.includes(c) && !other.includes(c))
-  return (
-    <div class="sr-field"><span>{label}</span>
-      <div class="sr-chips">
-        {value.map((c) => <span class="sr-chip" key={c}>{c}{!disabled && <button type="button" aria-label={`Убрать ${c}`} onClick={() => onChange(value.filter((x) => x !== c))}><Icon name="x" size={12} /></button>}</span>)}
-        {!disabled && (
-          <Select class="sr-chip-select" value={add} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) onChange([...value, v]); setAdd('') }}>
-            <option value="">+ страна</option>{opts.map((c) => <option key={c} value={c}>{c}</option>)}
-          </Select>
-        )}
-      </div>
-      {hint && <small>{hint}</small>}
-    </div>
-  )
-}
