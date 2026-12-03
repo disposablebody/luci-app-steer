@@ -25,7 +25,8 @@
           "plugin_install",
           "plugin_remove",
           "fetch_lists",
-          "engine"
+          "engine",
+          "select"
         ]
       }
     }

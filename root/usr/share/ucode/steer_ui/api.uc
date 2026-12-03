@@ -56,6 +56,16 @@ function set_plugin(p,a) {
     if (unknown) return error('unknown');
     tx.clean(); return result;
 }
+function select_member(p,spec,a) {
+    if (!id(a.group)) return bad();
+    const group=spec.outputs?.[a.group], pick=group?.pick ?? 'order';
+    if (group?.kind!='group' || type(group.members)!='array' || index(['manual','order','latency'],pick)<0) return bad();
+    if ('auto' in a) {
+        if (a.auto!==true || 'member' in a || pick=='manual') return bad();
+    } else if (!id(a.member) || index(group.members,a.member)<0) return bad();
+    const v=p.ctl('select',[a.group,a.auto ? '--auto' : a.member]);
+    return v?.code===0 && !v.error ? {ok:true} : core_error('select',v);
+}
 function warp(p,cmd,args) {
     if (index(['caps','status','action','job'],cmd)<0 || type(args)!='object') return bad();
     let words=[],input=null;
@@ -82,7 +92,7 @@ export function api(p) {
     function write(fn,pluginStart) { return locked(p,()=>{
         const s=source(p); return mode(p,s)[0]=='write' ? fn(s.spec) : error('readonly');
     },pluginStart); }
-    return {...r,plugin_job:a=>plugin_job(p,a),
+    return {...r,select:a=>write(spec=>select_member(p,spec,a)),plugin_job:a=>plugin_job(p,a),
         plugin_install:a=>write(spec=>start_job(p,spec,'install',a.id),true),
         plugin_remove:a=>write(spec=>start_job(p,spec,'remove',a.id),true),
         catalog:()=>catalog(p),plugin_get:a=>settings(p,a.id),apply:a=>apply(p,a),

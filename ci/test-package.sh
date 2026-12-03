@@ -49,7 +49,7 @@ groups = json.loads((share / 'rpcd/acl.d/luci-app-steer.json').read_text())
 acl = groups['luci-app-steer']
 assert set(groups) == {'luci-app-steer'}
 assert acl['read'] == {'ubus': {'steer-ui': ['state', 'live', 'diag', 'explain', 'dns_log', 'catalog', 'plugin_get', 'plugin_job', 'warp']}}
-assert acl['write'] == {'ubus': {'steer-ui': ['apply', 'warp', 'plugin_set', 'plugin_install', 'plugin_remove', 'fetch_lists', 'engine']}}
+assert acl['write'] == {'ubus': {'steer-ui': ['apply', 'warp', 'plugin_set', 'plugin_install', 'plugin_remove', 'fetch_lists', 'engine', 'select']}}
 menu = json.loads((share / 'luci/menu.d/luci-app-steer.json').read_text())
 assert menu['admin/services/steer']['depends']['acl'] == ['luci-app-steer']
 PY

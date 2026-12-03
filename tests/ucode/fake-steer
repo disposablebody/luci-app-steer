@@ -12,6 +12,7 @@ case "$1" in
  check|apply) cat >"$FIX/last-$cmd"; if [ -e "$FIX/reject-$cmd" ]; then code=2; extra=',"applied":false,"saved":false'; stderr=refused; else extra=',"applied":true,"saved":true'; fi; [ ! -e "$FIX/lost-$cmd" ] || exit 1;;
  status) out='{\"outputs\":{},\"channels\":[{\"bytes\":72}]}';;
  diag) echo hit >>"$FIX/diags"; code=1; out='{\"warn\":1,\"fail\":1,\"checks\":[]}';;
+ select) test $# = 2; printf '%s\n' "$@" >"$FIX/last-select"; if [ -e "$FIX/reject-select" ]; then code=2; stderr=refused; fi;;
  explain) out="route $1";;
  dns-log) out='{\"names\":[\"host.test\"],\"upstreams\":[]}';;
  warp-caps) out='{\"ok\":true,\"actions\":[\"repair_reset\"]}';;

@@ -108,6 +108,14 @@ files: [                                  // необязательно; пут�
 При `mode != write` — `code:"readonly"`.
 
 ### `warp` `{ cmd: "action", args }` → `steer ctl warp-action` (только действия из warp-caps).
+### `select` — выбор члена группы без `apply` (write)
+
+`{ "group":"eu", "member":"nl" }` → `steer ctl select eu nl`; `{ "group":"eu", "auto":true }` → `steer ctl select eu --auto`.
+В исходной спеке `outputs[group].kind` должен быть `group`, а `member` — непосредственно в `members`.
+`manual` принимает только выбор члена; `order` (включая умолчание) и `latency` также принимают `auto`; `balance` не поддерживается.
+Ровно одна из двух форм. Успех: `{ "ok":true }`; новое фактическое состояние читать через `live`.
+Неверная форма/чужой член: `invalid_args`; недоступная команда или отказ ядра (в том числе старой версии): `select`, с `detail` при наличии. Действуют обычные `readonly`, `busy` и проверка права записи.
+
 ### `plugin_set` `{ id, settings }` → записать настройки плагина (tgws), применить, `{ok}`.
 ### `plugin_install` / `plugin_remove` `{ id }` — установка / снятие (write)
 
