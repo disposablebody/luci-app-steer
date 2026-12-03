@@ -30,7 +30,7 @@ export default function Telegram() {
           <Block title="Мост">
             <div class="sr-form">
               <Field label="Домен моста" hint="Домен за Cloudflare, который ведёт в Telegram">
-                <input class="sr-mono" disabled={!w} value={str(o.domain)} onInput={(e) => edit((d) => { d.outputs![name].domain = (e.target as HTMLInputElement).value.trim() })} />
+                <input class="sr-mono" disabled={!w} value={str(o.domain)} placeholder="публичные домены" onInput={(e) => edit((d) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) d.outputs![name].domain = v; else delete d.outputs![name].domain })} />
               </Field>
               <Field label="Если мост не работает">
                 <Seg full value={str(o.on_fail) || 'drop'} disabled={!w} onChange={(v) => edit((d) => { if (v === 'drop') delete d.outputs![name].on_fail; else d.outputs![name].on_fail = v })}
@@ -50,12 +50,25 @@ function Enable() {
   const st = useStore()
   const [domain, setDomain] = useState('')
   const ok = DOMAIN.test(domain.trim())
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
   const go = () => {
     edit((d) => {
       d.outputs ??= {}
       d.outputs.telegram = { kind: 'tgws', domain: domain.trim() }
     })
     ensureRule('telegram')
+  }
+  /* Без своего домена: публичные зоны сообщества (default_domains в настройках плагина, ядро 2.3.1+ с work/231-steerui). */
+  const goPublic = async () => {
+    setBusy(true); setErr('')
+    try {
+      const cur = (await rpc.pluginGet('tgws')).settings ?? {}
+      if (!cur.default_domains) await rpc.pluginSet('tgws', { ...cur, default_domains: true })
+      edit((d) => { d.outputs ??= {}; d.outputs.telegram = { kind: 'tgws' } })
+      ensureRule('telegram')
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    setBusy(false)
   }
   return (
     <Block>
@@ -69,6 +82,12 @@ function Enable() {
               <Btn kind="primary" disabled={!ok || !canWrite()} onClick={go}>Включить</Btn>
             </div>
           </Field>
+          <div class="sr-or"><span>или</span></div>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Btn disabled={busy || !canWrite()} onClick={() => void goPublic()}>{busy ? 'Включаю…' : 'Включить без своего домена'}</Btn>
+            <span class="sr-small sr-sec">Публичные домены проектов tgws (20 зон Cloudflare). Проще, но их может заблокировать провайдер — свой домен надёжнее.</span>
+          </div>
+          {err && <p class="sr-small sr-state bad">{err}</p>}
           {!st.catalog && <p class="sr-small sr-muted">Каталог списков загружается — правило для Telegram добавлю, когда он придёт.</p>}
         </div>
       </div>

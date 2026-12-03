@@ -47,7 +47,7 @@ export function routeOf(spec: Spec | null, out: string): Route {
   if (k === 'direct') return { ...r, mode: 'direct' }
   if (k === 'block') return { ...r, mode: 'block' }
   if (isGenerated(out) && k === 'group') {
-    const base = { ...r, members: arr(o.members), only: arr(o.only), exclude: arr(o.exclude), tags: arr(o.tags) }
+    const base = { ...r, members: arr(o.members), only: arr(o.only), exclude: arr(o.exclude), tags: arr(o.members_tags) }
     if (out.startsWith('auto_')) return { ...base, mode: 'auto' }
     if (out.startsWith('bal_')) return { ...base, mode: 'bal', by: str(o.by) || 'connection', weights: (o.weights as number[] | undefined) ?? [] }
     return base
@@ -61,11 +61,12 @@ function groupOf(spec: Spec, rt: Route, tagsInCore: boolean): { name: string; ob
     const def: Obj = { kind: 'group', pick: 'latency' }
     if (rt.only.length) def.only = rt.only
     if (rt.exclude.length) def.exclude = rt.exclude
-    if (rt.tags.length && tagsInCore) def.tags = rt.tags
+    // Ядро с тегами: фильтр членов — members_tags (у самой группы tags — её собственные метки).
+    if (rt.tags.length && tagsInCore) def.members_tags = rt.tags
     const name = 'auto_' + hash({ m: 'auto', only: rt.only, exclude: rt.exclude, tags: rt.tags })
     // Без тегов в ядре и с тегами в выборе — члены считаем сами; ядро с тегами добирает их динамически.
     const members = autoMembers(spec, rt.tags)
-    return members.length || def.tags ? { name, obj: { ...def, members } } : null
+    return members.length ? { name, obj: { ...def, members } } : null
   }
   if (rt.mode === 'fast') {
     const m = rt.members.filter((n) => spec.outputs?.[n] && fitsLatency(spec.outputs[n]))
@@ -114,7 +115,7 @@ export function syncGenerated(d: Spec, tagsInCore = false) {
   for (const [n, o] of Object.entries(outs)) {
     if (!isGenerated(n) || str(o.kind) !== 'group') continue
     if (n.startsWith('auto_')) {
-      const m = autoMembers(d, arr(o.tags))
+      const m = autoMembers(d, arr(o.members_tags))
       if (JSON.stringify(m) !== JSON.stringify(arr(o.members))) o.members = m
     } else {
       // Подключение удалили — убрать его из группы (не оставлять ссылку, которую ядро отвергнет).

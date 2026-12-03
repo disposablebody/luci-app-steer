@@ -118,7 +118,8 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
   const st = useStore()
   const w = canWrite()
   const spec = st.draft
-  const tagsInCore = (st.live?.status?.features ?? []).some((f: string) => /tag/.test(f))
+  // Ядро с тегами (work/231-steerui) печатает exits у каждого выхода; старое — нет.
+  const tagsInCore = Object.values(st.live?.status?.outputs ?? {}).some((o) => Array.isArray((o as Obj).exits))
   const [rt, setRt] = useState<Route>(() => routeOf(spec, str(rule.out)))
   useEffect(() => { setRt(routeOf(st.draft, str(rule.out))) }, [index])
   const conns = connections(spec)

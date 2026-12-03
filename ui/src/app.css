@@ -434,3 +434,5 @@ button.sr-svc:disabled { cursor: default; }
 @media (max-width: 640px) { .sr-svc-grid { grid-template-columns: minmax(0, 1fr); } }
 .sr-ico.logo svg { width: 58%; height: 58%; display: block; }
 .sr-ico.sm.logo svg { width: 64%; height: 64%; }
+.sr-or { display: flex; align-items: center; gap: 10px; color: var(--an-text-muted); font-size: 12px; }
+.sr-or::before, .sr-or::after { content: ''; flex: 1; height: 1px; background: var(--an-glass-border); }

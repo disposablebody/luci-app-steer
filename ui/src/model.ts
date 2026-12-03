@@ -19,7 +19,7 @@ export function routeTitle(name: string, o: Obj): string | null {
   if (!isGenerated(name)) return null
   const m = arr(o.members)
   if (name.startsWith('auto_')) {
-    const f = [...arr(o.only), ...arr(o.exclude).map((c) => '−' + c), ...arr(o.tags).map((t) => '#' + t)]
+    const f = [...arr(o.only), ...arr(o.exclude).map((c) => '−' + c), ...arr(o.members_tags).map((t) => '#' + t)]
     return f.length ? `Авто · ${f.join(' ')}` : 'Авто'
   }
   if (name.startsWith('bal_')) return `Балансир · ${m.join(' + ')}`
