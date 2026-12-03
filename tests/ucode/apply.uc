@@ -17,6 +17,17 @@ let big='x'; while (length(big)<1048576) big+=big;
 assert(call({files:[{path:'xsteer/config',text:big+'x'}]}).code=='file');
 assert(call({files:[{path:'sub/nl',url:'https://oversize.test/x'}]}).code=='download');
 assert(fs.readfile(spec)==original && !fs.stat(base+'/sub/nl'));
+// A new input must be visible to check, but only under a private staging name.
+const ctl=p.ctl; let staged=false;
+p.ctl=(cmd,args,input)=>{
+    if (cmd=='check') {
+        const x=json(fs.readfile(input)).lists?.staged?.domains_file?.[0];
+        if (x) { staged=index(x,base+'/lists/user/.steer-ui.')===0 && fs.readfile(x)=='domains' && !fs.stat(base+'/lists/user/a.lst'); }
+    }
+    return ctl(cmd,args,input);
+};
+save(base+'/reject-check','on'); assert(call({patch:[{op:'set',path:['lists'],value:{staged:{domains_file:['lists/user/a.lst']}}}]}).code=='check' && staged);
+fs.unlink(base+'/reject-check'); p.ctl=ctl;
 save(base+'/sub/nl','old'); save(base+'/reject-check','on'); let r=call({}); assert(r.code=='check' && r.detail=='refused',r); fs.unlink(base+'/reject-check');
 assert(fs.readfile(spec)==original && fs.readfile(base+'/sub/nl')=='old' && !fs.stat(base+'/lists/user/a.lst') && !fs.stat(spec+'.prev'));
 save(base+'/reject-apply','on'); r=call({}); assert(r.code=='apply' && r.detail=='refused',r); fs.unlink(base+'/reject-apply');
