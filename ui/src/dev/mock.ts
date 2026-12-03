@@ -105,7 +105,7 @@ export const bridge: Bridge = {
   fetch_lists: async () => { await wait(800); return { ok: true, updated: 3, failed: [] } },
   engine: async () => ({ ok: true, running: true }),
   plugin_install: async (a) => { pjob = { id: 'j' + Date.now(), plugin: String(a?.id), verb: 'install', polls: 0 }; return { ok: true, job: pjob.id } },
-  plugin_remove: async (a) => { const id = String(a?.id); if (id === 'warpbox' || id === 'tgws') return { ok: false, code: 'in_use', message: `плагин используется выходом ${id === 'warpbox' ? 'warp' : 'telegram'}` }; pjob = { id: 'j' + Date.now(), plugin: id, verb: 'remove', polls: 0 }; return { ok: true, job: pjob.id } },
+  plugin_remove: async (a) => { const id = String(a?.id); if (id === 'warpbox' || id === 'tgws') return { ok: false, code: 'in_use', message: 'Плагин нужен выходам текущей спеки.', detail: id === 'warpbox' ? 'warp' : 'telegram' }; pjob = { id: 'j' + Date.now(), plugin: id, verb: 'remove', polls: 0 }; return { ok: true, job: pjob.id } },
   plugin_job: async () => {
     pjob.polls++
     const log = ['распаковываю из пакета ядра…', 'проверяю подпись…', pjob.verb === 'install' ? `ставлю ${pjob.plugin} 2.3.0` : `удаляю ${pjob.plugin}`, 'перечитываю схему видов'].slice(0, pjob.polls).join('\n')

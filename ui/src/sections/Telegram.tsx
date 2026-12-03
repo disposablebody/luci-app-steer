@@ -144,6 +144,10 @@ function PluginSettings() {
           <div class="sr-row"><div class="sr-row-label">Подбирать пути сам<small>Пути до дата-центров меряются при запуске и каждые 6 часов</small></div>
             <Switch on={cur.pick !== false} disabled={!w} label="Автоподбор" onChange={(v) => set('pick', v ? undefined : false)} /></div>
           <ListField label="Запасные домены" hint="Если домен моста не отвечает — по порядку" value={arr(cur.domains)} disabled={!w} valid={(x) => DOMAIN.test(x)} placeholder="tg2.example.net" onChange={(v) => set('domains', v)} />
+          <div class="sr-row"><div class="sr-row-label">Встроенные домены Cloudflare<small>Запасной общий список из 20 публичных доменов — после ваших. Чужой посредник видит IP роутера</small></div>
+            <Switch on={!!cur.default_domains} disabled={!w} label="Встроенные домены Cloudflare" onChange={(v) => set('default_domains', v || undefined)} /></div>
+          <div class="sr-row"><div class="sr-row-label">Чередовать домены<small>Новые соединения расходятся по доменам Cloudflare по очереди, а не всегда через первый</small></div>
+            <Switch on={!!cur.cf_balance} disabled={!w} label="Чередовать домены Cloudflare" onChange={(v) => set('cf_balance', v || undefined)} /></div>
           <ListField label="Туннели WARP" hint="Интерфейсы WARP с выходом за границу — мост пробует их первыми" value={arr(cur.warp)} disabled={!w} valid={(x) => /^[A-Za-z0-9_.-]{1,15}$/.test(x)} placeholder={ifaces[0] ?? 'warp0'} suggestions={ifaces} onChange={(v) => set('warp', v)} />
           <details class="sr-details">
             <summary><Icon name="chevron" size={16} />Для опытных — пути и адреса дата-центров</summary>
@@ -154,6 +158,10 @@ function PluginSettings() {
               <Field label="Ещё адреса дата-центров" hint="«адрес[/маска] номер [media]»">
                 <textarea rows={2} class="sr-mono" disabled={!w} value={lines('dc_addresses')} placeholder="149.154.167.220 2" onInput={(e) => setLines('dc_addresses', (e.target as HTMLTextAreaElement).value)} />
               </Field>
+              <div class="sr-row"><div class="sr-row-label">Сначала Cloudflare<small>Пробовать домены Cloudflare раньше прямого WebSocket к Telegram</small></div>
+                <Switch on={!!cur.cf_priority} disabled={!w} label="Сначала Cloudflare" onChange={(v) => set('cf_priority', v || undefined)} /></div>
+              <div class="sr-row"><div class="sr-row-label">IPv6 до моста<small>Разрешить роутеру подключаться к WebSocket по IPv6. Устройства в сети это не меняет</small></div>
+                <Switch on={!!cur.upstream_ipv6} disabled={!w} label="IPv6 до моста" onChange={(v) => set('upstream_ipv6', v || undefined)} /></div>
               <div class="sr-row"><div class="sr-row-label">Журнал каждого соединения</div>
                 <Switch on={!!cur.verbose} disabled={!w} label="Подробный журнал" onChange={(v) => set('verbose', v || undefined)} /></div>
             </div>
