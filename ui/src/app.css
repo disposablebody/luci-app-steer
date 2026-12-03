@@ -376,3 +376,4 @@
 @media (min-width: 901px) {
   .sr-root { --sr-w: min(1600px, calc(100vw - 48px)); width: var(--sr-w); max-width: none; margin-left: calc((100% - var(--sr-w)) / 2); }
 }
+.sr-plugin-cmd { flex: none; margin-left: auto; }
