@@ -6,7 +6,16 @@ import {enable_extended,inventory,plugin_id,private_dir,trusted_dir} from 'steer
 // Only the kernel-generated token selects a directory. No argv fragment is shell source.
 function token(s) { return type(s)=='string' && length(s)==36 && index(s,chr(0))<0 && !!match(s,/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/); }
 function err(code,message) { return {ok:false,state:'failed',code,message,log_tail:message}; }
-function clean(s) { return type(s)=='string' ? trim(replace(s,/[[:cntrl:]]/g,' ')) : ''; }
+// A byte-capped tail can start in the middle of a UTF-8 character.
+function tail(s,n) {
+    if (type(s)!='string') return '';
+    s=substr(s,-n); let start=0;
+    while (start<length(s) && (ord(s,start) & 192)==128) start++;
+    return substr(s,start);
+}
+function clean(s) {
+    return trim(join('\n',map(split(tail(s,4096),'\n'),line=>replace(line,/[[:cntrl:]]/g,' '))));
+}
 function refusal(v,rc) {
     const code=type(v?.code)=='string' ? v.code : 'plugin_failed', msg=clean(v?.error);
     if (rc==124 || rc==137) return err('timeout','Истекло время операции. Перед повтором обновите состояние плагинов.');
@@ -36,7 +45,7 @@ function receipt(p,job) {
         for (let r in (v.installed ?? [])) if (r.id===meta.id) version=r.version;
         res={ok:true,state:'done',...(type(version)=='string' ? {version} : {}),log_tail:log || 'Готово.'};
     } else res=refusal(v,int(rc));
-    if (!res.ok && log) res.log_tail=substr(log,-2048)+'\n'+res.message;
+    if (!res.ok && log) res.log_tail=tail(log,4095-length(res.message))+'\n'+res.message;
     return res;
 }
 export function plugin_job(p,a) { return receipt(p,a?.job); };

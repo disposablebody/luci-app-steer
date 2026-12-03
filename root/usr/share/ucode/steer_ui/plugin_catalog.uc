@@ -70,13 +70,20 @@ export function inventory(p,wanted) {
         const r=own[id]; candidates[id]={id,name:r.name || id,version:r.version ?? '',source:r.from=='seed' ? 'seed' : 'repo',needs_network:true,installed:true};
     }
     // A seed plugin may need a missing system package through another plugin (warpbox -> awg).
-    function network(id,seen) {
-        if (seen[id] || length(keys(seen))>=64 || !candidates[id] || candidates[id].needs_network) return true;
+    const memo={}, visiting={};
+    function network(id,depth) {
+        if (id in memo) return memo[id];
+        if (depth>=64 || visiting[id] || !candidates[id] || candidates[id].needs_network) return true;
+        visiting[id]=true;
         const deps=meta[id]?.deps;
-        for (let dep in keys(type(deps)=='object' ? deps : {})) if (!(dep in own) && network(dep,{...seen,[id]:true})) return true;
-        return false;
+        let need=false;
+        for (let dep in keys(type(deps)=='object' ? deps : {})) {
+            if (own[dep] && own[dep].state!='failed') continue;
+            if (network(dep,depth+1)) { need=true; break; }
+        }
+        delete visiting[id]; memo[id]=need; return need;
     }
-    for (let id in sort(keys(candidates))) { candidates[id].needs_network=network(id,{}); push(available,candidates[id]); }
+    for (let id in sort(keys(candidates))) { candidates[id].needs_network=network(id,0); push(available,candidates[id]); }
     return {own,candidates,available,meta};
 };
 // Only the two official roles shipped by steer-core are used (index vs archive).
