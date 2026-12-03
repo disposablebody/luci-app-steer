@@ -10,11 +10,11 @@ const feeds={seed:{id:'splify2',official:true}, extended:{id:extended,official:t
 export function plugin_id(id) {
     return type(id)=='string' && length(id)>0 && length(id)<=64 && index(id,chr(0))<0 && !match(id,/^[\-]|[^a-z0-9-]/);
 };
-export function private_dir(p,path) {
-    fs.mkdir(path,448);
+export function trusted_dir(p,path) {
     const st=fs.lstat(path);
     return st?.type=='directory' && st.uid===p.owner && !(st.mode & 63) && fs.realpath(path)==path;
 };
+export function private_dir(p,path) { fs.mkdir(path,448); return trusted_dir(p,path); };
 function rows(result,field) {
     const obj=decode(result?.text);
     return result?.code===0 && obj?.ok===true && type(obj[field])=='array' ? obj[field] : null;

@@ -11,6 +11,7 @@
           "dns_log",
           "catalog",
           "plugin_get",
+          "plugin_job",
           "warp"
         ]
       }
@@ -21,6 +22,8 @@
           "apply",
           "warp",
           "plugin_set",
+          "plugin_install",
+          "plugin_remove",
           "fetch_lists",
           "engine"
         ]

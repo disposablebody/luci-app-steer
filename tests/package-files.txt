@@ -9,6 +9,7 @@ usr/share/ucode/steer_ui/apply.uc
 usr/share/ucode/steer_ui/catalog.uc
 usr/share/ucode/steer_ui/platform.uc
 usr/share/ucode/steer_ui/plugin_catalog.uc
+usr/share/ucode/steer_ui/plugin_jobs.uc
 usr/share/ucode/steer_ui/read.uc
 www/luci-static/resources/steer-ui/app.css
 www/luci-static/resources/steer-ui/app.js
