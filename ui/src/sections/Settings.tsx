@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { canWrite, load, useStore } from '../store'
 import { str } from '../model'
-import { rpc, type Check, type Diag } from '../rpc'
+import { rpc, RpcError, type Check, type Diag } from '../rpc'
 import { Block, Btn, IconBtn, Page, State, SvcIco } from '../ui/kit'
 import pkg from '../../package.json'
 
@@ -166,8 +166,8 @@ function Plugins() {
     const t = window.setTimeout(async () => {
       try {
         const r = await rpc.pluginJob(job.id)
-        setJob({ ...job, state: r.state, log: r.log_tail, message: r.message })
-        if (r.state === 'done') await load(true)
+        setJob({ ...job, state: r.state, log: r.log_tail, message: [r.message, r.detail].filter(Boolean).join(': ') })
+        if (r.state !== 'running') await load(true)
       } catch (e) { setJob({ ...job, state: 'failed', message: e instanceof Error ? e.message : String(e) }) }
     }, 1200)
     return () => clearTimeout(t)
@@ -179,7 +179,10 @@ function Plugins() {
       const r = verb === 'install' ? await rpc.pluginInstall(id) : await rpc.pluginRemove(id)
       if (r.job) setJob({ id: r.job, plugin: id, verb, state: 'running' })
       else { setJob({ id: '', plugin: id, verb, state: 'done' }); await load(true) }
-    } catch (e) { setJob({ id: '', plugin: id, verb, state: 'failed', message: e instanceof Error ? e.message : String(e) }) }
+    } catch (e) {
+      const m = e instanceof RpcError ? [e.code === 'in_use' ? 'нужен подключениям' : e.message, e.detail].filter(Boolean).join(': ') : String(e)
+      setJob({ id: '', plugin: id, verb, state: 'failed', message: m })
+    }
   }
   const busy = job?.state === 'running'
   const rows = [...PLUGINS.map((p) => ({ ...p, v: have[p.id] })), ...extra.map((id) => ({ id, name: id, text: '', color: '#475569', mark: id.slice(0, 2).toUpperCase(), v: have[id] }))]

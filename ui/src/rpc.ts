@@ -38,14 +38,14 @@ export type Bridge = Record<string, (args?: Record<string, unknown>) => Promise<
 let bridge: Bridge | null = null
 export function setBridge(b: Bridge) { bridge = b }
 
-async function call<T>(method: string, args?: Record<string, unknown>): Promise<T> {
+async function call<T>(method: string, args?: Record<string, unknown>, keep?: (r: Record<string, unknown>) => boolean): Promise<T> {
   const fn = bridge?.[method]
   if (!fn) throw new RpcError('transport', `Метод ${method} недоступен`)
   let r: unknown
   try { r = await fn(args) } catch (e) { throw new RpcError('transport', 'Роутер не ответил. Проверьте вход в LuCI и права.', String(e)) }
   const a = r as { ok?: boolean; code?: string; message?: string; detail?: string; rev?: string }
   if (!a || typeof a !== 'object') throw new RpcError('protocol', 'Непонятный ответ роутера')
-  if (a.ok === false) throw new RpcError(a.code || 'error', a.message || 'Не получилось', a.detail, a.rev)
+  if (a.ok === false && !keep?.(a as Record<string, unknown>)) throw new RpcError(a.code || 'error', a.message || 'Не получилось', a.detail, a.rev)
   return r as T
 }
 
@@ -64,5 +64,6 @@ export const rpc = {
   engine: (action: 'start' | 'stop' | 'restart') => call<{ running: boolean }>('engine', { action }),
   pluginInstall: (id: string) => call<{ job: string }>('plugin_install', { id }),
   pluginRemove: (id: string) => call<{ job?: string }>('plugin_remove', { id }),
-  pluginJob: (job: string) => call<{ state: 'running' | 'done' | 'failed'; log_tail?: string; version?: string; message?: string }>('plugin_job', { job }),
+  /* Провал задания приходит как {ok:false, state:"failed", code, message, log_tail} — это ответ, а не исключение: журнал нужен человеку. */
+  pluginJob: (job: string) => call<{ state: 'running' | 'done' | 'failed'; log_tail?: string; version?: string; code?: string; message?: string; detail?: string }>('plugin_job', { job }, (r) => r.state === 'failed'),
 }
