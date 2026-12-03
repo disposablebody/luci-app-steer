@@ -240,47 +240,66 @@ function What({ rule, index }: { rule: Obj; index: number }) {
   const visible = showAll || q || cat !== 'all' ? sorted : sorted.slice(0, 16)
   const cats = CATEGORIES.filter((c) => svcs.some((s) => s.category === c.id))
 
+  /* «Весь трафик» — отдельный режим, а не ещё один чип: выбор сервисов запоминается и возвращается. */
+  const saved = useRef<string[]>([])
+  const setMode = (v: string) => {
+    if (v === 'all' && !all) { saved.current = to; edit((d) => { d.rules![index].to = ['all'] }) }
+    if (v === 'some' && all) edit((d) => { d.rules![index].to = saved.current.filter((t) => t !== 'all') })
+  }
+  const picked = to.filter((t) => t !== 'all')
+
   return (
     <div class="sr-stack">
-      <Block title="Что перенаправляем" note={all ? 'Весь трафик выбранных устройств' : `${to.length} выбрано`}
-        actions={<Btn sm icon="search" onClick={() => setFind(true)}>Найти сайт или IP <span class="sr-kbd">Ctrl+K</span></Btn>}>
-        <div class="sr-chips" style={{ marginBottom: 14 }}>
-          {to.map((t) => { const l = listLabel(t, spec, svcs); return <span class="sr-chip" key={t}><SvcIco sm color={l.color} mark={l.mark} />{l.label}{w && <button type="button" aria-label={`Убрать ${l.label}`} onClick={() => remove(t)}><Icon name="x" size={12} /></button>}</span> })}
-          {!to.length && <span class="sr-muted sr-small">Пока ничего — выберите сервисы ниже или «Весь трафик».</span>}
-          {w && !all && <Btn sm onClick={() => edit((d) => { d.rules![index].to = ['all'] })}>Весь трафик</Btn>}
-        </div>
-
-        <div class="sr-search" style={{ marginBottom: 10 }}><Icon name="search" size={16} /><input value={q} placeholder={`Фильтр по названию — ${svcs.length} в каталоге`} onInput={(e) => setQ((e.target as HTMLInputElement).value)} /></div>
-        <div class="sr-cat-bar" style={{ marginBottom: 12 }}>
-          <button type="button" aria-pressed={cat === 'all'} onClick={() => setCat('all')}>Все</button>
-          {cats.map((c) => <button type="button" key={c.id} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>{c.label}</button>)}
-          {svcs.some((s) => s.category === 'other') && <button type="button" aria-pressed={cat === 'other'} onClick={() => setCat('other')}>Другое</button>}
-        </div>
-        {!st.catalog ? <p class="sr-muted sr-small">Каталог списков загружается…</p> : (
-          <div class="sr-svc-grid">
-            {visible.map((s) => <SvcTile key={s.id} s={s} on={onSvc(s)} disabled={!w} onToggle={() => toggle(s)} onInfo={() => setInfo(s)} />)}
+      <Block title="Что перенаправляем" note={all ? 'Весь трафик выбранных устройств' : picked.length ? `выбрано: ${picked.length}` : undefined}
+        actions={!all && <Btn sm icon="search" onClick={() => setFind(true)}>Найти сайт или IP <span class="sr-kbd">Ctrl+K</span></Btn>}>
+        <Seg full value={all ? 'all' : 'some'} disabled={!w} onChange={setMode}
+          options={[{ v: 'some', label: 'Выбранные сервисы и сайты' }, { v: 'all', label: 'Весь трафик' }]} />
+        {all ? (
+          <p class="sr-small sr-sec" style={{ marginTop: 12 }}>Всё, что идёт от устройств этого правила, уходит в выбранное подключение. Сервисы не нужны.</p>
+        ) : <>
+          <div class="sr-chips" style={{ margin: '12px 0 14px' }}>
+            {picked.map((t) => {
+              const l = listLabel(t, spec, svcs); const svc = serviceOfList(t, spec.lists?.[t], svcs)
+              return <span class="sr-chip" key={t}>
+                <SvcIco sm color={l.color} mark={l.mark} />
+                {svc ? <button type="button" class="sr-chip-label" title="Состав списка" onClick={() => setInfo(svc)}>{l.label}</button> : l.label}
+                {w && <button type="button" aria-label={`Убрать ${l.label}`} onClick={() => remove(t)}><Icon name="x" size={12} /></button>}
+              </span>
+            })}
+            {!picked.length && <span class="sr-muted sr-small">Пока ничего — отметьте сервисы ниже или добавьте свои сайты.</span>}
           </div>
-        )}
-        {!showAll && !q && cat === 'all' && sorted.length > visible.length && (
-          <div style={{ marginTop: 10 }}><Btn sm kind="ghost" onClick={() => setShowAll(true)}>Показать весь каталог ({sorted.length})</Btn></div>
-        )}
+
+          <div class="sr-search" style={{ marginBottom: 10 }}><Icon name="search" size={16} /><input value={q} placeholder={`Фильтр по названию — ${svcs.length} в каталоге`} onInput={(e) => setQ((e.target as HTMLInputElement).value)} /></div>
+          <div class="sr-cat-bar" style={{ marginBottom: 12 }}>
+            <button type="button" aria-pressed={cat === 'all'} onClick={() => setCat('all')}>Все</button>
+            {cats.map((c) => <button type="button" key={c.id} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>{c.label}</button>)}
+            {svcs.some((s) => s.category === 'other') && <button type="button" aria-pressed={cat === 'other'} onClick={() => setCat('other')}>Другое</button>}
+          </div>
+          {!st.catalog ? <p class="sr-muted sr-small">Каталог списков загружается…</p> : (
+            <div class="sr-svc-grid">
+              {visible.map((s) => <SvcTile key={s.id} s={s} on={onSvc(s)} disabled={!w} onToggle={() => toggle(s)} />)}
+            </div>
+          )}
+          {!showAll && !q && cat === 'all' && sorted.length > visible.length && (
+            <div style={{ marginTop: 10 }}><Btn sm kind="ghost" onClick={() => setShowAll(true)}>Показать весь каталог ({sorted.length})</Btn></div>
+          )}
+        </>}
       </Block>
-      <OwnList index={index} rule={rule} />
+      {!all && <OwnList index={index} rule={rule} />}
       {find && <FindModal svcs={svcs} onSvc={onSvc} toggle={toggle} onClose={() => setFind(false)} />}
       {info && <SvcInfo s={info} onClose={() => setInfo(null)} />}
     </div>
   )
 }
 
-function SvcTile({ s, on, disabled, onToggle, onInfo }: { s: Svc; on: boolean; disabled: boolean; onToggle: () => void; onInfo: () => void }) {
-  const kind = s.entry?.format === 'prefixes' ? 'адреса' : s.entry?.format === 'srs' ? 'набор SRS' : 'домены'
+/** Плитка сервиса: иконка · читаемое название · галочка. Вся плитка — переключатель. */
+function SvcTile({ s, on, disabled, onToggle }: { s: Svc; on: boolean; disabled: boolean; onToggle: () => void }) {
   return (
-    <div class={`sr-svc${on ? ' on' : ''}`}>
-      <SvcIco color={s.color} mark={s.mark} />
-      <span class="sr-svc-name">{s.name}<small>{kind}{s.entry?.present === false ? ' · скачается' : ''}</small></span>
-      <button type="button" class="sr-icon-btn" aria-label={`Состав: ${s.name}`} title="Состав" onClick={onInfo}><Icon name="list" size={15} /></button>
-      <Switch on={on} label={s.name} disabled={disabled} onChange={onToggle} />
-    </div>
+    <button type="button" role="checkbox" aria-checked={on} class={`sr-svc${on ? ' on' : ''}`} disabled={disabled} title={s.qual ? `${s.name} — ${s.qual}` : s.name} onClick={onToggle}>
+      <SvcIco sm color={s.color} mark={s.mark} />
+      <span class="sr-svc-name">{s.name}{s.qual && <span class="sr-svc-qual"> · {s.qual}</span>}</span>
+      <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
+    </button>
   )
 }
 
@@ -313,7 +332,7 @@ function FindModal({ svcs, onSvc, toggle, onClose }: { svcs: Svc[]; onSvc: (s: S
       <div class="sr-search"><Icon name="search" size={16} /><input ref={ref} value={q} placeholder="discord.com, youtube или IP" onInput={(e) => setQ((e.target as HTMLInputElement).value)} /></div>
       <p class="sr-small sr-muted" style={{ margin: '10px 0' }}>{needle ? `Найдено: ${hits.length}` : 'Ищу по названию сервиса и по известным доменам каталога.'}</p>
       <div class="sr-svc-grid">
-        {hits.map((s) => <SvcTile key={s.id} s={s} on={onSvc(s)} disabled={!canWrite()} onToggle={() => toggle(s)} onInfo={() => {}} />)}
+        {hits.map((s) => <SvcTile key={s.id} s={s} on={onSvc(s)} disabled={!canWrite()} onToggle={() => toggle(s)} />)}
       </div>
     </Modal>
   )

@@ -46,7 +46,7 @@ export function bytes(n: number): string {
 }
 
 /* ── Списки и сервисы ────────────────────────────────────────────────────── */
-export interface Svc { id: string; name: string; color: string; mark: string; category: string; entry?: CatalogEntry }
+export interface Svc { id: string; name: string; color: string; mark: string; category: string; entry?: CatalogEntry; qual?: string; alt?: string[] }
 
 const BRANDS: [RegExp, string, string][] = [
   [/youtube/i, '#ff0033', 'YT'], [/discord/i, '#5865f2', 'DC'], [/telegram/i, '#229ed9', 'TG'], [/^meta\b/i, '#0866ff', 'M'],
@@ -83,12 +83,34 @@ export const categoryOf = (name: string) => CATEGORIES.find((c) => c.re.test(nam
 
 export function catalogServices(cat: Catalog | null): Svc[] {
   if (!cat) return []
-  const seen = new Map<string, Svc>()
+  /* Манифест кладёт один и тот же файл (тот же url) в разные разделы — например, itdoginfo telegram.srs и в
+     «домены», и в «категории». Это одна плитка; файлы-двойники помним в alt, чтобы узнавать старые правила. */
+  const byUrl = new Map<string, Svc>()
+  const out: Svc[] = []
   for (const e of cat.entries) {
+    const key = e.url || e.file
+    const prev = byUrl.get(key)
+    if (prev) {
+      prev.alt = [...(prev.alt ?? []), e.file]
+      // оставляем запись с более полным образцом (домены + подсети)
+      if (((e as unknown as { prefixes?: unknown[] }).prefixes?.length ?? 0) > ((prev.entry as unknown as { prefixes?: unknown[] })?.prefixes?.length ?? 0)) {
+        prev.alt = [...prev.alt.filter((f) => f !== e.file), prev.entry!.file]
+        prev.entry = e
+      }
+      continue
+    }
     const b = brand(e.name, e.id)
-    seen.set(e.id, { id: e.id, name: e.name, ...b, category: e.category || categoryOf(e.name), entry: e })
+    const svc: Svc = { id: e.id, name: e.name, ...b, category: e.category || categoryOf(e.name), entry: e }
+    byUrl.set(key, svc); out.push(svc)
   }
-  return [...seen.values()]
+  /* Разные файлы с одинаковым названием — различаем подписью. */
+  const by = new Map<string, Svc[]>()
+  for (const x of out) by.set(x.name.toLowerCase(), [...(by.get(x.name.toLowerCase()) ?? []), x])
+  for (const g of by.values()) if (g.length > 1) for (const x of g) {
+    const e = x.entry as unknown as { kind?: string; format?: string; source?: string; file: string }
+    x.qual = e.format === 'prefixes_file' ? 'IP-адреса' : e.format === 'domains_file' ? 'домены' : (e.source || e.file).split('/')[0]
+  }
+  return out
 }
 
 /** Путь файла списка в спеке относительно /etc/steer. */
@@ -98,7 +120,7 @@ const listFiles = (l: Obj) => [...arr(l.srs), ...arr(l.domains_file), ...arr(l.p
 export function serviceOfList(name: string, list: Obj | undefined, svcs: Svc[]): Svc | undefined {
   if (list) {
     const files = listFiles(list)
-    const hit = svcs.find((s) => s.entry && files.includes('lists/' + s.entry.file))
+    const hit = svcs.find((s) => s.entry && [s.entry.file, ...(s.alt ?? [])].some((f) => files.includes('lists/' + f)))
     if (hit) return hit
   }
   const plain = name.replace(/^(ui_cat_|cat_|svc_)/, '').toLowerCase()
