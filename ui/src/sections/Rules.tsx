@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
 import { arr, bytes, catalogServices, forLabel, isConnection, kindLabel, listLabel, outBytes, outState, outTitle, ruleOn, str } from '../model'
@@ -51,7 +51,7 @@ function Board({ open }: { open: (v: View) => void }) {
             const o = outs[out]
             const s = outState(out, o, st.live)
             const to = arr(r.to)
-            const shown = to.slice(0, 2)
+
             const b = channelBytes(r, i, st)
             return (
               <div key={i} class={`sr-tile sr-rule${on ? '' : ' off'}${drag === i ? ' dragging' : ''}${over === i && drag !== null && drag !== i ? ' drop' : ''}`}
@@ -70,11 +70,7 @@ function Board({ open }: { open: (v: View) => void }) {
                 <div class="sr-rule-out"><Icon name="arrow" size={14} style={{ color: 'var(--an-text-muted)' }} />
                   {o ? <><Dot tone={on ? s.tone : 'idle'} /><b>{outTitle(out, o)}</b><span class="sr-muted">{forLabel(r, spec, st.live)}</span></> : <span class="sr-state bad">выход «{out}» не найден</span>}
                 </div>
-                <div class="sr-chips">
-                  {shown.map((t) => { const l = listLabel(t, spec, svcs); return <span class="sr-chip" key={t}><SvcIco sm color={l.color} mark={l.mark} />{l.label}</span> })}
-                  {to.length > shown.length && <span class="sr-more">ещё {to.length - shown.length}</span>}
-                  {!to.length && <span class="sr-muted sr-small">ничего не выбрано</span>}
-                </div>
+                <RuleServiceStrip items={to.map((t) => ({ id: t, ...listLabel(t, spec, svcs) }))} />
                 <div class="sr-tile-foot"><span>{b ? `↓ ${bytes(b.down)} ↑ ${bytes(b.up)}` : 'нет трафика'}</span>
                   {w && <span class="sr-rule-tools sr-above">
                       <IconBtn icon="up" label="Выше" disabled={i === 0} onClick={() => move(i, i - 1)} />
@@ -89,6 +85,53 @@ function Board({ open }: { open: (v: View) => void }) {
       </Block>
 
     </Page>
+  )
+}
+
+function RuleServiceStrip({ items }: { items: ({ id: string } & ReturnType<typeof listLabel>)[] }) {
+  const outer = useRef<HTMLDivElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const [overflow, setOverflow] = useState(false)
+  const [atEnd, setAtEnd] = useState(false)
+  const syncPosition = () => {
+    const scroller = scroll.current
+    if (scroller) setAtEnd(scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2)
+  }
+  useEffect(() => {
+    const row = outer.current, inner = content.current, scroller = scroll.current
+    if (!row || !inner || !scroller) return
+    const measure = () => {
+      setOverflow(inner.scrollWidth > row.clientWidth + 1)
+      syncPosition()
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    observer.observe(inner)
+    observer.observe(scroller)
+    measure()
+    return () => observer.disconnect()
+  }, [items.length])
+  const advance = () => {
+    const scroller = scroll.current
+    if (!scroller) return
+    if (atEnd) scroller.scrollTo({ left: 0 })
+    else scroller.scrollBy({ left: Math.max(80, scroller.clientWidth - 24) })
+  }
+  if (!items.length) return <div class="sr-chips"><span class="sr-muted sr-small">ничего не выбрано</span></div>
+  return (
+    <div class="sr-rule-service-strip sr-above" ref={outer}>
+      <div class="sr-rule-service-scroll" ref={scroll} role={overflow ? 'region' : undefined}
+        aria-label={overflow ? 'Сервисы правила' : undefined} tabIndex={overflow ? 0 : undefined} onScroll={syncPosition}>
+        <div class="sr-rule-service-items" ref={content}>
+          {items.map((item) => <span class="sr-chip" key={item.id}><SvcIco sm color={item.color} mark={item.mark} />{item.label}</span>)}
+        </div>
+      </div>
+      {overflow && <button class="sr-icon-btn sr-rule-service-next" type="button"
+        aria-label={atEnd ? 'В начало списка сервисов' : 'Прокрутить сервисы вправо'} onClick={advance}>
+        <Icon name={atEnd ? 'back' : 'chevron'} size={15} />
+      </button>}
+    </div>
   )
 }
 
