@@ -17,7 +17,7 @@ const SECTIONS: { id: SectionId; label: string; short: string; icon: string }[] 
   { id: 'dns', label: 'DNS', short: 'DNS', icon: 'dns' },
   { id: 'telegram', label: 'Telegram', short: 'Telegram', icon: 'telegram' },
   { id: 'warp', label: 'WARP', short: 'WARP', icon: 'warp' },
-  { id: 'settings', label: 'Настройки и диагностика', short: 'Настройки', icon: 'settings' },
+  { id: 'settings', label: 'Настройки', short: 'Настройки', icon: 'settings' },
 ]
 
 const READONLY: Record<string, string> = {

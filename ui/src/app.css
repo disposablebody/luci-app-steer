@@ -359,5 +359,3 @@
 .sr-nav-count { flex: none; white-space: nowrap; }
 .sr-nav-count.alarm { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center;
   background: var(--an-danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
-.sr-rail { width: 268px; }
-.sr-nav-item { padding: 10px 10px; gap: 9px; }

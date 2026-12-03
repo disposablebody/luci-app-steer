@@ -34,7 +34,7 @@ export default function Warp() {
 
   if (!has) return (
     <Page title="WARP" sub="Бесплатный VPN Cloudflare — роутер сам регистрирует устройства и подбирает рабочие точки.">
-      <div class="sr-callout">Нужен плагин ядра <b>warpbox</b>: <span class="sr-mono">steer plugin install warpbox</span>. Ставится в «Настройки и диагностика».</div>
+      <div class="sr-callout">Нужен плагин ядра <b>warpbox</b>: <span class="sr-mono">steer plugin install warpbox</span>. Ставится в «Настройки».</div>
     </Page>
   )
   const create = (transport: string, count: number) => edit((d) => {

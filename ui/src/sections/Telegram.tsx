@@ -16,7 +16,7 @@ export default function Telegram() {
   const sub = 'Telegram через Cloudflare — без прокси и настроек в приложении на телефонах и компьютерах.'
   if (!has) return (
     <Page title="Telegram" sub={sub}>
-      <div class="sr-callout">Нужен плагин ядра <b>tgws</b> (мост Telegram, репозиторий splify2-extended-plugins). Поставить можно в «Настройки и диагностика».</div>
+      <div class="sr-callout">Нужен плагин ядра <b>tgws</b> (мост Telegram, репозиторий splify2-extended-plugins). Поставить можно в «Настройки».</div>
     </Page>
   )
   if (!outs.length) return <Page title="Telegram" sub={sub}><Enable /></Page>
