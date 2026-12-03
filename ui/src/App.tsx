@@ -60,7 +60,9 @@ export default function App() {
           {SECTIONS.map((s) => (
             <button type="button" key={s.id} class="sr-nav-item" aria-current={section === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
               <Icon name={s.icon} />{s.label}
-              {counts[s.id] && <span class={`sr-nav-count${counts[s.id]!.alarm ? ' alarm' : ''}`} title={counts[s.id]!.title}>{counts[s.id]!.text}</span>}
+              {counts[s.id] && (counts[s.id]!.alarm
+                ? <span class="sr-nav-alarm" title={counts[s.id]!.title} aria-label={counts[s.id]!.title} />
+                : <span class="sr-nav-count">{counts[s.id]!.text}</span>)}
             </button>
           ))}
         </nav>

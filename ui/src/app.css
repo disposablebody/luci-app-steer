@@ -368,3 +368,6 @@
   padding: 1px 5px 0; line-height: 1; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 .sr-nav-count.alarm { font-family: var(--an-font-mono); font-size: 11px; padding: 0 4px; font-weight: 700; }
 .sr-nav-count.alarm { padding-top: 1.5px; }
+/* Индикатор проблем в рельсе: точка без цифры — нечего центрировать, одинаково на любой ОС */
+.sr-nav-alarm { flex: none; margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--an-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--an-danger) 22%, transparent); }
