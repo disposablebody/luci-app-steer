@@ -5,6 +5,7 @@ import { CATEGORIES, arr, narrowOf, catalogServices, clientLabel, isConnection, 
 import { hasMethod, rpc, type Obj, type Spec } from '../rpc'
 import { connections, fitsLatency, matchesWords, recheckOutputs, routeOf, setRoute, type Mode, type Route } from '../route'
 import { Words } from '../ui/Words'
+import { Num } from '../ui/Num'
 import { exitsOf } from './ConnCard'
 import { Countries } from '../ui/Countries'
 import { Block, Btn, Field, Group, Modal, Row, Seg, State, SvcIco, Switch } from '../ui/kit'
@@ -290,7 +291,8 @@ function Advanced({ rule, index }: { rule: Obj; index: number }) {
   const w = canWrite()
   const set = (k: string, v: unknown) => edit((d) => { const r = d.rules![index]; if (v === undefined || v === '') delete r[k]; else r[k] = v as never })
   const ups = Object.keys((st.draft?.dns?.upstreams as Obj | undefined) ?? {})
-  const dns = typeof rule.dns === 'string' ? rule.dns : rule.dns ? '__inline' : ''
+  const dns = typeof rule.dns === 'string' ? rule.dns : ''
+  const [inline, setInline] = useState(!!rule.dns && typeof rule.dns === 'object')
   return (
     <Block>
       <details class="sr-details">
@@ -329,15 +331,51 @@ function Advanced({ rule, index }: { rule: Obj; index: number }) {
             </Field>
           </div>
           <Field label="DNS для имён этого правила">
-            <Select disabled={!w || dns === '__inline'} value={dns} onChange={(e) => set('dns', (e.target as HTMLSelectElement).value)}>
+            <Select disabled={!w} value={inline ? '__inline' : dns} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v === '__inline') setInline(true); else { setInline(false); set('dns', v) } }}>
               <option value="">общий (страница DNS)</option>
               {ups.map((u) => <option key={u} value={u}>{u}</option>)}
-              {dns === '__inline' && <option value="__inline">задан прямо в правиле</option>}
+              <option value="__inline">свой сервер только для этого правила</option>
             </Select>
           </Field>
+          {inline && <InlineDns index={index} dns={rule.dns && typeof rule.dns === 'object' ? rule.dns as Obj : null} />}
         </div>
       </details>
     </Block>
+  )
+}
+
+/* DNS-сервер, вписанный прямо в правило: { url, out, ips }. В спеку попадает, когда адрес верный. */
+const DNS_URL = /^(https|tls|quic|h3|tcp|udp):\/\/\S+$|^\d{1,3}(\.\d{1,3}){3}$/
+function InlineDns({ index, dns }: { index: number; dns: Obj | null }) {
+  const st = useStore(), w = canWrite()
+  const [url, setUrl] = useState(str(dns?.url))
+  const ips = arr(dns?.ips)
+  const conns = Object.entries(st.draft?.outputs ?? {}).filter(([n, o]) => isConnection(o) && !isGenerated(n) && str(o.kind) !== 'recheck')
+  const put = (patch: Obj) => edit((d) => {
+    const r = d.rules![index]; const cur: Obj = r.dns && typeof r.dns === 'object' ? { ...(r.dns as Obj) } : {}
+    for (const [k, v] of Object.entries(patch)) if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) delete cur[k]; else cur[k] = v
+    if (cur.url) r.dns = cur; else delete r.dns
+  })
+  const enc = !/^(udp|tcp):|^\d/.test(url)
+  const needBoot = enc && DNS_URL.test(url) && !ips.length && !arr(dns?.bootstrap).length && !arr(st.draft?.dns?.bootstrap).length
+  return (
+    <div class="sr-form sr-inline-dns">
+      <Field label="Адрес сервера" hint="https://, tls://, quic://, h3://, udp:// или IP">
+        <input class="sr-mono" disabled={!w} value={url} placeholder="https://dns.example/dns-query" onInput={(e) => { const v = e.currentTarget.value.trim(); setUrl(v); if (DNS_URL.test(v)) put({ url: v }) }} />
+      </Field>
+      {url && !DNS_URL.test(url) && <p class="sr-small sr-callout bad">Не похоже на адрес DNS-сервера</p>}
+      <div class="sr-form-2">
+        <Field label="Каким путём ходить">
+          <Select disabled={!w || !dns} value={str(dns?.out)} onChange={(e) => put({ out: (e.target as HTMLSelectElement).value })}>
+            <option value="">напрямую</option>{conns.map(([n]) => <option key={n} value={n}>через {n}</option>)}
+          </Select>
+        </Field>
+        {enc && <Field label="IP сервера" hint="Тогда bootstrap не нужен">
+          <input class="sr-mono" disabled={!w || !dns} value={ips.join(', ')} placeholder="1.1.1.1" onInput={(e) => put({ ips: e.currentTarget.value.split(/[\s,]+/).filter(Boolean) })} />
+        </Field>}
+      </div>
+      {needBoot && <p class="sr-small sr-callout bad">Укажите IP сервера или общий Bootstrap DNS на странице DNS — иначе steer не узнает адрес сервера.</p>}
+    </div>
   )
 }
 
@@ -484,6 +522,11 @@ function FindModal({ svcs, onSvc, toggle, onClose }: { svcs: Svc[]; onSvc: (s: S
   )
 }
 
+/** Строка своего списка — адрес или подсеть (иначе домен). */
+const isIp = (l: string) => /^[0-9a-f:.]+(\/\d+)?$/i.test(l) && /[.:]/.test(l) && !/[a-z]{2,}/i.test(l.replace(/[a-f]/gi, ''))
+/** Путь файла списка на роутере: от /etc/steer или абсолютный, до 255 байт, без «|» и управляющих. */
+export const listPathOk = (p: string) => !!p && p.length <= 255 && !/[|\x00-\x1f]/.test(p) && !p.startsWith('dns:') && !/(^|\/)\.\.(\/|$)/.test(p)
+
 /* Свой список и списки по URL */
 function OwnList({ index, rule }: { index: number; rule: Obj }) {
   const w = canWrite()
@@ -491,8 +534,12 @@ function OwnList({ index, rule }: { index: number; rule: Obj }) {
   const [url, setUrl] = useState('')
   const [proto, setProto] = useState<'' | 'tcp' | 'udp'>('')
   const [portText, setPortText] = useState('')
+  const [override, setOverride] = useState<number | undefined>(undefined)
+  const [local, setLocal] = useState('')
+  const [localKind, setLocalKind] = useState<'domains_file' | 'prefixes_file'>('domains_file')
   const ports = portsOf(portText)
   const st = useStore()
+  const fakeip = (str(rule.resolve) || str(st.draft?.dns?.mode) || 'fakeip') === 'fakeip'
   const lines = text.split(/[\s,]+/).filter(Boolean)
   const mine = narrowOf({ ...(lines.length ? {} : { all: true }), ...(proto ? { proto } : {}), ...(ports.list.length ? { ports: ports.list } : {}) })
   const clash = arr(rule.to).filter((t) => t !== 'all').some((t) => narrowOf(st.draft?.lists?.[t]) !== mine) && (lines.length > 0 || !!proto || ports.list.length > 0)
@@ -500,7 +547,7 @@ function OwnList({ index, rule }: { index: number; rule: Obj }) {
   const addText = () => {
     const lines = text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean)
     if ((!lines.length && !ports.list.length && !proto) || ports.error) return
-    const ip = lines.filter((l) => /^[0-9a-f:.]+(\/\d+)?$/i.test(l) && /[.:]/.test(l) && !/[a-z]{2,}/i.test(l.replace(/[a-f]/gi, '')))
+    const ip = lines.filter(isIp)
     const dom = lines.filter((l) => !ip.includes(l))
     edit((d) => {
       d.lists ??= {}
@@ -511,10 +558,22 @@ function OwnList({ index, rule }: { index: number; rule: Obj }) {
       if (!lines.length) l.all = true
       if (proto) l.proto = proto
       if (ports.list.length) l.ports = ports.list
+      if (override && dom.length && !ip.length) l.override_port = override
       d.lists[id] = l
       const r = d.rules![index]; r.to = [...arr(r.to).filter((t) => t !== 'all'), id]
     })
-    setText(''); setPortText(''); setProto('')
+    setText(''); setPortText(''); setProto(''); setOverride(undefined)
+  }
+  const addLocal = () => {
+    const pth = local.trim(); if (!listPathOk(pth)) return
+    const srs = /\.srs$/i.test(pth)
+    edit((d) => {
+      d.lists ??= {}
+      const id = uniqueKey(`file_${safeId(pth.split('/').pop()!.replace(/\.(srs|lst|txt)$/i, ''), 'f')}`, d.lists)
+      d.lists[id] = srs ? { srs: [pth] } : { [localKind]: [pth] }
+      const r = d.rules![index]; r.to = [...arr(r.to).filter((t) => t !== 'all'), id]
+    })
+    setLocal('')
   }
   const addUrl = () => {
     const u = url.trim()
@@ -541,6 +600,7 @@ function OwnList({ index, rule }: { index: number; rule: Obj }) {
             <Group label="Протокол"><Seg full disabled={!w} value={proto} onChange={setProto} options={[{ v: '', label: 'Любой' }, { v: 'tcp', label: 'TCP' }, { v: 'udp', label: 'UDP' }]} /></Group>
             <Field label="Порты" hint="Например 443, 50000-65535. Пусто — любые"><input class="sr-mono" disabled={!w} value={portText} placeholder="любые" onInput={(e) => setPortText(e.currentTarget.value)} /></Field>
           </div>
+          {fakeip && lines.length > 0 && lines.every((l) => !isIp(l)) && <Num label="Подменить порт" hint="Соединения к этим сайтам уйдут на этот порт настоящего адреса. Пусто — не менять" min={1} max={65535} placeholder="не менять" disabled={!w} value={override} onChange={setOverride} />}
           {ports.error && <p role="alert" class="sr-small sr-callout bad">{ports.error}</p>}
           {clash && <p role="alert" class="sr-small sr-callout bad">В этом правиле уже есть списки с другими портами или протоколом. Ядро не смешивает их в одном правиле — сделайте для портов отдельное правило.</p>}
           {!text.trim() && (ports.list.length > 0 || proto) && <p class="sr-small sr-callout">Без доменов и адресов правило заберёт <b>весь</b> {proto ? proto.toUpperCase() + '-' : ''}трафик{ports.list.length ? ` на порты ${ports.list.join(', ')}` : ''}.</p>}
@@ -555,6 +615,17 @@ function OwnList({ index, rule }: { index: number; rule: Obj }) {
             <Btn sm kind="primary" disabled={!w || !/^https:\/\/\S+$/.test(url.trim())} onClick={addUrl}>Добавить</Btn>
           </div>
           <span class="sr-small sr-muted">Только https. Роутер скачает список при применении.</span>
+        </div>
+      </details>
+      <details class="sr-details" style={{ marginTop: 8 }}>
+        <summary><Icon name="chevron" size={16} />Файл на роутере</summary>
+        <div class="sr-form" style={{ marginTop: 10 }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input class="sr-mono" disabled={!w} value={local} placeholder="lists/my.srs или /etc/steer/lists/my.lst" onInput={(e) => setLocal(e.currentTarget.value)} />
+            <Btn sm kind="primary" disabled={!w || !listPathOk(local.trim())} onClick={addLocal}>Добавить</Btn>
+          </div>
+          {!/\.srs$/i.test(local.trim()) && <Seg disabled={!w} value={localKind} onChange={setLocalKind} options={[{ v: 'domains_file', label: 'Домены' }, { v: 'prefixes_file', label: 'Адреса и подсети' }]} />}
+          <span class="sr-small sr-muted">Файл, который уже лежит на роутере: .srs sing-box или текстовый список по строке. Относительный путь — от /etc/steer.</span>
         </div>
       </details>
     </Block>
