@@ -638,3 +638,7 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-rc-site { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .sr .sr-rc-rules .sr-chip { max-width: none; }
 .sr .sr-raw { width: 100%; min-height: 360px; font-size: 12px; line-height: 1.5; white-space: pre; tab-size: 2; }
+.sr .sr-weight { width: 64px; padding: 4px 8px; text-align: right; }
+/* Колонки и пары полей: дети сетки не шире ячейки, иначе поле вылезает за карточку */
+.sr .sr-cols > *, .sr .sr-form-2 > * { min-width: 0; }
+.sr .sr-field input, .sr .sr-field textarea { max-width: 100%; box-sizing: border-box; }

@@ -3,14 +3,17 @@ import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { arr, bytes, isConnection, isGenerated, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
 import { hasMethod, rpc, type NodeInfo, type NodeList, type Obj } from '../rpc'
-import { Block, Btn, Field, IconBtn, Page, Seg, Spin, State } from '../ui/kit'
+import { Block, Btn, Field, Group as Labeled, IconBtn, Page, Row, Seg, Spin, State, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
+import { Num } from '../ui/Num'
+import { Countries } from '../ui/Countries'
 import { hasWord, Words } from '../ui/Words'
 
-type NewKind = 'awg' | 'tunnel' | 'interface' | 'group'
+type NewKind = 'awg' | 'xsteer' | 'tunnel' | 'interface' | 'group'
 const TYPES: { k: NewKind | 'warp' | 'tgws'; title: string; text: string; color: string; mark: string }[] = [
   { k: 'awg', title: 'WireGuard / AmneziaWG', text: 'Вставить или загрузить файл .conf', color: '#88171a', mark: 'WG' },
   { k: 'tunnel', title: 'VLESS, Hysteria2, прокси', text: 'Подписка по ссылке или ссылки узлов', color: '#5e72e4', mark: 'VL' },
+  { k: 'xsteer', title: 'xsteer', text: 'Свой туннель steer с обликом TLS: файл .conf от хаба', color: '#334155', mark: 'XS' },
   { k: 'interface', title: 'Интерфейс роутера', text: 'Уже настроенный в OpenWrt: wg0, pppoe…', color: '#475569', mark: 'IF' },
   { k: 'group', title: 'Группа', text: 'Резерв по порядку, самый быстрый или баланс', color: '#0f766e', mark: 'GR' },
   { k: 'warp', title: 'Cloudflare WARP', text: 'На вкладке WARP', color: '#f38020', mark: 'CF' },
@@ -35,19 +38,21 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
   const [sub, setSub] = useState('')
   const [dev, setDev] = useState('')
   const kinds = new Set(st.state?.kinds ?? [])
-  const id = uniqueKey(safeId(title || (kind === 'awg' ? 'wg' : kind === 'tunnel' ? proto : kind === 'interface' ? dev : 'group') || 'out', 'out'), st.draft?.outputs)
-  const ok = kind === 'awg' ? /\[Interface\]/i.test(conf) && /\[Peer\]/i.test(conf)
+  const id = uniqueKey(safeId(title || (kind === 'awg' ? 'wg' : kind === 'xsteer' ? 'xs' : kind === 'tunnel' ? proto : kind === 'interface' ? dev : 'group') || 'out', 'out'), st.draft?.outputs)
+  const ok = kind === 'awg' || kind === 'xsteer' ? /\[Interface\]/i.test(conf) && /\[Peer\]/i.test(conf)
     : kind === 'tunnel' ? (src === 'url' ? /^https?:\/\/\S+$/.test(sub.trim()) : /:\/\//.test(sub))
     : kind === 'interface' ? !!dev : kind === 'group'
   const create = () => {
     edit((d) => {
       d.outputs ??= {}
       if (kind === 'awg') d.outputs[id] = { kind: 'awg', conf: `awg/${id}.conf` }
+      if (kind === 'xsteer') d.outputs[id] = { kind: 'xsteer', conf: `xsteer/${id}.conf` }
       if (kind === 'tunnel') d.outputs[id] = { kind: 'tunnel', protocol: proto, subscription: `sub/${id}` }
       if (kind === 'interface') d.outputs[id] = { kind: 'interface', device: dev }
       if (kind === 'group') d.outputs[id] = { kind: 'group', pick: 'order', members: Object.entries(d.outputs).filter(([n, o]) => isConnection(o) && !isGenerated(n) && str(o.kind) !== 'group').slice(0, 2).map(([n]) => n) }
     })
     if (kind === 'awg') addFile({ path: `awg/${id}.conf`, text: conf.trim() + '\n' })
+    if (kind === 'xsteer') addFile({ path: `xsteer/${id}.conf`, text: conf.trim() + '\n' })
     if (kind === 'tunnel') addFile(src === 'url' ? { path: `sub/${id}`, url: sub.trim() } : { path: `sub/${id}`, text: sub.trim() + '\n' })
     onCreated(id)
   }
@@ -64,7 +69,7 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
       {!kind ? (
         <div class="sr-grid sr-grid-3">
           {TYPES.map((t) => {
-            const off = (t.k === 'tunnel' && !kinds.has('tunnel')) || (t.k === 'warp' && !kinds.has('warp')) || (t.k === 'tgws' && !kinds.has('tgws'))
+            const off = (t.k === 'xsteer' && !kinds.has('xsteer')) || (t.k === 'tunnel' && !kinds.has('tunnel')) || (t.k === 'warp' && !kinds.has('warp')) || (t.k === 'tgws' && !kinds.has('tgws'))
             return (
               <button type="button" key={t.k} class="sr-tile" disabled={off} style={{ textAlign: 'left', ...(off ? { opacity: 0.5 } : {}) }}
                 onClick={() => { if (t.k === 'warp' || t.k === 'tgws') { sessionStorage.setItem('steer-ui:section', t.k === 'warp' ? 'warp' : 'telegram'); location.reload() } else setKind(t.k) }}>
@@ -82,6 +87,12 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
             {kind === 'awg' && (
               <Field label="Файл конфигурации" hint="WireGuard и AmneziaWG (Jc, Jmin, S1, H1… внутри [Interface]) — одинаково.">
                 <textarea rows={9} class="sr-mono" value={conf} placeholder={'[Interface]\nPrivateKey = …\nAddress = 10.0.0.2/32\n\n[Peer]\nPublicKey = …\nEndpoint = vpn.example.net:51820\nAllowedIPs = 0.0.0.0/0'} onInput={(e) => setConf((e.target as HTMLTextAreaElement).value)} />
+                <label class="sr-btn sm" style={{ alignSelf: 'flex-start', marginTop: 6 }}><Icon name="upload" size={14} />Загрузить .conf<input type="file" accept=".conf,text/plain" style={{ display: 'none' }} onChange={(e) => readFile((e.target as HTMLInputElement).files?.[0])} /></label>
+              </Field>
+            )}
+            {kind === 'xsteer' && (
+              <Field label="Файл конфигурации" hint="Формат как у WireGuard: [Interface] с PrivateKey, Address, SNI и [Peer] хаба с Endpoint адресом. Хаб печатает его сам">
+                <textarea rows={9} class="sr-mono" value={conf} placeholder={'[Interface]\nPrivateKey = …\nAddress = 10.7.0.2/24\nSNI = www.example.com\n\n[Peer]\nPublicKey = …\nEndpoint = 203.0.113.10:443\nAllowedIPs = 0.0.0.0/0'} onInput={(e) => setConf((e.target as HTMLTextAreaElement).value)} />
                 <label class="sr-btn sm" style={{ alignSelf: 'flex-start', marginTop: 6 }}><Icon name="upload" size={14} />Загрузить .conf<input type="file" accept=".conf,text/plain" style={{ display: 'none' }} onChange={(e) => readFile((e.target as HTMLInputElement).files?.[0])} /></label>
               </Field>
             )}
@@ -127,7 +138,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
     if (!confirm(`Удалить подключение «${name}»?`)) return
     edit((d) => { delete d.outputs![name] }); onBack()
   }
-  const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags', 'ipv6', 'prefix'])
+  const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags', 'ipv6', 'prefix', 'tolerance', 'interval', 'silence', 'insecure', 'url', 'idle_timeout', 'default', 'weights', 'obfs', 'stream', 'stream_port'])
   if (kind === 'recheck') for (const k of ['interface','strict','persist','watch-active','probe-resource','cache-limit','family-limit','predict-limit','queue-len','priors','ca']) known.add(k)
   const extra = Object.keys(o).filter((k) => !known.has(k))
 
@@ -155,17 +166,14 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
                   <Field label="Протокол"><Select disabled={!w} value={str(o.protocol)} onChange={(e) => set('protocol', (e.target as HTMLSelectElement).value)}>{PROTOCOLS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
                   <SubSource name={name} path={str(o.subscription) || `sub/${name}`} />
                   <Nodes name={name} o={o} />
-                  <div class="sr-form-2">
-                    <Field label="Сколько узлов держать" hint="Больше одного — пул: трафик делится между ними"><input type="number" min={1} max={8} disabled={!w} value={str(o.active) || '1'} onInput={(e) => { const v = Number((e.target as HTMLInputElement).value); set('active', v > 1 ? v : undefined) }} /></Field>
-                    <Field label="Делить трафик"><Select disabled={!w} value={str(o.by)} onChange={(e) => set('by', (e.target as HTMLSelectElement).value)}>
-                      <option value="">по соединениям</option><option value="site">по сайтам</option><option value="site_client">по сайту и устройству</option></Select></Field>
-                  </div>
+                  <Pool name={name} o={o} />
                 </>
               )}
+              {kind === 'interface' && <Obfs name={name} o={o} />}
               {kind === 'group' && <Group name={name} o={o} others={others.filter(([, x]) => o.pick !== 'latency' || x.kind !== 'recheck').map(([n]) => n)} />}
               {kind === 'recheck' && <p class="sr-small sr-sec">Настраивается на вкладке ReCheck.</p>}
               {(kind === 'warp' || kind === 'tgws') && <p class="sr-small sr-sec">Настраивается на вкладке {kind === 'warp' ? 'WARP' : 'Telegram'}.</p>}
-              {kind === 'xsteer' && <p class="sr-small sr-sec">xsteer: файл {str(o.conf) || `xsteer/${name}.conf`}</p>}
+              {kind === 'xsteer' && <Xsteer name={name} o={o} />}
             </div>
           </Block>
           {extra.length > 0 && (
@@ -224,28 +232,54 @@ function SubSource({ name, path }: { name: string; path: string }) {
   )
 }
 
+/* Какие ключи у какого pick: остальные при смене способа убираются, иначе ядро откажет. */
+const PICK_KEYS: Record<string, string[]> = {
+  latency: ['tolerance', 'interval', 'url', 'idle_timeout', 'only', 'exclude'], order: ['only', 'exclude'], manual: ['default'], balance: ['weights', 'by'],
+}
 function Group({ name, o, others }: { name: string; o: Obj; others: string[] }) {
   const w = canWrite()
   const members = arr(o.members)
-  const setM = (m: string[]) => edit((d) => { d.outputs![name].members = m })
+  const pick = str(o.pick) || 'order'
+  const weights = Array.isArray(o.weights) ? (o.weights as number[]) : []
+  const setM = (m: string[]) => edit((d) => {
+    const x = d.outputs![name]
+    if (Array.isArray(x.weights)) { const old = arr(x.members); x.weights = m.map((n) => (x.weights as number[])[old.indexOf(n)] ?? 1); if ((x.weights as number[]).every((v) => v === 1)) delete x.weights }
+    x.members = m
+    if (x.default && !m.includes(str(x.default))) delete x.default
+  })
+  const setPick = (v: string) => edit((d) => {
+    const x = d.outputs![name]
+    for (const k of Object.values(PICK_KEYS).flat()) if (!PICK_KEYS[v]?.includes(k)) delete x[k]
+    if (v === 'order') delete x.pick; else x.pick = v
+  })
+  const setW = (i: number, v: number | undefined) => edit((d) => {
+    const x = d.outputs![name]
+    const ws = members.map((_, k) => (Array.isArray(x.weights) ? (x.weights as number[])[k] : 1) ?? 1); ws[i] = v ?? 1
+    if (ws.every((n) => n === 1)) delete x.weights; else x.weights = ws
+  })
+  const set = (k: string, v: unknown) => setKey(name, k, v)
   const live = getStore().live
   const free = others.filter((n) => !members.includes(n) && n !== name)
   return (
     <>
       <Field label="Как выбирать">
-        <Select disabled={!w} value={str(o.pick) || 'order'} onChange={(e) => edit((d) => { d.outputs![name].pick = (e.target as HTMLSelectElement).value })}>
+        <Select disabled={!w} value={pick} onChange={(e) => setPick((e.target as HTMLSelectElement).value)}>
           <option value="order">по порядку — следующий, если первый упал</option><option value="latency">самый быстрый</option>
           <option value="balance">баланс между всеми</option><option value="manual">вручную</option>
         </Select>
       </Field>
-      <div class="sr-field"><span>Состав (сверху — главнее)</span>
+      <div class="sr-field"><span>Состав (сверху — главнее){pick === 'balance' && ' · вес — доля новых соединений'}</span>
         {members.map((m, i) => {
           const s = outState(m, getStore().draft?.outputs?.[m], live)
           return (
             <div key={m} class="sr-row" style={{ padding: '4px 0' }}>
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span class="sr-rule-num">{i + 1}</span>{m}<State tone={s.tone} text={s.text} /></span>
-              {w && <span><IconBtn icon="up" label="Выше" disabled={!i} onClick={() => { const x = members.slice(); [x[i - 1], x[i]] = [x[i], x[i - 1]]; setM(x) }} />
-                <IconBtn icon="x" label="Убрать" onClick={() => setM(members.filter((x) => x !== m))} /></span>}
+              <span style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                {pick === 'balance' && <input type="number" class="sr-weight" min={1} max={100} disabled={!w} aria-label={`Вес ${m}`} value={weights[i] ?? 1}
+                  onInput={(e) => { const n = Number(e.currentTarget.value); if (Number.isInteger(n) && n >= 1 && n <= 100) setW(i, n) }} />}
+                {w && <><IconBtn icon="up" label="Выше" disabled={!i} onClick={() => { const x = members.slice(); [x[i - 1], x[i]] = [x[i], x[i - 1]]; setM(x) }} />
+                  <IconBtn icon="x" label="Убрать" onClick={() => setM(members.filter((x) => x !== m))} /></>}
+              </span>
             </div>
           )
         })}
@@ -255,6 +289,33 @@ function Group({ name, o, others }: { name: string; o: Obj; others: string[] }) 
           </Select>
         )}
       </div>
+      {pick === 'manual' && <Field label="До первого выбора" hint="Какой член работает, пока вы не выбрали другой на карточке «Сейчас»">
+        <Select disabled={!w} value={str(o.default)} onChange={(e) => set('default', (e.target as HTMLSelectElement).value)}>
+          <option value="">первый в списке</option>{members.map((m) => <option key={m} value={m}>{m}</option>)}
+        </Select>
+      </Field>}
+      {pick === 'balance' && <Field label="Делить">
+        <Select disabled={!w} value={str(o.by)} onChange={(e) => set('by', (e.target as HTMLSelectElement).value)}>
+          <option value="">каждое соединение отдельно</option><option value="site">один сайт — один член</option><option value="site_client">сайт у одного устройства — один член</option>
+        </Select>
+      </Field>}
+      {(pick === 'latency' || pick === 'order') && <>
+        <Countries label="Только страны" hint="По стране живого узла члена. Пусто — любые" value={arr(o.only)} other={arr(o.exclude)} disabled={!w} onChange={(v) => set('only', v)} />
+        <Countries label="Кроме стран" hint="Член без известной страны берётся" value={arr(o.exclude)} other={arr(o.only)} disabled={!w} onChange={(v) => set('exclude', v)} />
+      </>}
+      {pick === 'latency' && <details class="sr-details">
+        <summary><Icon name="chevron" size={16} />Замер скорости <span class="sr-muted sr-small">— адрес, интервал, допуск</span></summary>
+        <div class="sr-form" style={{ marginTop: 12 }}>
+          <Field label="Адрес проверки" hint="http:// или https://, ответ 204 или 200. Пусто — http://cp.cloudflare.com/generate_204">
+            <input class="sr-mono" disabled={!w} value={str(o.url)} placeholder="http://cp.cloudflare.com/generate_204" onInput={(e) => { const v = e.currentTarget.value.trim(); if (!v || /^https?:\/\/\S+$/.test(v)) set('url', v) }} />
+          </Field>
+          <div class="sr-form-2">
+            <Num label="Мерить каждые, с" hint="Пусто — 180" min={5} max={86400} placeholder="180" disabled={!w} value={o.interval} onChange={(v) => set('interval', v)} />
+            <Num label="Менять, если быстрее на, мс" hint="Пусто — 50; 0 — строго самый быстрый" min={0} max={60000} placeholder="50" disabled={!w} value={o.tolerance} onChange={(v) => set('tolerance', v)} />
+            <Num label="Не мерить без трафика дольше, с" hint="Пусто или 0 — мерить всегда" min={0} max={86400} placeholder="0" disabled={!w} value={o.idle_timeout} onChange={(v) => set('idle_timeout', v)} />
+          </div>
+        </div>
+      </details>}
     </>
   )
 }
@@ -356,4 +417,85 @@ function V6({ name, o, kind }: { name: string; o: Obj; kind: string }) {
       </Field>}
     </Block>
   )
+}
+
+/** Изменить ключ выхода: undefined, пустая строка, false и пустой список убирают ключ (умолчание ядра). */
+const setKey = (name: string, k: string, v: unknown) => edit((d) => {
+  const x = d.outputs![name]
+  if (v === undefined || v === '' || v === false || (Array.isArray(v) && !v.length)) delete x[k]; else x[k] = v as never
+})
+
+/* Пул узлов туннеля: у hysteria2 одно QUIC-соединение на все потоки — только interval и silence. */
+function Pool({ name, o }: { name: string; o: Obj }) {
+  const w = canWrite()
+  const proto = str(o.protocol) || 'vless'
+  const hy = proto === 'hysteria2'
+  const set = (k: string, v: unknown) => setKey(name, k, v)
+  const latency = str(o.pick) === 'latency'
+  const active = Number(o.active ?? 1)
+  return <>
+    {!hy && <div class="sr-form-2">
+      <Num label="Сколько узлов держать" hint="Больше одного — пул: трафик делится между ними" min={1} max={64} placeholder="1" disabled={!w} value={o.active}
+        onChange={(v) => edit((d) => { const x = d.outputs![name]; if (!v || v === 1) { delete x.active; delete x.by } else x.active = v })} />
+      <Field label="Делить трафик"><Select disabled={!w || active < 2} value={str(o.by)} onChange={(e) => set('by', (e.target as HTMLSelectElement).value)}>
+        <option value="">по соединениям</option><option value="site">по сайтам</option><option value="site_client">по сайту и устройству</option></Select></Field>
+    </div>}
+    {!hy && <Labeled label="Какие узлы брать">
+      <Seg full disabled={!w} value={latency ? 'latency' : 'order'} onChange={(v) => edit((d) => { const x = d.outputs![name]; if (v === 'latency') x.pick = 'latency'; else { delete x.pick; delete x.tolerance } })}
+        options={[{ v: 'order', label: 'По порядку' }, { v: 'latency', label: 'Самые быстрые' }]} />
+    </Labeled>}
+    <details class="sr-details">
+      <summary><Icon name="chevron" size={16} />Проверка узлов</summary>
+      <div class="sr-form" style={{ marginTop: 12 }}>
+        <div class="sr-form-2">
+          <Num label="Проверять каждые, с" hint={latency ? 'И замер всех узлов. Пусто — 180' : 'Пусто — 60'} min={5} max={86400} placeholder={latency ? '180' : '60'} disabled={!w} value={o.interval} onChange={(v) => set('interval', v)} />
+          {latency && <Num label="Менять узел, если быстрее на, мс" hint="Пусто — 50; 0 — на любой более быстрый" min={0} max={60000} placeholder="50" disabled={!w} value={o.tolerance} onChange={(v) => set('tolerance', v)} />}
+          <Num label="Узел молчит дольше, с" hint={`Тогда узел проверяется сразу. 0 — не следить. Пусто — ${hy ? 30 : 20}`} min={0} max={32767} placeholder={hy ? '30' : '20'} disabled={!w} value={o.silence}
+            onChange={(v) => set('silence', v !== undefined && v > 0 && v < 5 ? 5 : v)} />
+        </div>
+        {proto === 'vless' && <Row label="Не проверять сертификат узлов" hint="Нужно для узлов с allowInsecure. Включайте, только если доверяете сети до узла">
+          <Switch label="Не проверять сертификат узлов" disabled={!w} on={o.insecure === true} onChange={(v) => set('insecure', v)} />
+        </Row>}
+        {o.insecure === true && <p class="sr-small sr-callout bad">Сертификаты узлов не проверяются — steer diag будет об этом напоминать.</p>}
+      </div>
+    </details>
+  </>
+}
+
+/* WireGuard поверх поддельного TCP: у интерфейса, нужен плагин obfs. Включается, когда оба адреса верные. */
+const hostPort = (v: string) => /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]):\d{1,5}$/i.test(v.trim())
+function Obfs({ name, o }: { name: string; o: Obj }) {
+  const st = useStore(), w = canWrite()
+  const ob = (o.obfs && typeof o.obfs === 'object' ? o.obfs : null) as Obj | null
+  const has = !!st.state?.plugins?.obfs
+  const [server, setServer] = useState(str(ob?.server)), [listen, setListen] = useState(str(ob?.listen) || '127.0.0.1:51820')
+  const ok = hostPort(server) && hostPort(listen)
+  const write = (sv: string, ls: string) => edit((d) => { d.outputs![name].obfs = { ...(ob ?? {}), server: sv.trim(), listen: ls.trim() } })
+  if (!has && !ob) return <Row label="Обфускация" hint="WireGuard поверх поддельного TCP. Нужен плагин «Обфускация» — Настройки → Плагины"><span class="sr-muted sr-small">нет плагина</span></Row>
+  return <>
+    <Row label="Обфускация" hint="WireGuard поверх поддельного TCP — если провайдер режет UDP. На VPS нужен steer obfs-server">
+      <Switch label="Обфускация" disabled={!w || (!ob && !ok)} on={!!ob} onChange={(v) => v ? write(server, listen) : edit((d) => { delete d.outputs![name].obfs })} />
+    </Row>
+    <div class="sr-form-2">
+      <Field label="Сервер обфускации" hint="Адрес:порт на VPS цифрами">
+        <input class="sr-mono" disabled={!w} value={server} placeholder="203.0.113.10:4567" onInput={(e) => { const v = e.currentTarget.value; setServer(v); if (ob && hostPort(v) && hostPort(listen)) write(v, listen) }} />
+      </Field>
+      <Field label="Локальный адрес" hint="Должен совпадать с Endpoint пира WireGuard">
+        <input class="sr-mono" disabled={!w} value={listen} onInput={(e) => { const v = e.currentTarget.value; setListen(v); if (ob && hostPort(server) && hostPort(v)) write(server, v) }} />
+      </Field>
+    </div>
+    {((server && !hostPort(server)) || (listen && !hostPort(listen))) && <p class="sr-small sr-callout bad">Нужен адрес:порт цифрами, например 203.0.113.10:4567</p>}
+  </>
+}
+
+/* xsteer: файл конфигурации и транспорт потока. */
+function Xsteer({ name, o }: { name: string; o: Obj }) {
+  const w = canWrite()
+  return <>
+    <p class="sr-small sr-sec">Файл конфигурации: <span class="sr-mono">{str(o.conf) || `xsteer/${name}.conf`}</span></p>
+    <Row label="Поток поверх TCP" hint="Если UDP до хаба режется. Хаб должен принимать поток">
+      <Switch label="Поток поверх TCP" disabled={!w} on={o.stream === true} onChange={(v) => edit((d) => { const x = d.outputs![name]; if (v) x.stream = true; else { delete x.stream; delete x.stream_port } })} />
+    </Row>
+    {o.stream === true && <Num label="Порт потока" hint="Пусто — порт хаба из Endpoint" min={1} max={65535} placeholder="как в Endpoint" disabled={!w} value={o.stream_port} onChange={(v) => setKey(name, 'stream_port', v)} />}
+  </>
 }

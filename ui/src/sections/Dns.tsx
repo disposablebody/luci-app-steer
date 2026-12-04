@@ -6,6 +6,7 @@ import { arr, isConnection, isGenerated, outTitle, safeId, str, uniqueKey } from
 import { rpc, type DnsUp, type Obj, type Spec } from '../rpc'
 import { Block, Btn, Field, IconBtn, Modal, Page, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
+import { Num } from '../ui/Num'
 
 /* ── Протоколы и провайдеры ─────────────────────────────────────────────── */
 const PROTO: [RegExp, string][] = [[/^https:/, 'DoH'], [/^h3:/, 'DoH3'], [/^tls:/, 'DoT'], [/^quic:/, 'DoQ'], [/^tcp:/, 'TCP'], [/^(udp:|\d)/, 'UDP']]
@@ -144,6 +145,10 @@ export default function Dns() {
             <Row2 label="Кэш ответов" hint={Number(dns.cache ?? 0) > 0 ? `Повторные запросы — мгновенно · ${dns.cache} записей` : 'Повторные запросы — мгновенно'}>
               <Switch on={Number(dns.cache ?? 0) > 0} disabled={!w} label="Кэш" onChange={(v) => set('cache', v ? 2048 : undefined)} />
             </Row2>
+            {Number(dns.cache ?? 0) > 0 && <CacheTtl dns={dns} disabled={!w} />}
+            {str(dns.mode) !== 'realip' && <Row2 label="Трассировка видит настоящие узлы" hint="traceroute к сайту под правилом показывает путь, а не один временный адрес">
+              <Switch on={dns.traceroute_hops === true} disabled={!w} label="Трассировка" onChange={(v) => set('traceroute_hops', v || undefined)} />
+            </Row2>}
             <Row2 label="Клиенты mesh-узлов" hint="Учитывать устройства за другими точками доступа">
               <Switch on={!!dns.mesh_clients} disabled={!w} label="mesh" onChange={(v) => set('mesh_clients', v || undefined)} />
             </Row2>
@@ -254,6 +259,9 @@ function ServerCfg({ name: initial, onClose }: { name: string; onClose: () => vo
         <Field label="IP сервера" hint="Если указан — Bootstrap DNS для этого сервера не нужен">
           <input class="sr-mono" disabled={!w} value={arr(u.ips).join(', ')} placeholder="1.1.1.1, 1.0.0.1" onInput={(e) => { const v = (e.target as HTMLInputElement).value.split(/[\s,]+/).filter(Boolean); set('ips', v.length ? v : undefined) }} />
         </Field>
+        {!/^(udp|tcp):|^\d/.test(url) && !arr(u.ips).length && <Field label="Bootstrap для этого сервера" hint="Обычный DNS, которым узнать адрес сервера. Пусто — общий Bootstrap DNS">
+          <input class="sr-mono" disabled={!w} value={arr(u.bootstrap).join(', ')} placeholder="общий" onInput={(e) => { const v = (e.target as HTMLInputElement).value.split(/[\s,]+/).filter(Boolean); set('bootstrap', v.length ? v : undefined) }} />
+        </Field>}
         {/^(https|tls):/.test(url) && (
           <div class="sr-row"><div class="sr-row-label">Фрагментировать TLS<small>Помогает, если провайдер режет DoH/DoT по имени сервера</small></div>
             <Switch on={!!u.fragment} disabled={!w} label="Фрагментация" onChange={(v) => set('fragment', v || undefined)} /></div>
@@ -265,5 +273,31 @@ function ServerCfg({ name: initial, onClose }: { name: string; onClose: () => vo
         </div>
       </div>
     </Modal>
+  )
+}
+
+/* Кэш: число записей и сроки жизни ответов. Умолчания ядра — 10…3600 с, отрицательный 30 с. */
+function CacheTtl({ dns, disabled }: { dns: Obj; disabled: boolean }) {
+  const ttl = (dns.cache_ttl && typeof dns.cache_ttl === 'object' ? dns.cache_ttl : {}) as Obj
+  const setTtl = (k: 'min' | 'max' | 'negative', v: number | undefined) => edit((x) => {
+    x.dns ??= {}; const t: Obj = { ...((x.dns.cache_ttl as Obj) ?? {}) }
+    if (v === undefined) delete t[k]; else t[k] = v
+    if (Object.keys(t).length) x.dns.cache_ttl = t; else delete x.dns.cache_ttl
+  })
+  const bad = typeof ttl.min === 'number' && typeof ttl.max === 'number' && ttl.min > ttl.max
+  return (
+    <details class="sr-details">
+      <summary><Icon name="chevron" size={16} />Размер и сроки кэша</summary>
+      <div class="sr-form" style={{ marginTop: 12 }}>
+        <Num label="Записей" hint="Сколько ответов помнить, до 100000" min={1} max={100000} placeholder="2048" disabled={disabled} value={dns.cache}
+          onChange={(v) => edit((x) => { x.dns ??= {}; x.dns.cache = v ?? 2048 })} />
+        <div class="sr-form-2">
+          <Num label="Не меньше, с" hint="Пусто — 10" min={0} max={86400} placeholder="10" disabled={disabled} value={ttl.min} onChange={(v) => setTtl('min', v)} />
+          <Num label="Не больше, с" hint="Пусто — 3600" min={1} max={604800} placeholder="3600" disabled={disabled} value={ttl.max} onChange={(v) => setTtl('max', v)} />
+          <Num label="«Нет такого имени», с" hint="Пусто — 30" min={0} max={86400} placeholder="30" disabled={disabled} value={ttl.negative} onChange={(v) => setTtl('negative', v)} />
+        </div>
+        {bad && <p role="alert" class="sr-small sr-callout bad">«Не меньше» больше, чем «не больше» — ядро такое не примет.</p>}
+      </div>
+    </details>
   )
 }
