@@ -13,10 +13,10 @@ function quote(s) {
 };
 // All executable names/options are chosen by the adapter. Every word, including
 // a subscription URL, is independently quoted; no shell source comes from ubus.
-function run(argv, input, seconds, fileLimit) {
+function run(argv, input, seconds, fileLimit, stdoutOnly) {
     let cmd = join(' ', map(argv, quote));
     if (fileLimit) cmd = 'ulimit -f 16384 || exit 1; exec ' + cmd;
-    const proc = fs.popen('exec /usr/bin/timeout -k 1 ' + (seconds ?? 5) + ' /bin/sh -c ' + quote(cmd) + ' <' + quote(input ?? '/dev/null') + ' 2>&1', 'r');
+    const proc = fs.popen('exec /usr/bin/timeout -k 1 ' + (seconds ?? 5) + ' /bin/sh -c ' + quote(cmd) + ' <' + quote(input ?? '/dev/null') + (stdoutOnly ? ' 2>/dev/null' : ' 2>&1'), 'r');
     if (!proc) return {code:-1};
     const text = proc.read(MiB+1), code = proc.close();
     return {code, text:length(text)<=MiB ? text : null};
@@ -102,6 +102,7 @@ export function adapter(opts) {
         idn:t=>{ const r=run(['/usr/bin/idn2','--',t]); return r.code===0 ? trim(r.text) : null; },
         rev:()=>target('spec.yaml') ? sha(base+'/spec.yaml') : null,
         source:()=>run([cli,'spec','source','--json','--spec',base+'/spec.yaml']),
+        nodeList:(cmd,out)=>run([cli,cmd,out,'--spec',base+'/spec.yaml'],null,5,false,true),
         exec:args=>run([cli,...args]), engine:act=>run([init,act],null,30).code,
         objects:()=>bus(), devices:()=>{
             const devices=bus('network.device','status');

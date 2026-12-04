@@ -71,6 +71,55 @@ export function core_error(code,v) {
     const msg={diag:'Не удалось получить диагностику.',status:'Не удалось получить состояние ядра.',explain:'Ядро не смогло объяснить маршрут.','dns-log':'Не удалось прочитать журнал DNS.',warp:'Команда WARP недоступна.'};
     return fail(code,msg[code] ?? 'Ядро отклонило команду.',v?.stderr || v?.message || (type(v?.error)=='string' ? v.error : null));
 };
+const proxyProtocols=['trojan','shadowsocks','socks','http','vmess'];
+const nodeTypes=[...proxyProtocols,'tcp','grpc','xhttp','ws','httpupgrade','hysteria2'];
+function count(v) { return type(v)=='int' && v>=0; }
+// Labels may be synthesized from an endpoint. Don't forward links, addresses or opaque tokens.
+function node_label(s,host) {
+    if (type(s)!='string' || length(s)>256 || index(s,chr(0))>=0 || match(s,/[[:cntrl:].:@\/?#=%]|[A-Za-z0-9_+-]{32,}/)) return '';
+    if (type(host)=='string' && host && index(lc(s),lc(host))>=0) return '';
+    return s;
+}
+// Several core reasons interpolate subscription fields (even host). Only forward constant text.
+function skip_reason(s) {
+    if (index(['reality без pbk','allowInsecure: включите insecure у выхода явно','нет адреса или порта',
+        'tls по адресу без sni: нечем сверить','vmess id не UUID','salamander без пароля',
+        'конфиг подписки не разобран','адрес в скобках не закрыт','trojan без пароля'],s)>=0) return s;
+    if (match(s,/не поддерж/)) return 'Параметры узла не поддерживаются';
+    if (match(s,/отвечать некому$/)) return 'Недопустимый адрес узла';
+    return 'Ядро отклонило параметры узла';
+}
+function subscription_nodes(p,out) {
+    const bad=()=>fail('invalid_args','Нужно имя туннельного выхода из текущей спеки.');
+    if (type(out)!='string' || !length(out) || length(out)>63 || out=='.' || out=='..' || substr(out,0,1)=='-' ||
+        index(out,chr(0))>=0 || match(out,/[^A-Za-z0-9_.-]/)) return bad();
+    const s=source(p), cfg=s.spec?.outputs?.[out];
+    if (!s.spec) return fail('no_source',s.spec_error);
+    if (cfg?.kind!='tunnel') return bad();
+    const proto=cfg.protocol, cmd=index(proxyProtocols,proto)>=0 ? 'proxy-nodes' :
+        proto==='hysteria2' ? 'hysteria2-nodes' : proto==='vless' ? 'vless-nodes' : null;
+    if (!cmd) return fail('unsupported_protocol','У этого протокола нет команды списка узлов.');
+    const v=p.nodeList(cmd,out), invalid=()=>fail('nodes','Не удалось получить список узлов от ядра.');
+    if (s.rev!==p.rev()) return fail('no_source','Спека изменилась. Обновите список выходов.');
+    if (v.code===1 || v.code===2) return fail('no_subscription','Не удалось прочитать подписку выхода. Возможно, она ещё не скачана.');
+    const d=v.code===0 ? decode(v.text) : null;
+    if (d?.output!==out || type(d.nodes)!='array' || !count(d.usable) || d.usable!==length(d.nodes) ||
+        !count(d.skipped) || !count(d.foreign) || type(d.skipped_reasons)!='array') return invalid();
+    const nodes=[], skipped_reasons=[];
+    for (let n in d.nodes) {
+        if (!count(n?.index) || n.index!==length(nodes) || type(n.name)!='string' || type(n.type)!='string' || type(n.security)!='string') return invalid();
+        push(nodes,{index:n.index,name:node_label(n.name,n.host),cc:type(n.cc)=='string' && length(n.cc)==2 && !match(n.cc,/[^A-Z]/) ? n.cc : '',
+            type:index(nodeTypes,n.type)>=0 ? n.type : '',
+            security:index(['none','tls','reality'],n.security)>=0 ? n.security : '',...(n.excluded===true ? {excluded:true} : {})});
+    }
+    for (let r in d.skipped_reasons) {
+        if (type(r?.reason)!='string' || !count(r.count) || type(r.example)!='string') return invalid();
+        // Hysteria2 can use even a bare host as its example, without a separate host field.
+        const ex=node_label(r.example);
+        push(skipped_reasons,{reason:skip_reason(r.reason),count:r.count,example:proto=='hysteria2' && !match(ex,/ /) ? '' : ex});
+    }
+    return {ok:true,out,usable:d.usable,skipped:d.skipped,foreign:d.foreign,skipped_reasons,nodes};
+}
 export function reads(p) {
     let last=null;
     function snapshot(cmd) {
@@ -100,6 +149,7 @@ export function reads(p) {
             const devices=p.devices(); if (type(devices)!='object') return fail('netifd','Нет ответа netifd.');
             return {ok:true,at:time(),status,diag:last.counts,hosts:hosts(p.leases(),p.ethers()),ifaces:map(keys(devices),name=>({name,up:devices[name].up===true,kind:devices[name].devtype ?? devices[name].type ?? 'unknown'}))};
         },
+        nodes:a=>subscription_nodes(p,a?.out),
         dns_log:()=>snapshot('dns-log'),
         explain:a=>{
             let t=a?.target;

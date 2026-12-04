@@ -52,6 +52,20 @@
 ### `diag` → `steer diag --json` как есть (`checks[{id,verdict,what,why}]`, `warn`, `fail`).
 ### `explain` `{ target }` → `{ ok, text, rule?, output?, dns? }` — `steer explain`: target — домен (ASCII/IDN) или IP, валидировать.
 ### `dns_log` → `steer ctl dns-log` как есть (апстримы: name,url,proto,via,state,ok,fail,last_ms; последние имена).
+### `nodes` `{out: string}` → узлы подписки (read)
+
+`out` — ключ в `state.spec.outputs`, у которого `kind: tunnel`. Это **имя выхода**, не протокол, файл или URL. Используется сохранённая `spec.yaml`. Таймаут команды списка — 5 с, без скачивания и probe.
+
+```json
+{"ok":true,"out":"europe","usable":1,"skipped":2,"foreign":3,
+ "skipped_reasons":[{"reason":"reality без pbk","count":2,"example":"Paris 1"}],
+ "nodes":[{"index":0,"name":"Berlin 2","cc":"DE","type":"ws","security":"tls","excluded":true}]}
+```
+
+Счётчики и `index` — целые числа. Нумерация с 0 среди пригодных узлов; исключённые сохраняют номер и получают `excluded:true`, иначе ключ отсутствует. `cc` — двухбуквенный код или `""`; `name`, `type`, `security`, `reason`, `example` — строки. Если у узла нет безопасной подписи, `name:""`: показывайте «Узел №…» по `index`. Небезопасный пример тоже заменяется пустой строкой; причины, в которые ядро подставляет данные подписки, обобщаются. Пустой список при прочитанной подписке — успех. Не добавлять `host`, `port`, пути, ссылки, ключи или сырой вывод в эту форму, в том числе в ошибки.
+
+`vless` → `vless-nodes`, `hysteria2` → `hysteria2-nodes`, `trojan|shadowsocks|socks|http|vmess` → `proxy-nodes`. Команда получает `out` и `--spec /etc/steer/spec.yaml`. Все отказы — ровно `{ok:false,code,message}`. При непрочитанной подписке — `no_subscription`: «Не удалось прочитать подписку выхода. Возможно, она ещё не скачана.» Другие коды: `invalid_args` (не имя туннельного выхода), `no_source` (нет стабильной спеки), `unsupported_protocol` (нет команды), `nodes` (например, таймаут или некорректный ответ).
+
 ### `catalog` → каталог списков splify2-lists
 ```jsonc
 { "ok": true, "version": "2026-12-03_02-07", "base_url": "…",
