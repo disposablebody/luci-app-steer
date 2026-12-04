@@ -9,7 +9,7 @@ globalThis.MutationObserver=class {constructor(fn){callback=fn;} observe(){} dis
 globalThis.document={body:{}}; globalThis.window={addEventListener(){}};
 view.render((node,b)=>{bridge=b;return ()=>{};});callback();
 const methods={
-	recheck_status: [], recheck_catalog: ['scope', 'label'], recheck_forget: [],
+	recheck_status: [], recheck_catalog: ['scope', 'label'], recheck_forget: ['output'],
 	recheck_set: ['enabled', 'wan', 'strict', 'persist', 'watch_active', 'cache_limit', 'family_limit', 'predict_limit', 'resources', 'catalog_priors', 'catalog_label'],
 state:[],live:[],diag:[],nodes:['out'],explain:['target'],dns_log:[],catalog:[],plugin_install: ['id'], plugin_remove: ['id'], plugin_job: ['job'], plugin_get:['id'],warp:['cmd','args'],apply:['rev','patch','files'],plugin_set:['id','settings'],select: ['group', 'member', 'auto'], fetch_lists:[],engine:['action']};
 assert.deepEqual(Object.keys(bridge).sort(),[...Object.keys(methods),'write_access'].sort());

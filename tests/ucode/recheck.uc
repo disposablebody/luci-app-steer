@@ -1,6 +1,7 @@
 'use strict';
 import {proxy,missing,unavailable} from 'steer_ui.recheck';
-import {p,save,spec} from './fixture.uc';
+import * as fs from 'fs';
+import {base,p,save,spec} from './fixture.uc';
 save(spec,'{"version":2}');
 let installed=true, last, pending, answer, calls=0;
 p.objects=()=>installed ? ['recheck'] : [];
@@ -24,7 +25,7 @@ for (let ver in [7,8]) {
     const r=call('status',{}, {ok:true,installed:true,enabled:true,state:'DPI'+ver+' 12345\n'+e+entry+'\n'+e+replace(entry,'192.0.2.11','192.0.2.12')+'\nF secret\nP secret\nE broken',
         events:'13:11:12 event=direct-failed ms=0 host=video.example ip=192.0.2.11 port=443\n13:11:13 event=confirmed secret host= ip=2001:db8::1 port=443',
         resources:set.resources,private_key:'secret',message:'secret',queued:123,interfaces:['wan','bad/secret']});
-    assert(r.ok && r.queued==123 && r.saved==12345 && r.resource_count==1 && length(r.interfaces)==1,r);
+    assert(r.mode=='standalone' && r.ok && r.queued==123 && r.saved==12345 && r.resource_count==1 && length(r.interfaces)==1,r);
     assert(length(r.sites)==1 && length(r.sites[0].ips)==2 && r.sites[0].mods[0]===0 && r.sites[0].confirmed && r.sites[0].until==23000,r);
     assert(length(r.events)==2 && r.events[0].kind=='confirmed' && r.events[0].host=='' && r.events[1].host=='video.example',r);
     assert(!('resources' in r) && !('state' in r) && index(sprintf('%J',r),'secret')<0,r);
@@ -42,5 +43,25 @@ assert(call('set',{strict:true},{ok:false,error:'secret'}).code=='recheck' && in
 assert(call('status',{}, {ok:true,installed:false}).code=='not_installed');
 installed=false;
 for (let m in ['status','catalog','set','forget']) assert(start(m,m=='catalog'?{scope:'UDP'}:m=='set'?{enabled:false}:{}).code=='not_installed',m);
-p.recheck=()=>unavailable(); assert(start('status').code=='recheck');
+installed=true; p.recheck=()=>unavailable(); assert(start('status').code=='recheck');
 print('RPC ReCheck: status projection, settings, catalog, forget, missing object and write guards: OK\n');
+
+save(base+'/rc-installed','1');
+assert(start('status').mode=='plugin' && !length(keys(start('status').outputs)));
+save(spec,sprintf('%J',{outputs:{adaptive:{kind:'recheck'},old:{kind:'recheck'},idle:{kind:'recheck'},vpn:{kind:'tunnel'}}}));
+save(base+'/rc-status',sprintf('%J',{v:1,cmd:'status',code:0,stdout:sprintf('%J',{outputs:{old:{kind:'recheck',up:false,queue:4300,watch_queue:4301,plugin:{state:{pid:12,ready:false,epoch:3,interface:'eth1'}}}}})}));
+save(base+'/recheck-info-adaptive',sprintf('%J',{output:'adaptive',ready:true,counters:{probes:0,secret:1},sites:[{target:'example.org',state:'trial',secret:1}],events:[],saved_at:0}));
+save(base+'/recheck-info-idle','{"ok":false,"code":"not_running"}');
+const st=start('status'); assert(st.ok && st.mode=='plugin' && length(keys(st.outputs))==3 && !('vpn' in st.outputs));
+assert(st.outputs.old.up===false && st.outputs.old.pid==12 && st.outputs.old.watch_queue==4301 && !('counters' in st.outputs.old));
+assert(st.outputs.adaptive.ready && st.outputs.adaptive.counters.probes===0 && st.outputs.adaptive.sites[0].state=='trial' && index(sprintf('%J',st),'secret')<0);
+assert(st.outputs.idle.info_error=='not_running');
+const before=fs.readfile(base+'/rc-calls');
+for (let a in [{},{output:'vpn'},{output:'other'},{output:'--help'},{output:'../old'}]) assert(start('forget',a).code=='invalid_args');
+assert(start('set',{strict:true}).code=='unsupported' && start('catalog',{scope:'TCP'}).code=='unsupported');
+p.packages=()=>({installed:true}); assert(start('forget',{output:'adaptive'}).code=='readonly'); p.packages=()=>({installed:false});
+assert(fs.readfile(base+'/rc-calls')==before);
+save(base+'/recheck-forget-adaptive','{"ok":true}'); assert(start('forget',{output:'adaptive'}).ok);
+assert(fs.readfile(base+'/rc-calls')==before+'recheck-forget adaptive\n');
+fs.unlink(base+'/rc-installed'); installed=true; assert(start('forget',{output:'adaptive'}).code=='invalid_args');
+print('RPC ReCheck: выбор владельца, выходы, старое ядро и адресная очистка: OK\n');

@@ -66,20 +66,28 @@
 
 `vless` → `vless-nodes`, `hysteria2` → `hysteria2-nodes`, `trojan|shadowsocks|socks|http|vmess` → `proxy-nodes`. Команда получает `out` и `--spec /etc/steer/spec.yaml`. Все отказы — ровно `{ok:false,code,message}`. При непрочитанной подписке — `no_subscription`: «Не удалось прочитать подписку выхода. Возможно, она ещё не скачана.» Другие коды: `invalid_args` (не имя туннельного выхода), `no_source` (нет стабильной спеки), `unsupported_protocol` (нет команды), `nodes` (например, таймаут или некорректный ответ).
 
-### ReCheck — отдельная служба роутера
+### ReCheck — плагин steer или самостоятельная служба
+
+`recheck_status {}` сначала читает установленный инвентарь (`steer plugin list --json`), не каталог доступных пакетов. Плагин имеет приоритет над rpcd. При ошибке инвентаризации статус неизвестен, запись не перенаправляется в другую службу.
+
+**Плагин:** `{ok:true,mode:"plugin",outputs:{<имя>: {up,queue,watch_queue,pid,ready,epoch,interface,counters,sites,events,saved_at}}}`. Ключи `outputs` — только `kind: recheck` действующей спеки, `{}` означает «не подключён». `up` и номера очередей берутся из `status`; состояние процесса дополняет `steer recheck-info <имя>` (таймаут 5 с). Счётчики: `prefix_packets,watch_packets,verdicts,probes`; цель: `{target,proto,addresses,recipe,state: "confirmed"|"trial"|"none",until}`; событие: `{at,target,kind,text}`. Если команда отсутствует или не ответила, недоступные поля **опущены**, это не нули. При `not_running` у выхода будет `info_error:"not_running"`. Диагностика очередей (`queue_handler`, `queue_fw4_offload`) доступна в общем `diag`.
+
+**`recheck_forget {output:"adaptive"}`** → `{ok:true}` или `{ok:false,code,message}`. Требует ACL `steer-ui.recheck_forget`, режима записи и имени выхода ReCheck из текущей спеки. Вызывает `steer recheck-forget <имя>`; на самостоятельную службу при ошибке не переключается. `recheck_set` и `recheck_catalog` в режиме плагина недоступны (`unsupported`). Параметры находятся непосредственно в `outputs.<имя>` и меняются только обычным `apply` черновика.
+
+**Самостоятельная служба (совместимость):**
 
 Вызовы идут через `steer-ui`, без прямых прав LuCI на приватный объект `recheck`.
 Прокси вызывает одноимённый метод без префикса **асинхронно** (оба объекта в rpcd).
 `status` и `catalog` доступны на чтение; `set` и `forget` требуют отдельного права записи
 на соответствующий метод `steer-ui` и режима `write`. Параллельная запись отклоняется (`busy`).
-Без объекта — `{ok:false,code:"not_installed",message:"ReCheck не установлен на роутере"}`;
+Без объекта — `{ok:false,code:"not_installed",message:"ReCheck не установлен. Он ставится плагином steer"}`;
 отказ связи — `recheck`, не отсутствие пакета. `status` также сообщает `not_installed`, если
 объект остался, но бинарник отсутствует. Сырые журналы, снимок движка и URL не передаются.
 
 **`recheck_status {}`** → поля ответа (пример):
 
 ```json
-{"ok":true,"installed":true,"enabled":true,"running":true,"version":"0.1.0-r2",
+{"ok":true,"mode":"standalone","installed":true,"enabled":true,"running":true,"version":"0.1.0-r2",
  "wan":"wan","wan_dev":"eth1","lan_devs":"br-lan","interfaces":["lan","wan"],
  "queue":4350,"watch_queue":4351,"queued":15374,"watched":4820,"table":true,"conflict":false,
  "strict":false,"persist":false,"watch_active":true,"resource_count":2,
@@ -114,7 +122,7 @@ WAN — ASCII-буквы, цифры, `_`, `-`. Каждый предел — 0 
 `{ok:true, scope, revision:string, provider_hint:bool, families:string[], first_base_recipe:int, first_base_source:"none"|"provider"|"global"}`.
 Ограничение метки — как у `set`. Это офлайн-предпросмотр без записи и запуска проб; номер 0 означает отсутствие подходящего рецепта.
 
-В dev-превью (`dev.html`) по умолчанию служба работает; `dev.html?recheck=absent` имитирует отсутствие пакета.
+В dev-превью (`dev.html`) по умолчанию работает плагин (`?recheck=plugin`); `?recheck=unconnected` — плагин без выхода, `?recheck=standalone` — отдельная служба, `?recheck=absent` — ничего не установлено.
 
 ### `catalog` → каталог списков splify2-lists
 ```jsonc

@@ -4,7 +4,7 @@
 
 var bundle;
 var methodArgs = {
-	recheck_status: [], recheck_catalog: ['scope', 'label'], recheck_forget: [],
+	recheck_status: [], recheck_catalog: ['scope', 'label'], recheck_forget: ['output'],
 	recheck_set: ['enabled', 'wan', 'strict', 'persist', 'watch_active', 'cache_limit', 'family_limit', 'predict_limit', 'resources', 'catalog_priors', 'catalog_label'],
 
 	state: [], live: [], diag: [], nodes: ['out'], explain: ['target'], dns_log: [], catalog: [],

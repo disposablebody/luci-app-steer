@@ -102,6 +102,7 @@ export function adapter(opts) {
         idn:t=>{ const r=run(['/usr/bin/idn2','--',t]); return r.code===0 ? trim(r.text) : null; },
         rev:()=>target('spec.yaml') ? sha(base+'/spec.yaml') : null,
         source:()=>run([cli,'spec','source','--json','--spec',base+'/spec.yaml']),
+        recheckCli:(cmd,out)=>run([cli,cmd,out],null,5,false,true),
         nodeList:(cmd,out)=>run([cli,cmd,out,'--spec',base+'/spec.yaml'],null,5,false,true),
         exec:args=>run([cli,...args]), engine:act=>run([init,act],null,30).code,
         objects:()=>bus(), devices:()=>{
