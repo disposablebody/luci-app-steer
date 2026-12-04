@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { rpc, RpcError, type Catalog, type FileOp, type Live, type Spec, type State } from './rpc'
 import { clone, diff } from './diff'
 import { syncGenerated } from './route'
+import { recheckDraftError } from './recheckConfig'
 
 /* Одно хранилище на экран: исходное дерево спеки с роутера (base), черновик (draft), который
  * правят разделы, файлы к применению и живое состояние. Изменения копятся в черновике и уходят
@@ -81,6 +82,8 @@ export function discard() { set({ draft: clone(s.base), files: {}, applyError: n
 
 export async function apply() {
   if (!s.state || !s.base || !s.draft) return
+  const message = recheckDraftError(s.draft)
+  if (message) { set({ applyError: { message } }); return }
   const patch = diff(s.base, s.draft)
   const files = Object.values(s.files)
   if (!patch.length && !files.length) return

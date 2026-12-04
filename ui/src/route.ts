@@ -23,7 +23,9 @@ export function connections(spec: Spec | null): [string, Obj][] {
   return Object.entries(spec?.outputs ?? {}).filter(([n, o]) => !isGenerated(n) && !['direct', 'block'].includes(str(o.kind)))
 }
 /** Член для групп latency/order: группа-балансир внутрь них не кладётся (ядро это запрещает). */
-const fitsLatency = (o: Obj) => !(str(o.kind) === 'group' && str(o.pick) === 'balance')
+const fitsOrder = (o: Obj) => !(str(o.kind) === 'group' && str(o.pick) === 'balance')
+
+export const fitsLatency = (o: Obj) => o.kind !== 'recheck' && fitsOrder(o)
 
 function hash(v: unknown): string {
   const t = JSON.stringify(v)
@@ -51,6 +53,7 @@ export function routeOf(spec: Spec | null, out: string): Route {
   if (!out || !o) return r
   const k = str(o.kind)
   if (k === 'direct') return { ...r, mode: 'direct' }
+  if (k === 'recheck') return { ...r, mode: 'manual', members: [out] }
   if (k === 'block') return { ...r, mode: 'block' }
   if (isGenerated(out) && k === 'group') {
     const base = { ...r, members: arr(o.members), only: arr(o.only), exclude: arr(o.exclude), tags: arr(o.tags ?? o.members_tags) }
@@ -81,7 +84,7 @@ function groupOf(spec: Spec, rt: Route, tagsInCore: boolean): { name: string; ob
   }
   if (rt.mode === 'manual') {
     // Первый отмеченный — с чего начать (default); дальше человек переключает на карточке «Сейчас».
-    const m = rt.members.filter((n) => spec.outputs?.[n] && fitsLatency(spec.outputs[n]))
+    const m = rt.members.filter((n) => spec.outputs?.[n] && fitsOrder(spec.outputs[n]))
     if (m.length < 2) return null
     return { name: 'man_' + hash({ m: 'man', members: [...m].sort() }), obj: { kind: 'group', pick: 'manual', members: [...m].sort(), default: m[0] } }
   }
@@ -109,8 +112,11 @@ function builtin(d: Spec, kind: 'direct' | 'block'): string {
 export function setRoute(d: Spec, index: number, rt: Route, tagsInCore: boolean): string {
   let out = ''
   if (rt.mode === 'direct' || rt.mode === 'block') out = builtin(d, rt.mode)
-  else if ((rt.mode === 'fast' || rt.mode === 'manual') && rt.members.length === 1) out = rt.members[0]
-  else {
+  else if ((rt.mode === 'fast' || rt.mode === 'manual') && rt.members.length === 1) {
+    const member = d.outputs?.[rt.members[0]]
+    if (!member || rt.mode === 'fast' && !fitsLatency(member)) return ''
+    out = rt.members[0]
+  } else {
     const g = groupOf(d, rt, tagsInCore)
     if (!g) return ''
     d.outputs ??= {}

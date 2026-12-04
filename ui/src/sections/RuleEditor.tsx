@@ -3,7 +3,7 @@ import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { CATEGORIES, arr, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
 import { hasMethod, rpc, type Obj, type Spec } from '../rpc'
-import { connections, matchesWords, routeOf, setRoute, type Mode, type Route } from '../route'
+import { connections, fitsLatency, matchesWords, routeOf, setRoute, type Mode, type Route } from '../route'
 import { Words } from '../ui/Words'
 import { exitsOf } from './ConnCard'
 import { Countries } from '../ui/Countries'
@@ -134,7 +134,8 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
     const weights = rt.mode === 'bal' ? members.map((m) => rt.weights[rt.members.indexOf(m)] ?? 1) : []
     put({ ...rt, members, weights })
   }
-  const autoList = conns.filter(([n, o]) => str(o.kind) !== 'tgws' && !(str(o.kind) === 'group' && str(o.pick) === 'balance') && matchesWords(n, o, rt.tags))
+  const candidates = conns.filter(([, o]) => rt.mode !== 'fast' || fitsLatency(o))
+  const autoList = conns.filter(([n, o]) => str(o.kind) !== 'tgws' && fitsLatency(o) && matchesWords(n, o, rt.tags))
   const modes: { v: Mode; title: string; hint: string }[] = [
     { v: 'auto', title: 'Авто', hint: 'Самое быстрое из всех подходящих подключений' },
     { v: 'fast', title: 'Самый быстрый', hint: 'Самое быстрое из отмеченных' },
@@ -143,7 +144,7 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
     { v: 'direct', title: 'Напрямую', hint: 'Мимо туннелей, через провайдера' },
     { v: 'block', title: 'Блок', hint: 'Соединения не пропускаются' },
   ]
-  const choose = (v: Mode) => put({ ...rt, mode: v, members: ['fast', 'bal', 'manual'].includes(v) ? rt.members.filter((n) => conns.some(([c]) => c === n)) : rt.members })
+  const choose = (v: Mode) => put({ ...rt, mode: v, members: ['fast', 'bal', 'manual'].includes(v) ? rt.members.filter((n) => conns.some(([c, o]) => c === n && (v !== 'fast' || fitsLatency(o)))) : rt.members })
   return (
     <Block title="Куда — через что пустить">
       <div class="sr-modes" role="radiogroup" aria-label="Куда">
@@ -174,7 +175,7 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
           : rt.mode === 'manual' ? 'Отметьте, между чем выбирать. Первый отмеченный — с него начнём; переключаете вы сами в блоке «Сейчас» ниже.'
           : 'Отметьте два и больше — новые соединения разойдутся между ними. Подписки, WG, группы — всё вместе.'}</p>
         <div class="sr-pick">
-          {conns.map(([name, o]) => {
+          {candidates.map(([name, o]) => {
             const on = rt.members.includes(name)
             const os = outState(name, o, st.live)
             const i = rt.members.indexOf(name)
@@ -195,7 +196,7 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
               </div>
             )
           })}
-          {!conns.length && <span class="sr-muted sr-small">Нет ни одного подключения. Добавьте его на доске.</span>}
+          {!candidates.length && <span class="sr-muted sr-small">Нет подходящих подключений. Добавьте его на доске.</span>}
         </div>
         {rt.mode === 'bal' && <Field label="Как делить">
           <Seg full value={rt.by} disabled={!w} onChange={(v) => put({ ...rt, by: v })}
@@ -205,7 +206,7 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
       </div>}
 
       {isGenerated(cur) && (rt.mode === 'auto' || rt.mode === 'fast' || rt.mode === 'manual') && <LivePick group={cur} manual={rt.mode === 'manual'} />}
-      {cur && !isGenerated(cur) && outState(cur, spec?.outputs?.[cur], st.live).tone === 'bad' && <p class="sr-callout" style={{ marginTop: 10 }}>Это подключение сейчас не отвечает — трафик правила не пойдёт, пока оно не поднимется.</p>}
+      {cur && !isGenerated(cur) && outState(cur, spec?.outputs?.[cur], st.live).tone === 'bad' && <p class="sr-callout" style={{ marginTop: 10 }}>{spec?.outputs?.[cur]?.kind === 'recheck' ? 'Выход ReCheck не работает. Поведение при сбое зависит от настроек его очередей.' : 'Это подключение сейчас не отвечает — трафик правила не пойдёт, пока оно не поднимется.'}</p>}
     </Block>
   )
 }

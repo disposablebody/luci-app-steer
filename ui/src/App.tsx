@@ -5,7 +5,7 @@ import { Btn, Spin } from './ui/kit'
 import { Logo } from './ui/Logo'
 import pkg from '../package.json'
 import { str } from './model'
-import Rules from './sections/Rules'
+import Rules, { type RulesView } from './sections/Rules'
 import Dns from './sections/Dns'
 import Recheck, { useRecheck } from './sections/Recheck'
 import Telegram from './sections/Telegram'
@@ -35,7 +35,9 @@ export default function App() {
   const [again, setAgain] = useState(0)
   useEffect(() => { void load(); return startLive() }, [])
   useEffect(() => { sessionStorage.setItem('steer-ui:section', section) }, [section])
-  const go = (id: SectionId) => { if (id === section) setAgain((n) => n + 1); else setSection(id) }
+  const [view, setView] = useState<RulesView>({ page: 'board' })
+  const open = (v: RulesView) => { setView(v); setSection('rules') }
+  const go = (id: SectionId) => { setView({ page: 'board' }); if (id === section) setAgain((n) => n + 1); else setSection(id) }
 
   const rc = useRecheck(section === 'recheck')
   const outs = st.draft?.outputs ?? {}
@@ -44,7 +46,7 @@ export default function App() {
   const tgN = Object.values(outs).filter((o) => str(o.kind) === 'tgws').length
   const fail = st.live?.diag.fail ?? 0
   const counts: Partial<Record<SectionId, { text: string; alarm?: boolean; title?: string }>> = {
-    recheck: rc.status?.enabled && !rc.status.running && !rc.error ? { text: '', alarm: true, title: 'ReCheck включён, но не работает' } : undefined,
+    recheck: !rc.error && (rc.status?.mode === 'plugin' ? Object.values(rc.status.outputs).some(o => o.up === false) : rc.status?.enabled && !rc.status.running) ? { text: '', alarm: true, title: 'ReCheck не работает' } : undefined,
     rules: rulesN ? { text: String(rulesN) } : undefined,
     warp: warpN ? { text: String(warpN) } : undefined,
     telegram: tgN ? { text: 'вкл' } : undefined,
@@ -93,9 +95,9 @@ export default function App() {
             <div class="sr-callout bad">Не удалось прочитать состояние steer: {st.loadError} <Btn sm onClick={() => void load()}>Повторить</Btn></div>
           ) : (
             <div key={`${section}:${again}`}>
-              {section === 'rules' && <Rules />}
+              {section === 'rules' && <Rules view={view} setView={setView} />}
               {section === 'dns' && <Dns />}
-              {section === 'recheck' && <Recheck data={rc} />}
+              {section === 'recheck' && <Recheck data={rc} open={open} />}
               {section === 'telegram' && <Telegram />}
               {section === 'warp' && <Warp />}
               {section === 'settings' && <Settings />}
