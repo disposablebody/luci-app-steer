@@ -2,13 +2,9 @@
 export function Logo({ size = 32 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 160 160" role="img" aria-label="SteerUI" class="sr-logo">
-      <defs>
-        <linearGradient id="srLogoBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#221a35" /><stop offset="1" stop-color="#12101b" /></linearGradient>
-        <linearGradient id="srLogoS" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a897ff" /><stop offset="1" stop-color="#6d5ce7" /></linearGradient>
-      </defs>
-      <rect x="6" y="6" width="148" height="148" rx="36" fill="url(#srLogoBg)" />
-      <rect x="6.75" y="6.75" width="146.5" height="146.5" rx="35.25" fill="none" stroke="#8b7cf6" stroke-opacity="0.28" stroke-width="1.5" />
-      <path d="M112 34 H78 a22 22 0 0 0 0 44 h4 a22 22 0 0 1 0 44 H44" stroke="url(#srLogoS)" stroke-width="16" fill="none" stroke-linecap="round" />
+      {/* Плоский знак: нейтральная плитка ступенью поверхности и «S» маршрута сплошным акцентом — в обеих темах */}
+      <rect x="4" y="4" width="152" height="152" rx="36" fill="var(--sr-logo-bg)" stroke="var(--sr-logo-edge)" stroke-width="2" />
+      <path d="M112 34 H78 a22 22 0 0 0 0 44 h4 a22 22 0 0 1 0 44 H44" stroke="var(--an-accent)" stroke-width="16" fill="none" stroke-linecap="round" />
     </svg>
   )
 }

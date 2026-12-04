@@ -441,3 +441,146 @@ button.sr-svc:disabled { cursor: default; }
 .sr-links .sr-nav-item { font-size: 13px; padding: 8px 12px; color: var(--an-text-muted); text-decoration: none; border: 0; box-shadow: none; background-image: none; }
 .sr-links .sr-nav-item:hover { color: var(--an-text); }
 .sr-links .sr-nav-item:last-child:hover svg { color: #ff3355; }
+
+/* ══ Unslop: графит, тихий хром, акцент только по делу ═══════════════════════════════════════════════════════════
+   Направление. Продукт — панель роутера, которая решает, через какой туннель пойдёт каждый сервис. Характер —
+   точный, спокойный, по-инженерному прямой. Мир — стойка с оборудованием ночью. Яркие места — живые графики
+   скорости и логотипы сервисов, остальное приглушено. Подпись — светодиод состояния без ореола.
+   Акцент — индиго Andromeda (бренд); он остаётся у главной кнопки, выбора, включённых переключателей и графиков.
+   unslop by @heydamir, CC BY 4.0. */
+
+/* 1–2. Шкала нейтралей и семантика (обе темы); пятна фона и блик стекла — убраны */
+.sr[data-theme="light"], .sr:not([data-theme="dark"]):not(.dark) {
+  --an-glass-base: #fafafa; --an-glass-surface: #ffffff; --an-glass-chrome: #f4f4f5; --an-glass-edge: transparent;
+  --an-glass-border: rgba(23, 23, 23, 0.09); --an-glass-sheen: none; --an-glass-field: #f4f4f5; --an-glass-tint: #fafafa;
+  --an-glass-hover: rgba(23, 23, 23, 0.05); --an-glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --an-surface-card: #ffffff; --an-surface-rail: #f4f4f5;
+  --an-text: #171717; --an-text-secondary: #525252; --an-text-muted: #737373;
+  --an-success: #16a34a; --an-success-ink: #15803d; --an-danger: #dc2626; --an-danger-ink: #b91c1c;
+  --an-success-soft: rgba(22, 163, 74, 0.08); --an-danger-soft: rgba(220, 38, 38, 0.06); --an-danger-border: rgba(220, 38, 38, 0.3);
+  --an-control-off: #e5e5e5; --an-control-off-border: #d4d4d4; --an-control-knob-off: #ffffff;
+  --sr-raised: #f4f4f5; --sr-logo-bg: #f4f4f5; --sr-logo-edge: rgba(23, 23, 23, 0.1); --sr-hairline-hi: none;
+}
+.sr[data-theme="dark"], .sr.dark {
+  --an-glass-base: #141415; --an-glass-surface: #19191b; --an-glass-chrome: #0f0f10; --an-glass-edge: transparent;
+  --an-glass-border: rgba(237, 237, 237, 0.08); --an-glass-sheen: none; --an-glass-field: #111112; --an-glass-tint: #1e1e20;
+  --an-glass-hover: rgba(237, 237, 237, 0.05); --an-glass-shadow: none;
+  --an-surface-card: #19191b; --an-surface-rail: #0f0f10;
+  --an-text: #ededed; --an-text-secondary: #a1a1a6; --an-text-muted: #85858b;
+  --an-success: #4cc38a; --an-success-ink: #4cc38a; --an-danger: #e5484d; --an-danger-ink: #ec6a6e;
+  --an-success-soft: rgba(76, 195, 138, 0.1); --an-danger-soft: rgba(229, 72, 77, 0.1); --an-danger-border: rgba(229, 72, 77, 0.35);
+  --an-control-off: #2a2a2d; --an-control-off-border: #333336; --an-control-knob-off: #85858b;
+  --sr-raised: #232325; --sr-logo-bg: #232325; --sr-logo-edge: rgba(237, 237, 237, 0.08); --sr-hairline-hi: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.sr .sr-root { background: var(--an-glass-base); }
+.sr .an-backdrop { background: var(--an-glass-base); }
+.sr .an-glass, .sr .an-glass .an-glass { background-image: none; box-shadow: none; }
+.sr .sr-rail { background: var(--an-surface-rail); }
+.sr .sr-block { background: var(--an-glass-surface); box-shadow: var(--an-glass-shadow); }
+.sr .sr-modal, .sr .sr-changes, .sr .sr-menu, .sr .sr-select-pop { background: var(--an-surface-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.sr .sr-modal, .sr .sr-changes { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28); }
+.sr .sr-menu, .sr .sr-select-pop { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); }
+
+/* Подпись: светодиод состояния — точка 6 px без ореола, одна у подключений, плагинов, ядра и рельсы */
+.sr .sr-dot { width: 6px; height: 6px; box-shadow: none; }
+.sr .sr-dot.ok, .sr .sr-dot.bad, .sr .sr-dot.warn { box-shadow: none; }
+.sr .sr-nav-alarm { width: 6px; height: 6px; box-shadow: none; }
+
+/* Акцент уходит из хрома: выбранный сегмент, счётчики, чипы протокола, номера DNS, выделения плиток */
+.sr .sr-seg button[aria-pressed=true] { background: var(--sr-raised); color: var(--an-text); box-shadow: var(--sr-hairline-hi), 0 0 0 1px var(--an-glass-border); }
+.sr .sr-count { background: none; padding: 0; color: var(--an-text-muted); font-family: var(--an-font-mono); font-weight: 400; font-size: 12px; }
+.sr .sr-conn2-facts .sr-proto { background: var(--an-glass-hover); color: var(--an-text-secondary); font-weight: 500; }
+.sr .sr-dns-num { background: var(--sr-raised); color: var(--an-text-secondary); box-shadow: 0 0 0 1px var(--an-glass-border); font-weight: 500; }
+.sr .sr-num-badge { font-weight: 500; }
+.sr .sr-tile:hover { border-color: color-mix(in srgb, var(--an-text) 16%, transparent); }
+.sr .sr-tile.on, .sr .sr-conn2.on, .sr .sr-dns.on { border-color: color-mix(in srgb, var(--an-accent) 45%, transparent); background: var(--an-glass-tint); }
+.sr .sr-svc.on, .sr .sr-pick-row.on > button, .sr .sr-pick button[aria-pressed=true] { border-color: color-mix(in srgb, var(--an-accent) 45%, transparent); background: var(--an-glass-tint); }
+.sr button.sr-svc:hover:not(:disabled), .sr .sr-select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--an-text) 16%, transparent); }
+.sr .sr-cat-bar button[aria-pressed=true] { border-color: color-mix(in srgb, var(--an-text) 18%, transparent); color: var(--an-text); background: var(--sr-raised); }
+.sr .sr-chip-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--an-text) 18%, transparent); color: var(--an-text); }
+.sr .sr-select-opt.hi { background: var(--an-glass-hover); }
+.sr .sr-select-opt.sel { color: var(--an-text); font-weight: 500; }
+.sr .sr-more { color: var(--an-text-secondary); }
+.sr .sr-callout.info { border-color: var(--an-glass-border); background: var(--an-glass-tint); }
+/* Ошибка — тонкая рамка, а не неон */
+.sr .sr-conn2.is-bad { border-color: var(--an-danger-border); }
+/* Выбранный пункт рельсы: ступень поверхности и верхний блик; акцентом — только значок */
+.sr .sr-nav-item[aria-current=page] { background: var(--sr-raised); color: var(--an-text); box-shadow: var(--sr-hairline-hi), 0 0 0 1px var(--an-glass-border); }
+.sr .sr-nav-item[aria-current=page] > svg { color: var(--an-accent); }
+.sr .sr-core { background: var(--an-glass-surface); border: 1px solid var(--an-glass-border); }
+/* Главная кнопка — акцент; остальные — ступень поверхности */
+.sr .sr-btn { background: var(--sr-raised); box-shadow: var(--sr-hairline-hi); }
+.sr .sr-btn:hover { background: color-mix(in srgb, var(--an-text) 9%, var(--sr-raised)); }
+.sr .sr-btn.ghost { background: transparent; box-shadow: none; }
+.sr .sr-btn.ghost:hover { background: var(--an-glass-hover); }
+.sr .sr-btn.primary { background: var(--an-accent); box-shadow: none; }
+.sr .sr-btn.primary:hover { background: var(--an-accent-press); }
+.sr .sr-check-bad .sr-check-ico { background: var(--an-danger-soft); color: var(--an-danger); }
+.sr .sr-check-ok .sr-check-ico { background: var(--an-success-soft); color: var(--an-success); }
+
+/* 1. Ритм: сетка 4 px. Рельса — строки 36, отступы 16; блоки — 16; плитки — 12 */
+.sr .sr-main { padding: 24px 32px 112px; }
+.sr .sr-page-head { margin-bottom: 16px; }
+.sr .sr-rail { gap: 16px; padding: 16px 12px; width: 240px; }
+.sr .sr-brand { padding: 4px 8px; gap: 12px; }
+.sr .sr-nav-item { padding: 8px 12px; min-height: 36px; border-radius: 8px; }
+.sr .sr-links .sr-nav-item { padding: 6px 12px; min-height: 32px; }
+.sr .sr-rail-foot { gap: 8px; }
+.sr .sr-core { padding: 8px 12px; border-radius: 10px; }
+.sr .sr-block { padding: 16px; border-radius: 16px; }
+.sr .sr-block + .sr-block, .sr .sr-stack > * + *, .sr .sr-block + .sr-cols, .sr .sr-cols + .sr-block { margin-top: 16px; }
+.sr .sr-cols { gap: 16px; }
+.sr .sr-block-head { margin-bottom: 12px; }
+.sr .sr-tile { padding: 12px; border-radius: 12px; }
+.sr .sr-open { border-radius: 12px; }
+.sr .sr-conn2, .sr .sr-dns { padding: 12px; gap: 8px; }
+.sr .sr-rule { padding: 12px; gap: 4px; }
+.sr .sr-grid.dense, .sr .sr-rules-grid, .sr .sr-grid.sr-grid-3 { gap: 8px; }
+.sr .sr-chip { border-radius: 6px; padding: 2px 8px; }
+.sr .sr-chips, .sr .sr-rule-service-items, .sr .sr-rule-service-strip { gap: 4px; }
+.sr .sr-seg { padding: 4px; gap: 4px; border-radius: 12px; }
+.sr .sr-seg button { padding: 6px 12px; border-radius: 8px; }
+.sr .sr-callout { padding: 12px 16px; border-radius: 12px; }
+.sr .sr-svc { border-radius: 10px; }
+.sr .sr-livepick { padding: 12px; border-radius: 12px; }
+.sr .sr-modal { padding: 20px; border-radius: 16px; }
+
+/* 5. Шрифт: Onest — бренд Andromeda. Веса 400/500, 600 — редко; иерархия размером; цифры табличные */
+.sr .sr-page-title { font-size: 28px; font-weight: 500; letter-spacing: 0; line-height: 1.15; }
+.sr .sr-page-sub { font-size: 14px; margin-top: 4px; }
+.sr .sr-brand-name { font-weight: 500; font-size: 16px; }
+.sr .sr-block-title { font-size: 15px; font-weight: 500; }
+.sr .sr-tile-name, .sr .sr-plugin-name, .sr .sr-rule-out b, .sr .sr-kv b, .sr .sr-modal-head, .sr .sr-livepick-head { font-weight: 500; }
+.sr .sr-tile-big { font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.sr .sr-badge { font-weight: 500; font-size: 11px; }
+.sr .sr-ico { font-weight: 600; letter-spacing: 0; }
+.sr .sr-nav-item[aria-current=page] { font-weight: 500; }
+.sr .sr-seg button { font-size: 13px; }
+.sr .sr-btn { font-size: 13px; }
+.sr .sr-small, .sr .sr-state, .sr .sr-field > span, .sr .sr-check-why, .sr .sr-changes-err, .sr .sr-cat-bar button, .sr .sr-more-row { font-size: 13px; }
+.sr .sr-block-note { font-size: 13px; }
+.sr .sr-conn2-rate, .sr .sr-tile-foot, .sr .sr-kv, .sr .sr-mono, .sr .sr-rule-num { font-variant-numeric: tabular-nums; }
+
+/* 7. Детали: график скорости не перечёркивает цифры — линия слева, цифры справа */
+.sr .sr-conn2-traffic { display: flex; align-items: stretch; gap: 12px; height: 32px; }
+.sr .sr-conn2-traffic .sr-spark { position: static; flex: 1; min-width: 0; width: auto; height: 100%; }
+.sr .sr-conn2-rate { position: static; flex: none; text-shadow: none; justify-content: center; }
+.sr .sr-conn2-rate b { font-weight: 500; }
+/* Состояние в подвале плитки — одной строкой */
+.sr .sr-tile-foot .sr-state { white-space: nowrap; }
+.sr .sr-tile-foot > :last-child:not(:first-child) { text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Ряд «Показать ещё» — тихий, без пунктира */
+.sr .sr-more-row { border: 0; color: var(--an-text-muted); padding: 8px; margin-top: 8px; }
+.sr .sr-more-row:hover { color: var(--an-text); }
+/* Фокус для клавиатуры */
+.sr .sr-btn:focus-visible, .sr .sr-nav-item:focus-visible, .sr .sr-seg button:focus-visible, .sr .sr-switch:focus-visible { outline: 2px solid var(--an-focus-ring); outline-offset: 2px; }
+
+/* 9. Движение: одна кривая, только цвет, фон, рамка и прозрачность */
+.sr .sr-nav-item, .sr .sr-btn, .sr .sr-seg button, .sr .sr-tile, .sr .sr-svc, .sr .sr-chip, .sr .sr-more-row {
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sr .sr-btn:active:not(:disabled) { transform: scale(0.98); }
+@media (max-width: 900px) { .sr .sr-main { padding: 16px 16px 152px; } .sr .sr-page-title { font-size: 24px; } }
+/* Светлая тема: выбранный пункт рельсы — белая ступень над серой рельсой */
+.sr[data-theme="light"] .sr-nav-item[aria-current=page], .sr:not([data-theme="dark"]):not(.dark) .sr-nav-item[aria-current=page] { background: #ffffff; }
+/* Пояснение у свёрнутых разделов — в одну строку */
+.sr .sr-details > summary > .sr-muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

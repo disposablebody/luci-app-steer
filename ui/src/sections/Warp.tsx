@@ -49,7 +49,7 @@ export default function Warp() {
   useEffect(() => { if (has) rpc.warp('caps').then((r) => setCaps(r.reply ?? {}), () => setCaps({})) }, [has])
 
   if (!has) return (
-    <Page title="WARP" sub="Бесплатный VPN Cloudflare — роутер сам регистрирует устройства и подбирает рабочие точки.">
+    <Page title="WARP" sub="Бесплатный VPN Cloudflare — роутер сам регистрирует устройства и подбирает рабочие точки">
       <div class="sr-callout">Нужен плагин ядра <b>warpbox</b>: <span class="sr-mono">steer plugin install warpbox</span>. Ставится в «Настройки».</div>
     </Page>
   )
