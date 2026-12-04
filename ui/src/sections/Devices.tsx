@@ -43,7 +43,10 @@ function Lan() {
   const outs = st.draft?.outputs ?? {}
   const wan = new Set([...Object.keys(outs), ...Object.values(outs).map((o) => str(o.device)).filter(Boolean)])
   /* Сети клиентов — мосты, порты, VLAN, Wi-Fi; туннели и WAN сюда не годятся (ядро отвергнет петлю). */
-  const ifaces = (st.live?.ifaces ?? []).filter((i) => !/wireguard|tun|tap|ppp|gre|vti|ipip|sit|amnezia/i.test(i.kind ?? '')).map((i) => i.name).filter((n) => n !== 'lo' && !wan.has(n) && !wan.has(n.split('.')[0]))
+  const live = (st.live?.ifaces ?? []).filter((i) => !/wireguard|tun|tap|ppp|gre|vti|ipip|sit|amnezia/i.test(i.kind ?? ''))
+  /* Порт ethernet при живом мосте почти всегда — его участник: отдельной сетью клиентов он не бывает. */
+  const bridged = live.some((i) => i.kind === 'bridge')
+  const ifaces = live.filter((i) => !(bridged && i.kind === 'ethernet' && !i.name.includes('.'))).map((i) => i.name).filter((n) => n !== 'lo' && !wan.has(n) && !wan.has(n.split('.')[0]))
   const all = [...new Set([...devices, ...ifaces])]
   const setDevices = (v: string[]) => edit((d) => {
     d.lan ??= {}
