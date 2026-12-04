@@ -3,6 +3,7 @@ import { rpc, RpcError, type Catalog, type FileOp, type Live, type Spec, type St
 import { clone, diff } from './diff'
 import { syncGenerated } from './route'
 import { recheckDraftError } from './recheckConfig'
+import { mixedRule } from './model'
 
 /* Одно хранилище на экран: исходное дерево спеки с роутера (base), черновик (draft), который
  * правят разделы, файлы к применению и живое состояние. Изменения копятся в черновике и уходят
@@ -82,7 +83,8 @@ export function discard() { set({ draft: clone(s.base), files: {}, applyError: n
 
 export async function apply() {
   if (!s.state || !s.base || !s.draft) return
-  const message = recheckDraftError(s.draft)
+  const mixed = mixedRule(s.draft)
+  const message = mixed ? `Правило «${mixed}»: списки с портами или протоколом нельзя смешивать с обычными — вынесите их в отдельное правило.` : recheckDraftError(s.draft)
   if (message) { set({ applyError: { message } }); return }
   const patch = diff(s.base, s.draft)
   const files = Object.values(s.files)

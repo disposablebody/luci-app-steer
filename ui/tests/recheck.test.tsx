@@ -14,7 +14,7 @@ test('Раздел под DNS доступен и без пакета, без к
   open({ recheck_status: async () => ({ ok:false,code:'not_installed' }) })
   await screen.findByText('ReCheck не установлен')
   const rail = screen.getAllByRole('navigation')[0]; const buttons = within(rail).getAllByRole('button')
-  expect(buttons.map(b => b.textContent).slice(1,3)).toEqual(['DNS','ReCheck'])
+  const names = buttons.map(b => b.textContent); expect(names[names.indexOf('DNS')+1]).toBe('ReCheck')
   expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull()
 })
 test('Частичное сохранение не стирает адреса; очищение памяти требует подтверждения', async () => {

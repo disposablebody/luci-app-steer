@@ -4,7 +4,7 @@ import { arr, str, uniqueKey } from '../model'
 import { configError, limits } from '../recheckConfig'
 import { rpc, type Json, type Obj, type RecheckOutput, type RecheckPlugin } from '../rpc'
 import { canWrite, edit, useStore } from '../store'
-import { Block, Btn, Field, Modal, Row, Seg, State, Switch } from '../ui/kit'
+import { Block, Btn, Field, Group, Modal, Row, Seg, State, Switch } from '../ui/kit'
 
 /* ReCheck как плагин steer: выход `kind: recheck`. Наверху — что он делает сейчас и какой трафик в него идёт,
    ниже — что выучил, ещё ниже — настройки. Внутренности движка (PID, эпоха, очереди) — в «Расширенном». */
@@ -111,10 +111,10 @@ function Settings({ name, o, live, disabled, ifaces }: { name: string; o: Obj; l
   const error = configError(o), resources = arr(o['probe-resource'])
   return <Block title="Настройки" note="Попадут на роутер после «Сохранить и применить»">
     <div class="sr-form">
-      <Field label="Если ReCheck не работает">
+      <Group label="Если ReCheck не работает">
         <Seg full value={str(o.on_fail) || 'drop'} disabled={disabled} onChange={v => change('on_fail', v)}
           options={[{ v: 'direct', label: 'Пропускать как есть' }, { v: 'drop', label: 'Не пускать' }]} />
-      </Field>
+      </Group>
       <div>
         <Row label="Хранить изученное на флеше" hint="Иначе после перезагрузки роутера ReCheck учится заново"><Switch label="Хранить изученное на флеше" disabled={disabled} on={o.persist === true} onChange={v => change('persist', v)} /></Row>
         <Row label="Строгий режим" hint="Не пропускать пакеты, если ReCheck не успевает их проверить"><Switch label="Строгий режим" disabled={disabled} on={o.strict === true} onChange={v => change('strict', v)} /></Row>

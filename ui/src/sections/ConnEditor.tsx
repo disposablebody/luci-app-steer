@@ -127,7 +127,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
     if (!confirm(`Удалить подключение «${name}»?`)) return
     edit((d) => { delete d.outputs![name] }); onBack()
   }
-  const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags'])
+  const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags', 'ipv6', 'prefix'])
   if (kind === 'recheck') for (const k of ['interface','strict','persist','watch-active','probe-resource','cache-limit','family-limit','predict-limit','queue-len','priors','ca']) known.add(k)
   const extra = Object.keys(o).filter((k) => !known.has(k))
 
@@ -187,6 +187,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
               </Select>
             </Block>
           )}
+          {['interface', 'awg', 'tunnel', 'group'].includes(kind) && <V6 name={name} o={o} kind={kind} />}
           <Block title="Где используется">
             {users.length ? <div class="sr-chips">{users.map((r, i) => <span class="sr-chip" key={i}>{str(r.name)}</span>)}</div> : <span class="sr-muted sr-small">Ни одно правило сюда не ведёт.</span>}
             {w && <div style={{ marginTop: 12 }}><Btn sm kind="danger" icon="trash" onClick={remove}>Удалить подключение</Btn></div>}
@@ -326,5 +327,33 @@ function Nodes({ name, o }: { name: string; o: Obj }) {
         </div>
       </details>
     </div>
+  )
+}
+
+/* IPv6 подключения: «как решит ядро» (ключа нет) — по возможностям вида; routed/nat — только интерфейс и AWG. */
+const V6_HINT: Record<string, string> = {
+  '': 'Ядро решит само: на роутере — без подмены адресов, если туннель выдаёт свой префикс, иначе с подменой',
+  routed: 'Хост на той стороне выдал префикс — устройства получают из него настоящие адреса IPv6',
+  nat: 'Устройства выходят в IPv6 под адресом туннеля (подмена NAT66)',
+  off: 'IPv6 через это подключение не идёт. Что делать с IPv6 таких правил — решает настройка семейства в правиле',
+}
+function V6({ name, o, kind }: { name: string; o: Obj; kind: string }) {
+  const w = canWrite()
+  const full = kind === 'interface' || kind === 'awg'
+  const v = str(o.ipv6) as '' | 'routed' | 'nat' | 'off'
+  const [prefix, setPrefix] = useState(str(o.prefix))
+  const pOk = !prefix || /^[0-9a-f:]+::?\/(\d|[1-5]\d|6[0-4])$/i.test(prefix.trim())
+  const set = (k: string, x?: string) => edit((d) => { const out = d.outputs![name]; if (x) out[k] = x; else delete out[k]; if (out.ipv6 !== 'routed') delete out.prefix })
+  const opts = full ? [{ v: '' as const, label: 'Авто' }, { v: 'routed' as const, label: 'Префикс' }, { v: 'nat' as const, label: 'Подмена' }, { v: 'off' as const, label: 'Выкл' }]
+    : [{ v: '' as const, label: 'Авто' }, { v: 'off' as const, label: 'Выкл' }]
+  return (
+    <Block title="IPv6">
+      <Seg full value={full || v !== 'routed' && v !== 'nat' ? v : ''} disabled={!w} onChange={(x) => set('ipv6', x)} options={opts} />
+      <p class="sr-small sr-muted" style={{ marginTop: 8 }}>{V6_HINT[v] ?? ''}</p>
+      {v === 'routed' && <Field label="Префикс" hint="Например 2001:db8:1::/56. Пусто — взять из адресов сети">
+        <input class="sr-mono" disabled={!w} value={prefix} placeholder="из адресов сети" onInput={(e) => setPrefix(e.currentTarget.value)} onBlur={() => pOk && set('prefix', prefix.trim() || undefined)} />
+        {!pOk && <p role="alert" class="sr-small sr-callout bad">Нужен префикс длиной 1–64 без адреса хоста, например 2001:db8:1::/56</p>}
+      </Field>}
+    </Block>
   )
 }

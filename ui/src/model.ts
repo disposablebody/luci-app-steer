@@ -147,12 +147,35 @@ export function serviceOfList(name: string, list: Obj | undefined, svcs: Svc[]):
   return svcs.find((s) => s.id.split(':').pop()?.toLowerCase() === plain)
 }
 
+/** Подпись своего списка — из содержимого: у ядра нет ключа для названия (неизвестный ключ — отказ). */
+export function ownListLabel(name: string, l: Obj | undefined): string {
+  if (!l) return name
+  const narrow = [l.proto ? str(l.proto).toUpperCase() : '', arr(l.ports).length ? `порты ${arr(l.ports).join(', ')}` : ''].filter(Boolean).join(' ')
+  if (l.all === true) return narrow || 'весь трафик'
+  const file = listFiles(l)[0] ?? ''
+  const base = name.startsWith('url_') ? file.split('/').pop()!.replace(/\.(srs|lst|txt)$/, '') : name.startsWith('user_') ? 'свой список' : name
+  return narrow ? `${base} · ${narrow}` : base
+}
+const TR: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' }
+/** Латиница для имени в спеке: ядро принимает только латинские буквы, цифры, «_-.». */
+export const translit = (s: string) => s.toLowerCase().replace(/[а-яё]/g, (c) => TR[c] ?? '')
+
+/** Сужение списка: у ядра в одном `to` все списки должны сужать одинаково (иначе «разнесите по правилам»). */
+export const narrowOf = (l: Obj | undefined) => JSON.stringify([l?.all === true, str(l?.proto) === 'both' ? '' : str(l?.proto), arr(l?.ports).slice().sort()])
+/** Правило, где смешаны списки с разными proto/ports/all, — ядро его не примет. */
+export function mixedRule(d: Spec): string {
+  for (const r of d.rules ?? []) {
+    const to = arr(r.to).filter((t) => t !== 'all')
+    if (new Set(to.map((t) => narrowOf(d.lists?.[t]))).size > 1) return str(r.name) || 'без имени'
+  }
+  return ''
+}
+
 export function listLabel(name: string, spec: Spec | null, svcs: Svc[]): { label: string; color: string; mark: string } {
   if (name === 'all') return { label: 'весь трафик', color: '#64748b', mark: '∗' }
   const svc = serviceOfList(name, spec?.lists?.[name], svcs)
   if (svc) return { label: svc.name, color: svc.color, mark: svc.mark }
-  const l = spec?.lists?.[name]
-  const lbl = str(l?.title) || name
+  const lbl = ownListLabel(name, spec?.lists?.[name])
   return { label: lbl, ...brand(lbl, name) }
 }
 
@@ -175,10 +198,10 @@ export function clientLabel(c: string, spec: Spec | null, live: Live | null): st
   const cl = spec?.clients?.[c]
   const mac = arr(cl?.mac)[0]?.toLowerCase()
   const host = mac && live?.hosts.find((h) => h.mac.toLowerCase() === mac)
-  return str(cl?.title) || (host && host.name) || c
+  return (host && host.name) || c
 }
 export const safeId = (s: string, prefix = 'x') => {
-  const t = s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24)
+  const t = translit(s).normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24)
   return /^[a-z]/.test(t) ? t : `${prefix}_${t || Math.random().toString(36).slice(2, 7)}`
 }
 export function uniqueKey(base: string, taken: Record<string, unknown> | undefined) {

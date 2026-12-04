@@ -5,11 +5,11 @@ import type { Bridge, Json, PatchOp, RecheckStandalone, RecheckOutput, Spec } fr
 const spec: Spec = {
   version: 2,
   dns: { mode: 'fakeip', upstream: 'all', upstreams: { cloudflare: { url: 'https://cloudflare-dns.com/dns-query', ips: ['1.1.1.1', '1.0.0.1'], fragment: true }, adguard_doq: { url: 'quic://dns.adguard-dns.com', ips: ['94.140.14.14'] }, my_dot: { url: 'tls://common.dot.dns.yandex.net', out: 'nl' }, all: { servers: ['adguard_doq', 'cloudflare'], mode: 'failover' } }, bootstrap: ['77.88.8.8'] },
-  clients: { tv: { mac: ['3c:22:fb:7a:41:9e'], title: 'Телевизор в зале' } },
+  clients: { tv: { mac: ['3c:22:fb:7a:41:9e'] } },
   lists: {
     cat_youtube: { srs: ['lists/itdoginfo/domains/youtube.srs'] }, cat_discord: { srs: ['lists/itdoginfo/domains/discord.srs'] },
     cat_meta: { srs: ['lists/itdoginfo/domains/meta.srs'] }, cat_telegram: { srs: ['lists/itdoginfo/domains/telegram.srs'] },
-    cat_anthropic: { srs: ['lists/b4geoip/anthropic.srs'] }, my_sites: { domains_file: ['lists/user/my_sites.lst'], title: 'Мои сайты' },
+    cat_anthropic: { srs: ['lists/b4geoip/anthropic.srs'] }, my_sites: { domains_file: ['lists/user/my_sites.lst'] },
   },
   outputs: {
     nl: { kind: 'tunnel', protocol: 'vless', subscription: 'sub/stresskvn', active: 2, by: 'site', tags: ['Быстрый'] },
