@@ -596,3 +596,5 @@ button.sr-svc:disabled { cursor: default; }
   .sr .sr-plugin > .sr-state { margin-right: 30px; }
 }
 @media (prefers-reduced-motion: reduce) { .sr .sr-plugin > .sr-state, .sr .sr-plugin-rm { transition: none; } }
+/* Чип с логотипом сервиса: слева от значка столько же, сколько сверху и снизу (было 9 против 3 — значок «уезжал» вправо) */
+.sr .sr-chip:has(> .sr-ico:first-child) { padding-left: 2px; }
