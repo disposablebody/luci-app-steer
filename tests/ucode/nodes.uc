@@ -20,6 +20,17 @@ for (let proto in keys(cmds)) {
         nodes:[{index:0,name:'Berlin 1',cc:'DE',type:'ws',security:'tls',excluded:true},{index:1,name:'',cc:'',type:'tcp',security:'none'}]};
     assert(sprintf('%J',got)==sprintf('%J',want),got); assert(fs.readfile(last)==cmds[proto]+'\n'+out+'\n');
 }
+let limitName='я';
+while (length(limitName)<256) limitName+=limitName;
+const keep=['Мобильный #4','США, Нью-Йорк','Финляндия | gRPC | Tor','v1.2 node: test',
+    '🇷🇺 📱 Мобильный #4','🇺🇸 ⭐️ США, Нью-Йорк',' A/B?x=5% @ EU ','1234567890123456789012345678901',limitName];
+const hide=['узел PRIVATE.Example #4','vless://узел','id 01234567-89AB-CDEF-0123-456789ABCDEF',
+    'user:pass@','user@zone:443','123456789012345/678901234567890=','до'+chr(0)+'после','до\tпосле',limitName+'!'];
+const labels=[...keep,...hide], vless='exit-vless';
+save(file,sprintf('%J',{...data,output:vless,usable:length(labels),nodes:map(labels,(name,index)=>({...data.nodes[0],name,index}))}));
+const labeled=m.nodes({out:vless});
+assert(labeled.ok && length(labeled.nodes)==length(labels) && length(limitName)==256);
+for (let i=0;i<length(labels);i++) assert(labeled.nodes[i].name===(i<length(keep) ? labels[i] : ''),labels[i]);
 // A Hysteria2 skipped example may contain a hostname with no ':' or domain suffix.
 const hy='exit-hysteria2'; save(file,sprintf('%J',{...data,output:hy,skipped_reasons:[{reason:'obfs private не поддержан',count:2,example:'private'}]}));
 const filtered=m.nodes({out:hy}); assert(filtered.ok && index(sprintf('%J',filtered),'private')<0);
