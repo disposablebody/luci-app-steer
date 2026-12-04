@@ -282,7 +282,12 @@ function Nodes({ name, o }: { name: string; o: Obj }) {
   const onlyName = arr(o.only_name)
   const exName = arr(o.exclude_name)
   const words = [...onlyName]
-  const shown = (list?.nodes ?? []).filter((n) => !words.length || hasWord(n.name, words))
+  const [q, setQ] = useState('')
+  const plug = ((st.live?.status?.outputs?.[name] as Obj | undefined)?.plugin as Obj | undefined)?.state as Obj | undefined
+  const activeIdx = new Set(((plug?.active as Obj[] | undefined) ?? []).map((a) => Number(a.index)))
+  const label = (n: NodeInfo) => n.name || `Узел ${n.index + 1}`
+  const shown = (list?.nodes ?? []).filter((n) => (!words.length || hasWord(n.name, words)) && (!q || hasWord(label(n) + ' ' + (n.cc ?? '') + ' ' + (n.type ?? ''), [q])))
+  const pickedFirst = [...shown.filter(isOn), ...shown.filter((n) => !isOn(n))]
   return (
     <div class="sr-form">
       <div class="sr-form-2">
@@ -297,21 +302,23 @@ function Nodes({ name, o }: { name: string; o: Obj }) {
             : !list ? <Spin />
             : list.ok === false ? <p class="sr-small sr-muted">{list.code === 'no_subscription' ? 'Подписка ещё не скачана — нажмите «Сохранить и применить».' : list.message}</p>
             : <>
-              <p class="sr-small sr-sec" style={{ marginBottom: 8 }}>Отметьте узлы — туннель будет держаться только их, в порядке отметки. Ничего не отмечено — первый рабочий. {list.usable ?? 0} узлов{list.skipped ? `, ${list.skipped} не подходят` : ''}.</p>
+              <p class="sr-small sr-sec" style={{ marginBottom: 8 }}>Отметьте узлы — туннель будет держаться только их. Ничего не отмечено — первый рабочий. Узлов: {list.usable ?? 0}{list.skipped ? `, ещё ${list.skipped} не подходят` : ''}.</p>
+              {(list.nodes?.length ?? 0) > 8 && <input class="sr-nodes-q" value={q} placeholder="Найти: страна, слово, tcp…" onInput={(e) => setQ((e.target as HTMLInputElement).value)} />}
               {!byName && <p class="sr-small sr-muted" style={{ marginBottom: 8 }}>Ядро роутера помнит узлы по номеру: после обновления подписки выбор может съехать.</p>}
               <div class="sr-pick sr-nodes">
-                {shown.map((n) => {
+                {pickedFirst.map((n) => {
                   const on = isOn(n)
                   return (
                     <div key={n.index} class={`sr-pick-row${on ? ' on' : ''}`}>
                       <button type="button" role="checkbox" aria-checked={on} disabled={!w} onClick={() => toggle(n)}>
                         <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
-                        <span>{n.name}</span>
-                        <span class="sr-pick-meta sr-muted sr-small">{[n.cc, n.type].filter(Boolean).join(' · ')}{n.excluded ? ' · исключён' : ''}</span>
+                        <span class={n.name ? '' : 'sr-muted'}>{label(n)}{!n.name && n.cc ? ` · ${n.cc}` : ''}</span>
+                        <span class="sr-pick-meta sr-small">{activeIdx.has(n.index) && <span class="sr-badge">сейчас</span>}<span class="sr-muted">{n.excluded ? 'исключён словами' : n.type}</span></span>
                       </button>
                     </div>
                   )
                 })}
+                {!pickedFirst.length && <span class="sr-muted sr-small">Ничего не нашлось.</span>}
               </div>
             </>}
         </div>
