@@ -79,16 +79,16 @@ function Enable() {
           <Field label="Домен моста" hint="Домен за Cloudflare, который ведёт в Telegram. Есть у вашего сервера или в списках сообщества.">
             <div style={{ display: 'flex', gap: 8 }}>
               <input class="sr-mono" value={domain} placeholder="tg.example.net" onInput={(e) => setDomain((e.target as HTMLInputElement).value)} />
-              <Btn kind="primary" disabled={!ok || !canWrite()} onClick={go}>Включить</Btn>
+              <Btn kind="primary" disabled={!ok || !canWrite() || !st.catalog} onClick={go}>Включить</Btn>
             </div>
           </Field>
           <div class="sr-or"><span>или</span></div>
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Btn disabled={busy || !canWrite()} onClick={() => void goPublic()}>{busy ? 'Включаю…' : 'Включить без своего домена'}</Btn>
+            <Btn disabled={busy || !canWrite() || !st.catalog} onClick={() => void goPublic()}>{busy ? 'Включаю…' : 'Включить без своего домена'}</Btn>
             <span class="sr-small sr-sec">Публичные домены проектов tgws (20 зон Cloudflare). Проще, но их может заблокировать провайдер — свой домен надёжнее.</span>
           </div>
           {err && <p class="sr-small sr-state bad">{err}</p>}
-          {!st.catalog && <p class="sr-small sr-muted">Каталог списков загружается — правило для Telegram добавлю, когда он придёт.</p>}
+          {!st.catalog && <p class="sr-small sr-muted">Каталог списков загружается — без него не из чего собрать правило для Telegram.</p>}
         </div>
       </div>
     </Block>
@@ -98,19 +98,18 @@ function Enable() {
 /** Правило «Telegram → мост»: найти существующее или создать из каталога. */
 function ensureRule(out: string) {
   const s = getStore()
-  const svc = catalogServices(s.catalog).find((x) => x.id === 'telegram')
+  // id в каталоге — с источником (svc_itdoginfo_telegram, itdoginfo:telegram…): ищем по названию.
+  const svc = catalogServices(s.catalog).find((x) => /^telegram$/i.test(x.name.trim()) && x.entry)
   edit((d) => {
     d.rules ??= []
     const ex = d.rules.find((r) => str(r.out) === out)
     if (ex) { delete ex.enabled; return }
-    const to: string[] = []
-    if (svc?.entry) {
-      const ln = listNameFor(svc)
-      d.lists ??= {}
-      if (!d.lists[ln]) d.lists[ln] = listObjFor(svc.entry)
-      to.push(ln)
-    }
-    d.rules.unshift({ name: 'Telegram', to, out })
+    // Ядро не примет правило моста без списков (to пустой) — без списка Telegram правило не заводим.
+    if (!svc?.entry) return
+    const ln = listNameFor(svc)
+    d.lists ??= {}
+    if (!d.lists[ln]) d.lists[ln] = listObjFor(svc.entry)
+    d.rules.unshift({ name: 'Telegram', to: [ln], out })
   })
   if (svc?.entry && !svc.entry.present && svc.entry.url) addFile({ path: 'lists/' + svc.entry.file, url: svc.entry.url })
 }
