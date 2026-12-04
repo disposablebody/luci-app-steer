@@ -13,16 +13,17 @@ export function kindLabel(o: Obj): string {
 }
 /** Выходы, которые человек считает «подключениями» (VPN): всё, кроме «напрямую» и «блок». */
 export const isConnection = (o: Obj) => !['direct', 'block'].includes(str(o.kind))
-/* Группы, которые панель заводит сама для «Куда» правила (route.ts): auto_…, fast_…, bal_… */
-export const isGenerated = (name: string) => /^(auto|fast|bal)_[0-9a-z]{6}$/.test(name)
+/* Группы, которые панель заводит сама для «Куда» правила (route.ts): auto_…, fast_…, bal_…, man_… */
+export const isGenerated = (name: string) => /^(auto|fast|bal|man)_[0-9a-z]{6}$/.test(name)
 export function routeTitle(name: string, o: Obj): string | null {
   if (!isGenerated(name)) return null
   const m = arr(o.members)
   if (name.startsWith('auto_')) {
-    const f = [...arr(o.only), ...arr(o.exclude).map((c) => '−' + c), ...arr(o.members_tags).map((t) => '#' + t)]
+    const f = [...arr(o.only), ...arr(o.exclude).map((c) => '−' + c), ...arr(o.tags ?? o.members_tags).map((t) => '«' + t + '»')]
     return f.length ? `Авто · ${f.join(' ')}` : 'Авто'
   }
   if (name.startsWith('bal_')) return `Балансир · ${m.join(' + ')}`
+  if (name.startsWith('man_')) return `Вручную · ${m.join(', ')}`
   return `Самый быстрый · ${m.join(', ')}`
 }
 export function outTitle(name: string, o?: Obj): string {
