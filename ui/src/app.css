@@ -584,3 +584,15 @@ button.sr-svc:disabled { cursor: default; }
 .sr[data-theme="light"] .sr-nav-item[aria-current=page], .sr:not([data-theme="dark"]):not(.dark) .sr-nav-item[aria-current=page] { background: #ffffff; }
 /* Пояснение у свёрнутых разделов — в одну строку */
 .sr .sr-details > summary > .sr-muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Плагины: версия прижата к краю; мусорка не держит место — при наведении версия уезжает, мусорка проявляется */
+.sr .sr-plugin { position: relative; }
+.sr .sr-plugin > .sr-state { transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sr .sr-plugin-rm { position: absolute; right: 6px; top: 50%; opacity: 0; transform: translate(6px, -50%);
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; }
+.sr .sr-plugin:hover > .sr-state, .sr .sr-plugin:focus-within > .sr-state { transform: translateX(-30px); }
+.sr .sr-plugin:hover .sr-plugin-rm, .sr .sr-plugin:focus-within .sr-plugin-rm { opacity: 1; transform: translate(0, -50%); pointer-events: auto; }
+@media (hover: none) {
+  .sr .sr-plugin-rm { opacity: 1; transform: translate(0, -50%); pointer-events: auto; }
+  .sr .sr-plugin > .sr-state { margin-right: 30px; }
+}
+@media (prefers-reduced-motion: reduce) { .sr .sr-plugin > .sr-state, .sr .sr-plugin-rm { transition: none; } }
