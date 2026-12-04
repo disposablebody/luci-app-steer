@@ -31,7 +31,7 @@ export default function Settings() {
   }
   useEffect(() => { void run() }, [])
   return (
-    <Page title="Настройки" sub="Диагностика роутера, ядро steer, плагины и списки сайтов.">
+    <Page title="Настройки" sub="Диагностика роутера, ядро steer, плагины и списки сайтов">
       <div class="sr-cols sr-cols-wide">
         <div class="sr-stack">
           <Health diag={diag} err={dErr} busy={busy} onRun={() => void run()} />

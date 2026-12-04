@@ -13,7 +13,7 @@ export default function Telegram() {
   const w = canWrite()
   const has = (st.state?.kinds ?? []).includes('tgws')
   const outs = Object.entries(st.draft?.outputs ?? {}).filter(([, o]) => str(o.kind) === 'tgws')
-  const sub = 'Telegram через Cloudflare — без прокси и настроек в приложении на телефонах и компьютерах.'
+  const sub = 'Telegram через Cloudflare — без прокси и настроек в приложении на телефонах и компьютерах'
   if (!has) return (
     <Page title="Telegram" sub={sub}>
       <div class="sr-callout">Нужен плагин ядра <b>tgws</b> (мост Telegram, репозиторий splify2-extended-plugins). Поставить можно в «Настройки».</div>

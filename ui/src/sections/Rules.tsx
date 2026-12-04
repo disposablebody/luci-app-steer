@@ -35,7 +35,7 @@ function Board({ open }: { open: (v: View) => void }) {
   const move = (from: number, to: number) => edit((d) => { const r = d.rules!; const [x] = r.splice(from, 1); r.splice(to, 0, x) })
 
   return (
-    <Page title="Правила и VPN" sub="Правила проверяются сверху вниз — срабатывает первое совпавшее." actions={<Explain />}>
+    <Page title="Правила и VPN" sub="Правила проверяются сверху вниз — срабатывает первое совпавшее" actions={<Explain />}>
       <Block title="Подключения" count={conns.length} actions={w && <Btn sm icon="plus" title="WireGuard, AmneziaWG, VLESS, подписка, группа" onClick={() => open({ page: 'conn', name: null })}>Подключение</Btn>}>
         <div class="sr-grid sr-grid-3">
           {connsShown.map(([name, o]) => <ConnCard key={name} name={name} o={o} live={st.live} names={conns.map(([n]) => n)} used={rules.filter((r) => str(r.out) === name).length} onOpen={() => open({ page: 'conn', name })} />)}
