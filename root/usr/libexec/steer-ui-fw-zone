@@ -28,10 +28,14 @@ remove)
     if owned "$zone" zone; then u delete "$zone"; fi;;
 sync)
     # Never infer ownership from netifd, the hotplug event, or an interface prefix.
-    for kind in awg plugin-device; do
-        steer outputs --spec /etc/steer/spec.yaml --kind "$kind" --devices >>"$tmp/devices" || fail "не удалось прочитать устройства $kind"
-    done
-    if grep -Eqv '^[a-zA-Z0-9_.][a-zA-Z0-9_.-]{0,14}$' "$tmp/devices" || grep -Eq '^\.{1,2}$' "$tmp/devices"; then fail 'недопустимое имя устройства'; fi
+    # direct/block have no device; a group can only repeat a member's device.
+    # Subtract netifd devices by exact name, including interface outputs with obfs.
+    outputs() { steer outputs --spec /etc/steer/spec.yaml --devices "$@"; }
+    outputs >"$tmp/all" || fail 'не удалось прочитать устройства выходов'
+    outputs --kind interface >"$tmp/netifd" || fail 'не удалось прочитать устройства interface'
+    awk 'length($0)>15 || !/^[a-zA-Z0-9_.][a-zA-Z0-9_.-]*$/ || $0=="." || $0==".." {exit 1}
+         FILENAME==ARGV[1] {netifd[$0]=1; next} !($0 in netifd)' \
+        "$tmp/netifd" "$tmp/all" >"$tmp/devices" || fail 'недопустимый список устройств'
     sort -u "$tmp/devices" >"$tmp/sorted"
     devices=$(tr '\n' ' ' <"$tmp/sorted"); devices=${devices% }
     # No core devices and no previous installation: nothing to claim.
