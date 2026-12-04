@@ -1,10 +1,11 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { arr, bytes, isConnection, isGenerated, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
-import type { Obj } from '../rpc'
-import { Block, Btn, Field, IconBtn, Page, Seg, State } from '../ui/kit'
+import { hasMethod, rpc, type NodeInfo, type NodeList, type Obj } from '../rpc'
+import { Block, Btn, Field, IconBtn, Page, Seg, Spin, State } from '../ui/kit'
 import { Select } from '../ui/Select'
+import { hasWord, Words } from '../ui/Words'
 
 type NewKind = 'awg' | 'tunnel' | 'interface' | 'group'
 const TYPES: { k: NewKind | 'warp' | 'tgws'; title: string; text: string; color: string; mark: string }[] = [
@@ -126,7 +127,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
     if (!confirm(`Удалить подключение «${name}»?`)) return
     edit((d) => { delete d.outputs![name] }); onBack()
   }
-  const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain'])
+  const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags'])
   const extra = Object.keys(o).filter((k) => !known.has(k))
 
   return (
@@ -152,6 +153,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
                 <>
                   <Field label="Протокол"><Select disabled={!w} value={str(o.protocol)} onChange={(e) => set('protocol', (e.target as HTMLSelectElement).value)}>{PROTOCOLS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
                   <SubSource name={name} path={str(o.subscription) || `sub/${name}`} />
+                  <Nodes name={name} o={o} />
                   <div class="sr-form-2">
                     <Field label="Сколько узлов держать" hint="Больше одного — пул: трафик делится между ними"><input type="number" min={1} max={8} disabled={!w} value={str(o.active) || '1'} onInput={(e) => { const v = Number((e.target as HTMLInputElement).value); set('active', v > 1 ? v : undefined) }} /></Field>
                     <Field label="Делить трафик"><Select disabled={!w} value={str(o.by)} onChange={(e) => set('by', (e.target as HTMLSelectElement).value)}>
@@ -251,5 +253,69 @@ function Group({ name, o, others }: { name: string; o: Obj; others: string[] }) 
         )}
       </div>
     </>
+  )
+}
+
+/** Какие узлы подписки брать: слова в имени узла и конкретные узлы из списка. */
+function Nodes({ name, o }: { name: string; o: Obj }) {
+  const st = useStore()
+  const w = canWrite()
+  const feats = st.live?.status?.features ?? []
+  const set = (k: string, v: unknown) => edit((d) => { const x = d.outputs![name]; if (v === undefined || (Array.isArray(v) && !v.length)) delete x[k]; else x[k] = v as never })
+  const [list, setList] = useState<NodeList | null>(null)
+  const [open, setOpen] = useState(false)
+  const pendingSub = !!st.files[str(o.subscription) || `sub/${name}`]
+  useEffect(() => {
+    if (!open || !hasMethod('nodes') || pendingSub) return
+    let live = true
+    rpc.nodes(name).then((r) => { if (live) setList(r) }).catch((e) => { if (live) setList({ ok: false, message: e instanceof Error ? e.message : String(e) }) })
+    return () => { live = false }
+  }, [open, name, pendingSub, st.live?.status?.outputs?.[name] ? 1 : 0])
+  const picked = (o.nodes as (number | string)[] | undefined) ?? []
+  const byName = feats.includes('node_names')
+  const isOn = (n: NodeInfo) => picked.includes(byName ? n.name : n.index) || picked.includes(n.name) || picked.includes(n.index)
+  const toggle = (n: NodeInfo) => {
+    const key = byName ? n.name : n.index
+    const rest = picked.filter((p) => p !== n.name && p !== n.index)
+    set('nodes', isOn(n) ? rest : [...rest, key])
+  }
+  const onlyName = arr(o.only_name)
+  const exName = arr(o.exclude_name)
+  const words = [...onlyName]
+  const shown = (list?.nodes ?? []).filter((n) => !words.length || hasWord(n.name, words))
+  return (
+    <div class="sr-form">
+      <div class="sr-form-2">
+        {feats.includes('node_only_name') && <Words label="Только со словами"  value={onlyName} disabled={!w} placeholder="Мобильный, LTE…" hint="В имени узла подписки. Пусто — любые" onChange={(v) => set('only_name', v)} />}
+        {feats.includes('exclude') && <Words label="Кроме слов"  value={exName} disabled={!w} placeholder="Россия, Тест…" hint="Такие узлы не берутся никогда" onChange={(v) => set('exclude_name', v)} />}
+      </div>
+      <details class="sr-details" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+        <summary><Icon name="chevron" size={16} />Узлы подписки <span class="sr-muted sr-small">— {picked.length ? `выбрано ${picked.length}` : 'любой рабочий'}</span></summary>
+        <div style={{ marginTop: 12 }}>
+          {pendingSub ? <p class="sr-small sr-muted">Подписка скачается при применении — потом здесь появятся её узлы.</p>
+            : !hasMethod('nodes') ? <p class="sr-small sr-muted">Список узлов появится с обновлением панели на роутере.</p>
+            : !list ? <Spin />
+            : list.ok === false ? <p class="sr-small sr-muted">{list.code === 'no_subscription' ? 'Подписка ещё не скачана — нажмите «Сохранить и применить».' : list.message}</p>
+            : <>
+              <p class="sr-small sr-sec" style={{ marginBottom: 8 }}>Отметьте узлы — туннель будет держаться только их, в порядке отметки. Ничего не отмечено — первый рабочий. {list.usable ?? 0} узлов{list.skipped ? `, ${list.skipped} не подходят` : ''}.</p>
+              {!byName && <p class="sr-small sr-muted" style={{ marginBottom: 8 }}>Ядро роутера помнит узлы по номеру: после обновления подписки выбор может съехать.</p>}
+              <div class="sr-pick sr-nodes">
+                {shown.map((n) => {
+                  const on = isOn(n)
+                  return (
+                    <div key={n.index} class={`sr-pick-row${on ? ' on' : ''}`}>
+                      <button type="button" role="checkbox" aria-checked={on} disabled={!w} onClick={() => toggle(n)}>
+                        <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
+                        <span>{n.name}</span>
+                        <span class="sr-pick-meta sr-muted sr-small">{[n.cc, n.type].filter(Boolean).join(' · ')}{n.excluded ? ' · исключён' : ''}</span>
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </>}
+        </div>
+      </details>
+    </div>
   )
 }

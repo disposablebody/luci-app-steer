@@ -64,6 +64,8 @@ export const rpc = {
   apply: (rev: string, patch: PatchOp[], files: FileOp[]) => call<{ rev: string; warn?: string }>('apply', { rev, patch, files }),
   fetchLists: () => call<{ updated: number; failed: string[] }>('fetch_lists'),
   engine: (action: 'start' | 'stop' | 'restart') => call<{ running: boolean }>('engine', { action }),
+  /* Узлы подписки выхода-туннеля (бэкенд nodes): без адресов серверов. */
+  nodes: (out: string) => call<NodeList>('nodes', { out }, () => true),
   /* Закрепить член группы (как Clash) или вернуть автовыбор: бэкенд astra-fw-zone, ctl select. */
   select: (group: string, member: string | null) => call<{}>('select', member ? { group, member } : { group, auto: true }),
   pluginInstall: (id: string) => call<{ job: string }>('plugin_install', { id }),
@@ -71,3 +73,6 @@ export const rpc = {
   /* Провал задания приходит как {ok:false, state:"failed", code, message, log_tail} — это ответ, а не исключение: журнал нужен человеку. */
   pluginJob: (job: string) => call<{ state: 'running' | 'done' | 'failed'; log_tail?: string; version?: string; code?: string; message?: string; detail?: string }>('plugin_job', { job }, (r) => r.state === 'failed'),
 }
+
+export interface NodeInfo { index: number; name: string; cc?: string; type?: string; security?: string; excluded?: boolean }
+export interface NodeList { ok?: boolean; code?: string; message?: string; out?: string; usable?: number; skipped?: number; foreign?: number; skipped_reasons?: { reason: string; count: number; example?: string }[]; nodes?: NodeInfo[] }

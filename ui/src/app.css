@@ -427,7 +427,6 @@ button.sr-svc:disabled { cursor: default; }
 .sr-livepick-row { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 28px; }
 .sr-livepick-row.on .sr-livepick-name { font-weight: 600; }
 .sr-livepick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sr-route-seg .sr-seg button { white-space: nowrap; padding-left: 4px; padding-right: 4px; font-size: 13px; min-width: 0; }
 /* Каталог: перенос только по словам (без разрыва «Заблокирован/ное») */
 .sr-svc .sr-svc-name { overflow-wrap: normal; word-break: normal; hyphens: manual; }
 .sr-svc-grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
@@ -601,3 +600,19 @@ button.sr-svc:disabled { cursor: default; }
 /* Логотип — целые пиксели той же чётности, что плитка: поля ровные (12,8 px давали 3 слева и 4 справа) */
 .sr .sr-ico.logo svg { width: 18px; height: 18px; }
 .sr .sr-ico.sm.logo svg { width: 12px; height: 12px; }
+
+/* «Куда»: режимы вертикальным списком — название и что он делает */
+.sr .sr-modes { display: flex; flex-direction: column; gap: 4px; }
+.sr .sr-mode { display: grid; grid-template-columns: 16px 1fr; align-items: center; column-gap: 12px; row-gap: 2px; min-height: 40px; padding: 8px 12px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--an-text); text-align: left; font: inherit; cursor: pointer; }
+.sr .sr-mode:hover:not(:disabled) { background: var(--an-glass-field); }
+.sr .sr-mode.on { background: var(--an-glass-field); border-color: var(--an-glass-border); }
+.sr .sr-mode.on > .sr-radio { border: 5px solid var(--an-accent); }
+.sr .sr-mode:focus-visible { outline: 2px solid var(--an-accent); outline-offset: 1px; }
+.sr .sr-mode-title { font-size: 14px; font-weight: 500; white-space: nowrap; }
+.sr .sr-mode-hint { grid-column: 2; font-size: 12px; line-height: 16px; color: var(--an-text-muted); min-width: 0; }
+.sr .sr-mode-body { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--an-glass-border); }
+/* Слова, которые человек вводит сам */
+.sr .sr-words { align-items: center; padding: 4px; min-height: 36px; border-radius: 10px; background: var(--an-glass-field); border: 1px solid var(--an-glass-border); }
+.sr .sr-words .sr-chip { background: var(--an-glass-tint); }
+.sr .sr-words-input { flex: 1; min-width: 120px; border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 4px 6px !important; height: auto !important; }
+.sr .sr-mode > .sr-radio { align-self: start; margin-top: 2px; }

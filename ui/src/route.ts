@@ -1,16 +1,20 @@
 /* «Куда» правила: режим → выход спеки.
  *
- * Напрямую и Блок — встроенные выходы. Авто, Самый быстрый и Балансир — группы (`kind: group`), которые панель
- * заводит сама и называет по содержимому: `auto_…`, `fast_…`, `bal_…` + 6 знаков хэша определения. Одинаковое
+ * Напрямую и Блок — встроенные выходы. Авто, Самый быстрый, Балансир и Вручную — группы (`kind: group`), которые
+ * панель заводит сама и называет по содержимому: `auto_…`, `fast_…`, `bal_…`, `man_…` + 6 знаков хэша определения. Одинаковое
  * определение в двух правилах даёт одно и то же имя — значит, один выход и одни туннели, ничего не дублируется.
  * Стоит правилам разойтись (в одном сменили узлы), хэш другой — появится второй выход, а ненужный уберёт уборка.
- * Самый быстрый из одного варианта — это просто это подключение, без группы.
+ * Самый быстрый или Вручную из одного варианта — это просто это подключение, без группы.
+ *
+ * Теги «Авто» — слова, которые человек вводит сам; подходит подключение, в имени, подписи или тегах которого
+ * есть любое из слов. Члены считает панель (и пересчитывает при каждой правке спеки).
  */
 import type { Obj, Spec } from './rpc'
-import { arr, isGenerated, str } from './model'
+import { arr, isGenerated, outTitle, str } from './model'
+import { hasWord } from './ui/Words'
 export { isGenerated }
 
-export type Mode = 'auto' | 'fast' | 'bal' | 'direct' | 'block'
+export type Mode = 'auto' | 'fast' | 'bal' | 'manual' | 'direct' | 'block'
 export interface Route { mode: Mode; members: string[]; only: string[]; exclude: string[]; tags: string[]; by: string; weights: number[] }
 
 
@@ -33,9 +37,11 @@ export function allTags(spec: Spec | null): string[] {
   return [...new Set(connections(spec).flatMap(([, o]) => arr(o.tags)))].sort((a, b) => a.localeCompare(b))
 }
 
-/** Члены «Авто»: все подходящие подключения; с тегами — только с любым из тегов. */
-function autoMembers(spec: Spec, tags: string[]): string[] {
-  return connections(spec).filter(([, o]) => fitsLatency(o) && str(o.kind) !== 'tgws' && (!tags.length || arr(o.tags).some((t) => tags.includes(t)))).map(([n]) => n)
+/** Подходит ли подключение под слова: имя, подпись или теги содержат любое из них. */
+export const matchesWords = (name: string, o: Obj, words: string[]) => !words.length || hasWord([name, outTitle(name, o), ...arr(o.tags)].join(' '), words)
+/** Члены «Авто»: все подходящие подключения; со словами — только те, что под них подходят. */
+function autoMembers(spec: Spec, words: string[]): string[] {
+  return connections(spec).filter(([n, o]) => fitsLatency(o) && str(o.kind) !== 'tgws' && matchesWords(n, o, words)).map(([n]) => n)
 }
 
 /** Что сейчас выбрано у правила. */
@@ -47,8 +53,9 @@ export function routeOf(spec: Spec | null, out: string): Route {
   if (k === 'direct') return { ...r, mode: 'direct' }
   if (k === 'block') return { ...r, mode: 'block' }
   if (isGenerated(out) && k === 'group') {
-    const base = { ...r, members: arr(o.members), only: arr(o.only), exclude: arr(o.exclude), tags: arr(o.members_tags) }
+    const base = { ...r, members: arr(o.members), only: arr(o.only), exclude: arr(o.exclude), tags: arr(o.tags ?? o.members_tags) }
     if (out.startsWith('auto_')) return { ...base, mode: 'auto' }
+    if (out.startsWith('man_')) return { ...base, mode: 'manual', members: [str(o.default), ...arr(o.members).filter((m) => m !== str(o.default))].filter(Boolean) }
     if (out.startsWith('bal_')) return { ...base, mode: 'bal', by: str(o.by) || 'connection', weights: (o.weights as number[] | undefined) ?? [] }
     return base
   }
@@ -61,10 +68,9 @@ function groupOf(spec: Spec, rt: Route, tagsInCore: boolean): { name: string; ob
     const def: Obj = { kind: 'group', pick: 'latency' }
     if (rt.only.length) def.only = rt.only
     if (rt.exclude.length) def.exclude = rt.exclude
-    // Ядро с тегами: фильтр членов — members_tags (у самой группы tags — её собственные метки).
-    if (rt.tags.length && tagsInCore) def.members_tags = rt.tags
+    // Слова живут в собственных тегах группы (метаданные выхода, ядро с output_tags): по ним панель пересчитывает членов.
+    if (rt.tags.length && tagsInCore) def.tags = rt.tags.map((t) => t.slice(0, 32))
     const name = 'auto_' + hash({ m: 'auto', only: rt.only, exclude: rt.exclude, tags: rt.tags })
-    // Без тегов в ядре и с тегами в выборе — члены считаем сами; ядро с тегами добирает их динамически.
     const members = autoMembers(spec, rt.tags)
     return members.length ? { name, obj: { ...def, members } } : null
   }
@@ -72,6 +78,12 @@ function groupOf(spec: Spec, rt: Route, tagsInCore: boolean): { name: string; ob
     const m = rt.members.filter((n) => spec.outputs?.[n] && fitsLatency(spec.outputs[n]))
     if (m.length < 2) return null
     return { name: 'fast_' + hash({ m: 'fast', members: [...m].sort() }), obj: { kind: 'group', pick: 'latency', members: [...m].sort() } }
+  }
+  if (rt.mode === 'manual') {
+    // Первый отмеченный — с чего начать (default); дальше человек переключает на карточке «Сейчас».
+    const m = rt.members.filter((n) => spec.outputs?.[n] && fitsLatency(spec.outputs[n]))
+    if (m.length < 2) return null
+    return { name: 'man_' + hash({ m: 'man', members: [...m].sort() }), obj: { kind: 'group', pick: 'manual', members: [...m].sort(), default: m[0] } }
   }
   if (rt.mode === 'bal') {
     const m = rt.members.filter((n) => spec.outputs?.[n])
@@ -97,7 +109,7 @@ function builtin(d: Spec, kind: 'direct' | 'block'): string {
 export function setRoute(d: Spec, index: number, rt: Route, tagsInCore: boolean): string {
   let out = ''
   if (rt.mode === 'direct' || rt.mode === 'block') out = builtin(d, rt.mode)
-  else if (rt.mode === 'fast' && rt.members.length === 1) out = rt.members[0]
+  else if ((rt.mode === 'fast' || rt.mode === 'manual') && rt.members.length === 1) out = rt.members[0]
   else {
     const g = groupOf(d, rt, tagsInCore)
     if (!g) return ''
@@ -115,7 +127,7 @@ export function syncGenerated(d: Spec, tagsInCore = false) {
   for (const [n, o] of Object.entries(outs)) {
     if (!isGenerated(n) || str(o.kind) !== 'group') continue
     if (n.startsWith('auto_')) {
-      const m = autoMembers(d, arr(o.members_tags))
+      const m = autoMembers(d, arr(o.tags ?? o.members_tags))
       if (JSON.stringify(m) !== JSON.stringify(arr(o.members))) o.members = m
     } else {
       // Подключение удалили — убрать его из группы (не оставлять ссылку, которую ядро отвергнет).
