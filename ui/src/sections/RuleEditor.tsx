@@ -3,11 +3,11 @@ import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { CATEGORIES, arr, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
 import { hasMethod, rpc, type Obj, type Spec } from '../rpc'
-import { connections, fitsLatency, matchesWords, routeOf, setRoute, type Mode, type Route } from '../route'
+import { connections, fitsLatency, matchesWords, recheckOutputs, routeOf, setRoute, type Mode, type Route } from '../route'
 import { Words } from '../ui/Words'
 import { exitsOf } from './ConnCard'
 import { Countries } from '../ui/Countries'
-import { Block, Btn, Field, Modal, Seg, State, SvcIco, Switch } from '../ui/kit'
+import { Block, Btn, Field, Modal, Row, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 
 export default function RuleEditor({ index, onBack, onIndex }: { index: number | 'new'; onBack: () => void; onIndex: (i: number) => void }) {
@@ -141,9 +141,10 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
     { v: 'fast', title: 'Самый быстрый', hint: 'Самое быстрое из отмеченных' },
     { v: 'manual', title: 'Вручную', hint: 'Вы сами выбираете, через что идти' },
     { v: 'bal', title: 'Балансир', hint: 'Соединения делятся между отмеченными' },
-    { v: 'direct', title: 'Напрямую', hint: 'Мимо туннелей, через провайдера' },
+    { v: 'direct', title: 'Напрямую', hint: rt.recheck ? 'Через провайдера, ReCheck подбирает обход DPI' : 'Мимо туннелей, через провайдера' },
     { v: 'block', title: 'Блок', hint: 'Соединения не пропускаются' },
   ]
+  const rcs = recheckOutputs(spec)
   const choose = (v: Mode) => put({ ...rt, mode: v, members: ['fast', 'bal', 'manual'].includes(v) ? rt.members.filter((n) => conns.some(([c, o]) => c === n && (v !== 'fast' || fitsLatency(o)))) : rt.members })
   return (
     <Block title="Куда — через что пустить">
@@ -203,6 +204,12 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
             options={[{ v: 'connection', label: 'Каждое соединение' }, { v: 'site', label: 'Сайт целиком' }, { v: 'site_client', label: 'Сайт у устройства' }]} />
         </Field>}
         {incomplete && <p class="sr-small sr-muted" style={{ marginTop: 8 }}>{rt.mode === 'bal' ? 'Отметьте хотя бы два — пока правило ведёт туда же, куда и раньше.' : 'Отметьте хотя бы один вариант.'}</p>}
+      </div>}
+
+      {rt.mode === 'direct' && rcs.length > 0 && <div class="sr-mode-body">
+        <Row label="Обходить DPI через ReCheck" hint="Если сайт не открывается напрямую, ReCheck подберёт и запомнит способ обхода">
+          <Switch label="Обходить DPI через ReCheck" disabled={!w} on={!!rt.recheck} onChange={(v) => put({ ...rt, recheck: v ? rcs[0] : undefined })} />
+        </Row>
       </div>}
 
       {isGenerated(cur) && (rt.mode === 'auto' || rt.mode === 'fast' || rt.mode === 'manual') && <LivePick group={cur} manual={rt.mode === 'manual'} />}

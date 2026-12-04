@@ -87,7 +87,7 @@ export interface RecheckSettings {
 export interface RecheckOutput {
   up?: boolean; pid?: number; ready?: boolean; epoch?: number; interface?: string; queue?: number; watch_queue?: number
   counters?: Partial<Record<'prefix_packets' | 'watch_packets' | 'verdicts' | 'probes', number>>
-  sites?: { target: string; proto: string; addresses: string[]; recipe: string | number | number[]; state: 'confirmed' | 'trial' | 'none'; until: number | string }[]
+  sites?: { target: string; proto: string; addresses: number | string[]; recipe: string | number | number[]; state: 'confirmed' | 'trial' | 'none'; until: number | string }[]
   events?: { at: number | string; target: string; kind: string; text: string }[]; saved_at?: number | string; info_error?: 'not_running'
 }
 export interface RecheckPlugin { mode: 'plugin'; outputs: Record<string, RecheckOutput> }

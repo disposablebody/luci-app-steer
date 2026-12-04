@@ -15,12 +15,12 @@ import { hasWord } from './ui/Words'
 export { isGenerated }
 
 export type Mode = 'auto' | 'fast' | 'bal' | 'manual' | 'direct' | 'block'
-export interface Route { mode: Mode; members: string[]; only: string[]; exclude: string[]; tags: string[]; by: string; weights: number[] }
+export interface Route { mode: Mode; recheck?: string; members: string[]; only: string[]; exclude: string[]; tags: string[]; by: string; weights: number[] }
 
 
 /** Подключения, из которых собираются маршруты: всё, что несёт трафик, кроме служебных и сгенерированных. */
 export function connections(spec: Spec | null): [string, Obj][] {
-  return Object.entries(spec?.outputs ?? {}).filter(([n, o]) => !isGenerated(n) && !['direct', 'block'].includes(str(o.kind)))
+  return Object.entries(spec?.outputs ?? {}).filter(([n, o]) => !isGenerated(n) && !['direct', 'block', 'recheck'].includes(str(o.kind)))
 }
 /** Член для групп latency/order: группа-балансир внутрь них не кладётся (ядро это запрещает). */
 const fitsOrder = (o: Obj) => !(str(o.kind) === 'group' && str(o.pick) === 'balance')
@@ -47,13 +47,17 @@ function autoMembers(spec: Spec, words: string[]): string[] {
 }
 
 /** Что сейчас выбрано у правила. */
+/** Выходы ReCheck спеки (вид плагина `recheck`). */
+export const recheckOutputs = (spec: Spec | null) => Object.entries(spec?.outputs ?? {}).filter(([, o]) => str(o.kind) === 'recheck').map(([n]) => n)
+
 export function routeOf(spec: Spec | null, out: string): Route {
   const r: Route = { mode: 'fast', members: [], only: [], exclude: [], tags: [], by: 'connection', weights: [] }
   const o = spec?.outputs?.[out]
   if (!out || !o) return r
   const k = str(o.kind)
   if (k === 'direct') return { ...r, mode: 'direct' }
-  if (k === 'recheck') return { ...r, mode: 'manual', members: [out] }
+  // ReCheck — не путь, а прямой трафик с подбором обхода DPI: в «Куда» это «Напрямую» с включённым ReCheck.
+  if (k === 'recheck') return { ...r, mode: 'direct', recheck: out }
   if (k === 'block') return { ...r, mode: 'block' }
   if (isGenerated(out) && k === 'group') {
     const base = { ...r, members: arr(o.members), only: arr(o.only), exclude: arr(o.exclude), tags: arr(o.tags ?? o.members_tags) }
@@ -111,7 +115,8 @@ function builtin(d: Spec, kind: 'direct' | 'block'): string {
 /** Поставить правилу маршрут. Возвращает имя выхода или '' (выбор неполный — правило не трогаем). */
 export function setRoute(d: Spec, index: number, rt: Route, tagsInCore: boolean): string {
   let out = ''
-  if (rt.mode === 'direct' || rt.mode === 'block') out = builtin(d, rt.mode)
+  if (rt.mode === 'direct' && rt.recheck && str(d.outputs?.[rt.recheck]?.kind) === 'recheck') out = rt.recheck
+  else if (rt.mode === 'direct' || rt.mode === 'block') out = builtin(d, rt.mode)
   else if ((rt.mode === 'fast' || rt.mode === 'manual') && rt.members.length === 1) {
     const member = d.outputs?.[rt.members[0]]
     if (!member || rt.mode === 'fast' && !fitsLatency(member)) return ''
