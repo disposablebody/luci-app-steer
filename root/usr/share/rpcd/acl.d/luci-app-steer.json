@@ -7,6 +7,7 @@
           "state",
           "live",
           "diag",
+          "nodes",
           "explain",
           "dns_log",
           "catalog",

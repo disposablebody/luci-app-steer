@@ -52,6 +52,20 @@
 ### `diag` → `steer diag --json` как есть (`checks[{id,verdict,what,why}]`, `warn`, `fail`).
 ### `explain` `{ target }` → `{ ok, text, rule?, output?, dns? }` — `steer explain`: target — домен (ASCII/IDN) или IP, валидировать.
 ### `dns_log` → `steer ctl dns-log` как есть (апстримы: name,url,proto,via,state,ok,fail,last_ms; последние имена).
+### `nodes` `{out: string}` → узлы подписки (read)
+
+`out` — ключ в `state.spec.outputs`, у которого `kind: tunnel`. Это **имя выхода**, не протокол, файл или URL. Используется сохранённая `spec.yaml`. Таймаут команды списка — 5 с, без скачивания и probe.
+
+```json
+{"ok":true,"out":"europe","usable":1,"skipped":2,"foreign":3,
+ "skipped_reasons":[{"reason":"reality без pbk","count":2,"example":"Paris 1"}],
+ "nodes":[{"index":0,"name":"Berlin 2","cc":"DE","type":"ws","security":"tls","excluded":true}]}
+```
+
+Счётчики и `index` — целые числа. Нумерация с 0 среди пригодных узлов; исключённые сохраняют номер и получают `excluded:true`, иначе ключ отсутствует. `cc` — двухбуквенный код или `""`; `name`, `type`, `security`, `reason`, `example` — строки. Если у узла нет безопасной подписи, `name:""`: показывайте «Узел №…» по `index`. Небезопасный пример тоже заменяется пустой строкой; причины, в которые ядро подставляет данные подписки, обобщаются. Пустой список при прочитанной подписке — успех. Не добавлять `host`, `port`, пути, ссылки, ключи или сырой вывод в эту форму, в том числе в ошибки.
+
+`vless` → `vless-nodes`, `hysteria2` → `hysteria2-nodes`, `trojan|shadowsocks|socks|http|vmess` → `proxy-nodes`. Команда получает `out` и `--spec /etc/steer/spec.yaml`. Все отказы — ровно `{ok:false,code,message}`. При непрочитанной подписке — `no_subscription`: «Не удалось прочитать подписку выхода. Возможно, она ещё не скачана.» Другие коды: `invalid_args` (не имя туннельного выхода), `no_source` (нет стабильной спеки), `unsupported_protocol` (нет команды), `nodes` (например, таймаут или некорректный ответ).
+
 ### `catalog` → каталог списков splify2-lists
 ```jsonc
 { "ok": true, "version": "2026-12-03_02-07", "base_url": "…",
@@ -152,7 +166,7 @@ files: [                                  // необязательно; пут�
 
 ## Зона fw4
 
-`firewall.steer_ui_zone` (`zone`): `type=luci-app-steer` (метка владельца), `name=steer`, `input=REJECT`, `output=ACCEPT`, `forward=REJECT`, `masq=0`, `mtu_fix=1`. `list device` — отсортированное объединение без повторов из `steer outputs --kind awg --devices` и `steer outputs --kind plugin-device --devices`, в обоих случаях с `--spec /etc/steer/spec.yaml`. Это устройства **развёрнутой спеки**, а не снимок поднятых линков: пересозданный линк с тем же именем уже покрыт правилами. `network` и `masq6` не задаются. `firewall.steer_ui_lan` (`forwarding`): `type=luci-app-steer`, `src=lan`, `dest=steer`. Подмена адресов остаётся за ядром.
+`firewall.steer_ui_zone` (`zone`): `type=luci-app-steer` (метка владельца), `name=steer`, `input=REJECT`, `output=ACCEPT`, `forward=REJECT`, `masq=0`, `mtu_fix=1`. `list device` — отсортированная разность без повторов: `steer outputs --devices` минус `steer outputs --devices --kind interface` (точные имена), в обоих случаях с `--spec /etc/steer/spec.yaml`. Это устройства **развёрнутой спеки**, а не снимок поднятых линков: пересозданный линк с тем же именем уже покрыт правилами. `network` и `masq6` не задаются. `firewall.steer_ui_lan` (`forwarding`): `type=luci-app-steer`, `src=lan`, `dest=steer`. Direct и block не имеют устройства, group не создаёт своего; obfs у interface не меняет владельца. IPv4 masquerade для WARP/AWG ставит Steer (`out_nat4_by_steer`). Для VLESS, Hysteria2 и proxy адрес клиента не выходит за пределы локального прокси, поэтому `nat:false` нормально; в xsteer NAT скрыл бы пир от AllowedIPs. Зона нужна для forwarding, а не для второго NAT.
 
 Сверка — после подтверждённого непустого `apply`, при установке/обновлении и загрузке (`S99steer-ui-firewall`), а также при `net` hotplug `add`, `remove`, `move`. Последние два пути проверяют режим записи и ждут замок спеки. Отдельный `flock` сериализует изменение fw4, включая удаление. Без устройств зона впервые не создаётся; уже созданная очищается от устаревших `device`. Ошибка любой команды инвентаризации сохраняет прежний список. Чужие секции (в том числе с именем зоны `steer`) не присваиваются. Изменения готовятся в закрытом каталоге UCI; при незавершённых `uci changes firewall` сверка отказывает, чтобы не закоммитить их за пользователя.
 

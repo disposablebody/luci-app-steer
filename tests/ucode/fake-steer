@@ -3,6 +3,12 @@
 set -eu
 case "$1" in
  spec) test "$2 $3 $4 $5" = "source --json --spec $FIX/spec.yaml"; cat "$5";;
+ vless-nodes|hysteria2-nodes|proxy-nodes)
+    test "$#" = 4 && test "$3 $4" = "--spec $FIX/spec.yaml" || exit 3
+    printf '%s\n' "$1" "$2" > "$FIX/last-nodes"
+    echo 'private.example:443: warning' >&2
+    test -f "$FIX/nodes.json" || exit 2
+    cat "$FIX/nodes.json";;
  spec-schema) if [ -e "$FIX/plugin-suite" ]; then exec python3 "${FAKE_STEER%/*}/fake-plugins.py" schema; fi; echo '{"properties":{"outputs":{"additionalProperties":{"x-variants":{"direct":{},"warp":{},"legacy":{"x-absent":"no"}}}}}}';;
  version) echo '{"core":"2.3.0"}';;
  plugin) if [ -e "$FIX/plugin-suite" ]; then shift; exec python3 "${FAKE_STEER%/*}/fake-plugins.py" "$@"; fi; echo '{"ok":true,"plugins":[{"id":"tgws","version":"1.0"}]}';;

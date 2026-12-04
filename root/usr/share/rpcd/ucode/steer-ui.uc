@@ -3,7 +3,7 @@ import {api} from 'steer_ui.api';
 import {adapter,fail} from 'steer_ui.platform';
 import * as ubus from 'ubus';
 const methods=api(adapter());
-const signatures={state:{},live:{},diag:{},explain:{target:''},dns_log:{},catalog:{},plugin_job:{job:''},plugin_install:{id:''},plugin_remove:{id:''},plugin_get:{id:''},warp:{cmd:'',args:{}},apply:{rev:'',patch:[],files:[]},plugin_set:{id:'',settings:{}},fetch_lists:{},select:{group:'',member:'',auto:false},engine:{action:''}};
+const signatures={state:{},live:{},diag:{},nodes:{out:''},explain:{target:''},dns_log:{},catalog:{},plugin_job:{job:''},plugin_install:{id:''},plugin_remove:{id:''},plugin_get:{id:''},warp:{cmd:'',args:{}},apply:{rev:'',patch:[],files:[]},plugin_set:{id:'',settings:{}},fetch_lists:{},select:{group:'',member:'',auto:false},engine:{action:''}};
 const object={};
 function handler(name) {
     return req=>{
