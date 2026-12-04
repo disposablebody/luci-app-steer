@@ -76,8 +76,11 @@ const nodeTypes=[...proxyProtocols,'tcp','grpc','xhttp','ws','httpupgrade','hyst
 function count(v) { return type(v)=='int' && v>=0; }
 // Labels may be synthesized from an endpoint. Don't forward links, addresses or opaque tokens.
 function node_label(s,host) {
-    if (type(s)!='string' || length(s)>256 || index(s,chr(0))>=0 || match(s,/[[:cntrl:].:@\/?#=%]|[A-Za-z0-9_+-]{32,}/)) return '';
+    if (type(s)!='string' || length(s)>256 || index(s,chr(0))>=0 || match(s,/[[:cntrl:]]/)) return '';
     if (type(host)=='string' && host && index(lc(s),lc(host))>=0) return '';
+    if (index(s,'://')>=0 || (index(s,'@')>=0 && index(s,':')>=0)) return '';
+    if (match(s,/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) ||
+        match(s,/[A-Za-z0-9_+\/=-]{32,}/)) return '';
     return s;
 }
 // Several core reasons interpolate subscription fields (even host). Only forward constant text.
@@ -114,8 +117,8 @@ function subscription_nodes(p,out) {
     }
     for (let r in d.skipped_reasons) {
         if (type(r?.reason)!='string' || !count(r.count) || type(r.example)!='string') return invalid();
-        // Hysteria2 can use even a bare host as its example, without a separate host field.
-        const ex=node_label(r.example);
+        // Examples have no host to compare against; Hysteria2 can even return a bare host.
+        const ex=match(r.example,/[.:@\/?#=%]/) ? '' : node_label(r.example);
         push(skipped_reasons,{reason:skip_reason(r.reason),count:r.count,example:proto=='hysteria2' && !match(ex,/ /) ? '' : ex});
     }
     return {ok:true,out,usable:d.usable,skipped:d.skipped,foreign:d.foreign,skipped_reasons,nodes};
