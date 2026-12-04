@@ -106,9 +106,12 @@ function ensureRule(out: string) {
     if (ex) { delete ex.enabled; return }
     // Ядро не примет правило моста без списков (to пустой) — без списка Telegram правило не заводим.
     if (!svc?.entry) return
-    const ln = listNameFor(svc)
     d.lists ??= {}
-    if (!d.lists[ln]) d.lists[ln] = listObjFor(svc.entry)
+    // Тот же файл уже заведён другим правилом — переиспользовать список, а не плодить копию.
+    const obj = listObjFor(svc.entry)
+    const same = Object.entries(d.lists).find(([, l]) => JSON.stringify(l) === JSON.stringify(obj))?.[0]
+    const ln = same ?? listNameFor(svc)
+    if (!d.lists[ln]) d.lists[ln] = obj
     d.rules.unshift({ name: 'Telegram', to: [ln], out })
   })
   if (svc?.entry && !svc.entry.present && svc.entry.url) addFile({ path: 'lists/' + svc.entry.file, url: svc.entry.url })

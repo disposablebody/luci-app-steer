@@ -118,8 +118,8 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
   const st = useStore()
   const w = canWrite()
   const spec = st.draft
-  // Ядро с тегами (work/231-steerui) печатает exits у каждого выхода; старое — нет.
-  const tagsInCore = Object.values(st.live?.status?.outputs ?? {}).some((o) => Array.isArray((o as Obj).exits))
+  // Ядро объявляет умения в status.features (output_tags — теги выходов и members_tags у групп).
+  const tagsInCore = (st.live?.status?.features ?? []).includes('output_tags')
   const [rt, setRt] = useState<Route>(() => routeOf(spec, str(rule.out)))
   useEffect(() => { setRt(routeOf(st.draft, str(rule.out))) }, [index])
   const conns = connections(spec)
@@ -204,7 +204,7 @@ function LivePick({ group }: { group: string }) {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   if (!g) return <p class="sr-small sr-muted" style={{ marginTop: 10 }}>После «Сохранить и применить» здесь будет видно, какое подключение выбрано, и его можно будет закрепить.</p>
-  const can = hasMethod('select') && canWrite()
+  const can = hasMethod('select') && canWrite() && (st.live?.status?.features ?? []).includes('group_pin')
   const alive = new Set(arr(g.alive))
   const lat = (g.latency ?? {}) as Record<string, number>
   const sel = str(g.selected)
@@ -228,7 +228,7 @@ function LivePick({ group }: { group: string }) {
             : can && <Btn sm kind="ghost" disabled={!!busy || !alive.has(m)} onClick={() => void pick(m)}>{busy === m ? '…' : 'Закрепить'}</Btn>}
         </div>
       ))}
-      {!hasMethod('select') && <p class="sr-small sr-muted">Ручное переключение появится с обновлением панели и ядра роутера.</p>}
+      {(!hasMethod('select') || !(st.live?.status?.features ?? []).includes('group_pin')) && <p class="sr-small sr-muted">Ручное переключение появится с обновлением панели и ядра роутера.</p>}
       {err && <p class="sr-small sr-state bad">{err}</p>}
     </div>
   )
