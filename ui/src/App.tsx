@@ -7,14 +7,16 @@ import pkg from '../package.json'
 import { str } from './model'
 import Rules, { type RulesView } from './sections/Rules'
 import Dns from './sections/Dns'
+import Devices from './sections/Devices'
 import Recheck, { useRecheck } from './sections/Recheck'
 import Telegram from './sections/Telegram'
 import Warp from './sections/Warp'
 import Settings from './sections/Settings'
 
-export type SectionId = 'rules' | 'dns' | 'recheck' | 'telegram' | 'warp' | 'settings'
+export type SectionId = 'rules' | 'devices' | 'dns' | 'recheck' | 'telegram' | 'warp' | 'settings'
 const SECTIONS: { id: SectionId; label: string; short: string; icon: string }[] = [
   { id: 'rules', label: 'Правила и VPN', short: 'Правила', icon: 'rules' },
+  { id: 'devices', label: 'Устройства', short: 'Устройства', icon: 'devices' },
   { id: 'dns', label: 'DNS', short: 'DNS', icon: 'dns' },
   { id: 'recheck', label: 'ReCheck', short: 'ReCheck', icon: 'recheck' },
   { id: 'telegram', label: 'Telegram', short: 'Telegram', icon: 'telegram' },
@@ -96,6 +98,7 @@ export default function App() {
           ) : (
             <div key={`${section}:${again}`}>
               {section === 'rules' && <Rules view={view} setView={setView} />}
+              {section === 'devices' && <Devices />}
               {section === 'dns' && <Dns />}
               {section === 'recheck' && <Recheck data={rc} open={open} />}
               {section === 'telegram' && <Telegram />}

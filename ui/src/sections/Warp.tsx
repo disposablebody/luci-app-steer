@@ -3,7 +3,7 @@ import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
 import { arr, isConnection, outTitle, safeId, str, uniqueKey } from '../model'
 import { rpc, type Obj } from '../rpc'
-import { Block, Btn, Field, IconBtn, Page, Seg, State, SvcIco, Switch } from '../ui/kit'
+import { Block, Btn, Field, IconBtn, Page, Seg, State, SvcIco, Switch, Group } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Countries } from '../ui/Countries'
 
@@ -157,10 +157,10 @@ function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null })
       <div class="sr-cols">
         <Block title="Туннели">
           <div class="sr-form">
-            <Field label="Транспорт">
+            <Group label="Транспорт">
               <Seg full value={transport} disabled={!w} onChange={(v) => set('transport', v === 'awg' ? undefined : v)}
                 options={[{ v: 'awg', label: 'AmneziaWG' }, ...((caps?.transports ?? ['awg', 'masque']).includes('masque') ? [{ v: 'masque', label: 'MASQUE (HTTP/3)' }] : [])]} />
-            </Field>
+            </Group>
             <div class="sr-row"><div class="sr-row-label">Сколько туннелей<small>Запасные включаются мгновенно, без подбора</small></div>
               <div class="sr-stepper">
                 <button type="button" disabled={!w || count <= 1} onClick={() => set('count', count - 1 > 1 ? count - 1 : undefined)}>−</button>
@@ -168,10 +168,10 @@ function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null })
                 <button type="button" disabled={!w || count >= 8} onClick={() => set('count', count + 1)}>+</button>
               </div>
             </div>
-            <Field label="Какой туннель брать">
+            <Group label="Какой туннель брать">
               <Seg full value={str(o.pick) || 'latency'} disabled={!w} onChange={(v) => set('pick', v === 'latency' ? undefined : v)}
                 options={[{ v: 'latency', label: 'Самый быстрый' }, { v: 'order', label: 'По порядку' }]} />
-            </Field>
+            </Group>
             <div class="sr-row"><div class="sr-row-label">Искать точку быстрее<small>Раз в 10 минут; долгие соединения при смене рвутся</small></div>
               <Switch on={o.optimization !== false} disabled={!w} label="Оптимизация" onChange={(v) => set('optimization', v ? undefined : false)} /></div>
             <Field label="Если туннель сломался">

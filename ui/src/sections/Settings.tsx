@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
-import { canWrite, load, useStore } from '../store'
+import { canWrite, edit, load, useStore } from '../store'
 import { str } from '../model'
 import { rpc, RpcError, type Check, type Diag } from '../rpc'
-import { Block, Btn, IconBtn, Page, State, SvcIco } from '../ui/kit'
+import { Block, Btn, IconBtn, Modal, Page, State, SvcIco } from '../ui/kit'
+import type { Spec } from '../rpc'
 import pkg from '../../package.json'
 
 /* Плагины ядра, которые знает панель: что дают человеку. Порядок — по пользе. */
@@ -40,6 +41,7 @@ export default function Settings() {
         <div class="sr-stack">
           <Engine />
           <Lists />
+          <RawSpec />
           <Block title="SteerUI">
             <div class="sr-kv"><span>Версия панели</span><b>{pkg.version}</b></div>
             <div class="sr-kv"><span>Режим</span><b>{st.state?.mode === 'write' ? 'изменения разрешены' : 'только просмотр'}</b></div>
@@ -231,5 +233,44 @@ function CmdCopy({ cmd }: { cmd: string }) {
     <span class="sr-plugin-cmd" title={`Установить по SSH: ${cmd}`}>
       <IconBtn icon={ok ? 'check' : 'copy'} label={`Скопировать: ${cmd}`} onClick={() => { void navigator.clipboard?.writeText(cmd); setOk(true); setTimeout(() => setOk(false), 1500) }} />
     </span>
+  )
+}
+
+/* ── Настройки целиком: запасной путь для всего, у чего ещё нет формы ─────────── */
+export function specError(t: string): { spec?: Spec; error: string } {
+  let v: unknown
+  try { v = JSON.parse(t) } catch (e) { return { error: `Не JSON: ${e instanceof Error ? e.message : String(e)}` } }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return { error: 'Нужен объект { … }' }
+  const o = v as Spec
+  if (o.version !== 2) return { error: 'Нужен "version": 2' }
+  for (const k of ['outputs', 'lists', 'clients', 'dns', 'lan'] as const) if (o[k] !== undefined && (typeof o[k] !== 'object' || o[k] === null || Array.isArray(o[k]))) return { error: `«${k}» должен быть объектом` }
+  if (o.rules !== undefined && !Array.isArray(o.rules)) return { error: '«rules» должен быть списком' }
+  return { spec: o, error: '' }
+}
+function RawSpec() {
+  const st = useStore(), w = canWrite()
+  const [text, setText] = useState<string | null>(null)
+  const check = text === null ? { error: '' } : specError(text)
+  const take = () => {
+    if (!check.spec) return
+    const next = check.spec
+    edit((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, structuredClone(next)) })
+    setText(null)
+  }
+  return (
+    <Block title="Настройки целиком" note="Для того, чего нет в формах панели. Справочник ключей — docs/spec-v2.md ядра steer">
+      <Btn sm icon="pencil" disabled={!st.draft} onClick={() => setText(JSON.stringify(st.draft, null, 2))}>{w ? 'Открыть и править' : 'Посмотреть'}</Btn>
+      {text !== null && <Modal wide title="Настройки целиком" onClose={() => setText(null)}>
+        <div class="sr-form">
+          <p class="sr-small sr-sec">Это черновик — тот же, что меняют формы панели. «Готово» кладёт текст в черновик; на роутер он попадёт по «Сохранить и применить», и steer сначала проверит его целиком: если не примет — ничего не изменится, а причина появится внизу.</p>
+          <textarea class="sr-mono sr-raw" rows={24} spellcheck={false} readOnly={!w} value={text} onInput={(e) => setText(e.currentTarget.value)} />
+          {check.error && <p role="alert" class="sr-small sr-callout bad">{check.error}</p>}
+          <div class="sr-modal-actions">
+            <Btn onClick={() => setText(null)}>{w ? 'Отмена' : 'Закрыть'}</Btn>
+            {w && <Btn kind="primary" disabled={!!check.error} onClick={take}>Готово</Btn>}
+          </div>
+        </div>
+      </Modal>}
+    </Block>
   )
 }

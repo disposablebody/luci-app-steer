@@ -3,7 +3,7 @@
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json }
 export type Obj = { [k: string]: Json }
-export type Spec = Obj & { version?: number; rules?: Obj[]; outputs?: Record<string, Obj>; lists?: Record<string, Obj>; clients?: Record<string, Obj>; dns?: Obj }
+export type Spec = Obj & { version?: number; rules?: Obj[]; outputs?: Record<string, Obj>; lists?: Record<string, Obj>; clients?: Record<string, Obj>; dns?: Obj; lan?: Obj }
 export type Mode = 'write' | 'readonly_splify2' | 'readonly_unverified' | 'no_core' | 'no_source'
 
 export interface State {

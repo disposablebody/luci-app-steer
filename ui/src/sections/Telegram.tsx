@@ -3,7 +3,7 @@ import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { arr, catalogServices, listNameFor, listObjFor, ruleOn, str } from '../model'
 import { rpc, type Obj } from '../rpc'
-import { Block, Btn, Field, Page, Seg, SvcIco, Switch } from '../ui/kit'
+import { Block, Btn, Field, Page, Seg, SvcIco, Switch, Group } from '../ui/kit'
 import { ConnCard } from './ConnCard'
 
 const DOMAIN = /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$/
@@ -32,10 +32,10 @@ export default function Telegram() {
               <Field label="Домен моста" hint="Домен за Cloudflare, который ведёт в Telegram">
                 <input class="sr-mono" disabled={!w} value={str(o.domain)} placeholder="публичные домены" onInput={(e) => edit((d) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) d.outputs![name].domain = v; else delete d.outputs![name].domain })} />
               </Field>
-              <Field label="Если мост не работает">
+              <Group label="Если мост не работает">
                 <Seg full value={str(o.on_fail) || 'drop'} disabled={!w} onChange={(v) => edit((d) => { if (v === 'drop') delete d.outputs![name].on_fail; else d.outputs![name].on_fail = v })}
                   options={[{ v: 'drop', label: 'Не пускать' }, { v: 'direct', label: 'Напрямую' }, { v: 'zapret', label: 'Через zapret' }]} />
-              </Field>
+              </Group>
             </div>
           </Block>
         </div>

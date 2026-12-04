@@ -66,6 +66,10 @@ export function IconBtn({ icon, label, ...rest }: { icon: string; label: string 
 export function Field({ label, hint, children }: { label: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
   return <label class="sr-field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
 }
+/** Подпись к группе элементов (сегменты, несколько кнопок): не <label>, у неё нет одного поля. */
+export function Group({ label, hint, children }: { label: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
+  return <div class="sr-field" role="group" aria-label={typeof label === 'string' ? label : undefined}><span>{label}</span>{children}{hint && <small>{hint}</small>}</div>
+}
 export function Row({ label, hint, children }: { label: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
   return <div class="sr-row"><div class="sr-row-label">{label}{hint && <small>{hint}</small>}</div><div>{children}</div></div>
 }

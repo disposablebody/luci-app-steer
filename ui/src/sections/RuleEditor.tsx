@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
-import { CATEGORIES, arr, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
+import { CATEGORIES, arr, narrowOf, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
 import { hasMethod, rpc, type Obj, type Spec } from '../rpc'
 import { connections, fitsLatency, matchesWords, recheckOutputs, routeOf, setRoute, type Mode, type Route } from '../route'
 import { Words } from '../ui/Words'
 import { exitsOf } from './ConnCard'
 import { Countries } from '../ui/Countries'
-import { Block, Btn, Field, Modal, Row, Seg, State, SvcIco, Switch } from '../ui/kit'
+import { Block, Btn, Field, Group, Modal, Row, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 
 export default function RuleEditor({ index, onBack, onIndex }: { index: number | 'new'; onBack: () => void; onIndex: (i: number) => void }) {
@@ -75,7 +75,7 @@ function Who({ rule, index }: { rule: Obj; index: number }) {
     d.clients ??= {}
     const ex = Object.entries(d.clients).find(([, c]) => arr(c.mac).map((m) => m.toLowerCase()).includes(mac.toLowerCase()))
     const id = ex ? ex[0] : uniqueKey(safeId(name || mac, 'dev'), d.clients)
-    if (!ex) d.clients[id] = { mac: [mac], title: name || mac }
+    if (!ex) d.clients[id] = { mac: [mac] }
     const r = d.rules![index]; const cur = arr(r.for).filter((x) => x !== 'lan')
     if (!cur.includes(id)) r.for = [...cur, id]
   })
@@ -199,10 +199,10 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
           })}
           {!candidates.length && <span class="sr-muted sr-small">Нет подходящих подключений. Добавьте его на доске.</span>}
         </div>
-        {rt.mode === 'bal' && <Field label="Как делить">
+        {rt.mode === 'bal' && <Group label="Как делить">
           <Seg full value={rt.by} disabled={!w} onChange={(v) => put({ ...rt, by: v })}
             options={[{ v: 'connection', label: 'Каждое соединение' }, { v: 'site', label: 'Сайт целиком' }, { v: 'site_client', label: 'Сайт у устройства' }]} />
-        </Field>}
+        </Group>}
         {incomplete && <p class="sr-small sr-muted" style={{ marginTop: 8 }}>{rt.mode === 'bal' ? 'Отметьте хотя бы два — пока правило ведёт туда же, куда и раньше.' : 'Отметьте хотя бы один вариант.'}</p>}
       </div>}
 
@@ -489,22 +489,32 @@ function OwnList({ index, rule }: { index: number; rule: Obj }) {
   const w = canWrite()
   const [text, setText] = useState('')
   const [url, setUrl] = useState('')
+  const [proto, setProto] = useState<'' | 'tcp' | 'udp'>('')
+  const [portText, setPortText] = useState('')
+  const ports = portsOf(portText)
+  const st = useStore()
+  const lines = text.split(/[\s,]+/).filter(Boolean)
+  const mine = narrowOf({ ...(lines.length ? {} : { all: true }), ...(proto ? { proto } : {}), ...(ports.list.length ? { ports: ports.list } : {}) })
+  const clash = arr(rule.to).filter((t) => t !== 'all').some((t) => narrowOf(st.draft?.lists?.[t]) !== mine) && (lines.length > 0 || !!proto || ports.list.length > 0)
   const name = `user_${safeId(str(rule.name) || `rule${index + 1}`, 'r')}`
   const addText = () => {
     const lines = text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean)
-    if (!lines.length) return
+    if ((!lines.length && !ports.list.length && !proto) || ports.error) return
     const ip = lines.filter((l) => /^[0-9a-f:.]+(\/\d+)?$/i.test(l) && /[.:]/.test(l) && !/[a-z]{2,}/i.test(l.replace(/[a-f]/gi, '')))
     const dom = lines.filter((l) => !ip.includes(l))
     edit((d) => {
       d.lists ??= {}
       const id = uniqueKey(name, d.lists)
-      const l: Obj = { title: `Свой список: ${str(rule.name) || index + 1}` }
+      const l: Obj = {}
       if (dom.length) { l.domains_file = [`lists/user/${id}.lst`]; addFile({ path: `lists/user/${id}.lst`, text: dom.join('\n') + '\n' }) }
       if (ip.length) { l.prefixes_file = [`lists/user/${id}.ip.lst`]; addFile({ path: `lists/user/${id}.ip.lst`, text: ip.join('\n') + '\n' }) }
+      if (!lines.length) l.all = true
+      if (proto) l.proto = proto
+      if (ports.list.length) l.ports = ports.list
       d.lists[id] = l
       const r = d.rules![index]; r.to = [...arr(r.to).filter((t) => t !== 'all'), id]
     })
-    setText('')
+    setText(''); setPortText(''); setProto('')
   }
   const addUrl = () => {
     const u = url.trim()
@@ -514,7 +524,7 @@ function OwnList({ index, rule }: { index: number; rule: Obj }) {
       d.lists ??= {}
       const id = uniqueKey(`url_${safeId(u.split('/').pop()!.replace(/\.(srs|lst|txt)$/, ''), 'u')}`, d.lists)
       const path = `lists/url/${id}${srs ? '.srs' : '.lst'}`
-      d.lists[id] = { title: u.split('/').pop() || id, ...(srs ? { srs: [path] } : { domains_file: [path] }) }
+      d.lists[id] = srs ? { srs: [path] } : { domains_file: [path] }
       addFile({ path, url: u })
       const r = d.rules![index]; r.to = [...arr(r.to).filter((t) => t !== 'all'), id]
     })
@@ -523,10 +533,18 @@ function OwnList({ index, rule }: { index: number; rule: Obj }) {
   return (
     <Block title="Свой список">
       <details class="sr-details">
-        <summary><Icon name="chevron" size={16} />Свои домены и адреса</summary>
+        <summary><Icon name="chevron" size={16} />Свои домены, адреса и порты</summary>
         <div class="sr-form" style={{ marginTop: 10 }}>
           <textarea rows={5} disabled={!w} value={text} placeholder={'example.com\nchat.example.org\n203.0.113.0/24'} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
-          <div><Btn sm kind="primary" disabled={!w || !text.trim()} onClick={addText}>Добавить в правило</Btn> <span class="sr-small sr-muted">Домены и подсети — по одному в строке; поддомены входят сами.</span></div>
+          <span class="sr-small sr-muted">Домены и подсети — по одному в строке; поддомены входят сами. Пусто — любые адреса, тогда список задают протокол и порты.</span>
+          <div class="sr-form-2">
+            <Group label="Протокол"><Seg full disabled={!w} value={proto} onChange={setProto} options={[{ v: '', label: 'Любой' }, { v: 'tcp', label: 'TCP' }, { v: 'udp', label: 'UDP' }]} /></Group>
+            <Field label="Порты" hint="Например 443, 50000-65535. Пусто — любые"><input class="sr-mono" disabled={!w} value={portText} placeholder="любые" onInput={(e) => setPortText(e.currentTarget.value)} /></Field>
+          </div>
+          {ports.error && <p role="alert" class="sr-small sr-callout bad">{ports.error}</p>}
+          {clash && <p role="alert" class="sr-small sr-callout bad">В этом правиле уже есть списки с другими портами или протоколом. Ядро не смешивает их в одном правиле — сделайте для портов отдельное правило.</p>}
+          {!text.trim() && (ports.list.length > 0 || proto) && <p class="sr-small sr-callout">Без доменов и адресов правило заберёт <b>весь</b> {proto ? proto.toUpperCase() + '-' : ''}трафик{ports.list.length ? ` на порты ${ports.list.join(', ')}` : ''}.</p>}
+          <div><Btn sm kind="primary" disabled={!w || (!text.trim() && !ports.list.length && !proto) || !!ports.error || clash} onClick={addText}>Добавить в правило</Btn></div>
         </div>
       </details>
       <details class="sr-details" style={{ marginTop: 8 }}>
@@ -541,6 +559,21 @@ function OwnList({ index, rule }: { index: number; rule: Obj }) {
       </details>
     </Block>
   )
+}
+
+/** Порты списка: `443`, `50000-65535`; не больше 16 диапазонов, без пересечений (ядро отвергает такие). */
+export function portsOf(t: string): { list: string[]; error: string } {
+  const list = t.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean)
+  const spans: [number, number][] = []
+  for (const p of list) {
+    const m = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(p)
+    const a = m ? Number(m[1]) : 0, b = m ? Number(m[2] ?? m[1]) : 0
+    if (!m || a < 1 || b > 65535 || a > b) return { list, error: `Не порт: ${p}. Нужно число 1–65535 или диапазон 50000-65535` }
+    if (spans.some(([x, y]) => a <= y && x <= b)) return { list, error: `Порты пересекаются: ${p}` }
+    spans.push([a, b])
+  }
+  if (spans.filter(([a, b]) => a !== b).length > 16) return { list, error: 'Не больше 16 диапазонов' }
+  return { list, error: '' }
 }
 
 /** Списки каталога (cat_*), на которые больше не ссылается ни одно правило, убираются из спеки. */
