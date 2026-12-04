@@ -631,3 +631,8 @@ button.sr-svc:disabled { cursor: default; }
 .sr-rc-list { max-height: 24rem; overflow: auto; overflow-wrap: anywhere; }
 .sr-rc-list .sr-row > :last-child { text-align: right; }
 .sr-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+/* ReCheck (плагин): счётчики отдельно от списков, правила — чипами */
+.sr .sr-rc-metrics { margin: 0 0 16px; }
+.sr .sr-rc-rules { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--an-glass-border); }
+.sr .sr-rc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sr .sr-rc-site { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }

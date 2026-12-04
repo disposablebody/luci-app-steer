@@ -32,8 +32,8 @@ test.each([false,true])('Подключение без перехвата до �
   expect(getStore().draft!.rules!.slice(0,-1)).toEqual(rules)
   expect(getStore().draft!.rules!.at(-1)).toEqual({name:'Под DPI через ReCheck',out:'recheck2',to:all ? ['all'] : []})
   await screen.findByRole('heading',{name:`Правило ${rules.length+1} из ${rules.length+1}`})
-  expect(screen.getByRole('radio',{name:/Вручную/}).getAttribute('aria-checked')).toBe('true')
-  expect(screen.getByRole('checkbox',{name:/recheck2.*ReCheck/})).toBeTruthy()
+  expect(screen.getByRole('radio',{name:/Напрямую/}).getAttribute('aria-checked')).toBe('true')
+  expect(screen.getByRole('switch',{name:'Обходить DPI через ReCheck'}).getAttribute('aria-checked')).toBe('true')
   fireEvent.click(screen.getByRole('radio',{name:/Самый быстрый/}))
   expect(screen.queryByRole('checkbox',{name:/recheck2/})).toBeNull()
   expect(apply).not.toHaveBeenCalled()
@@ -43,28 +43,28 @@ test.each([false,true])('Подключение без перехвата до �
 })
 
 test('Карточка, счётчики и настройки; очистка адресуется одному выходу', async () => {
-  const {apply,forget,set} = await open(); await screen.findByText('Выход · adaptive'); await screen.findByText('Обход подтверждён')
+  const {apply,forget,set} = await open(); await screen.findByText('Сейчас'); await screen.findAllByText('Обход подтверждён')
   const strict = screen.getByRole('switch',{name:'Строгий режим'}); await waitFor(() => expect(strict.hasAttribute('disabled')).toBe(false))
-  fireEvent.click(strict); fireEvent.input(screen.getByLabelText(/Интерфейс Linux/),{target:{value:'eth1.2'}})
+  fireEvent.click(strict); fireEvent.input(screen.getByPlaceholderText('автоматически'),{target:{value:'eth1.2'}})
   expect(getStore().draft!.outputs!.adaptive).toMatchObject({strict:true,interface:'eth1.2'})
   expect(set).not.toHaveBeenCalled(); expect(apply).not.toHaveBeenCalled()
-  fireEvent.click(button('Забыть изученное')); fireEvent.click(button('Отмена')); expect(forget).not.toHaveBeenCalled()
-  fireEvent.click(button('Забыть изученное')); fireEvent.click(within(screen.getByRole('dialog')).getByText('Забыть изученное'))
+  fireEvent.click(button('Забыть')); fireEvent.click(button('Отмена')); expect(forget).not.toHaveBeenCalled()
+  fireEvent.click(button('Забыть')); fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Забыть'}))
   await waitFor(() => expect(forget).toHaveBeenCalledWith({output:'adaptive'}))
   fireEvent.click(button('Сохранить и применить')); await waitFor(() => expect(apply).toHaveBeenCalledOnce())
 })
 
 test('Старое ядро: точка для up:false, недоступные счётчики не нулевые, запись закрыта',async () => {
   await open({recheck_status:async () => ({ok:true,mode:'plugin',outputs:{adaptive:{up:false,ready:false,epoch:0}}}),write_access:async () => ({access:false})})
-  await screen.findByText('Не работает'); expect(screen.getByText('Счётчики недоступны.')).toBeTruthy()
+  await screen.findByText('не работает'); expect(screen.queryByText('первых пакетов проверено')).toBeNull()
   expect(within(screen.getAllByRole('navigation')[0]).getByLabelText('ReCheck не работает')).toBeTruthy()
-  expect(button('Забыть изученное').disabled).toBe(true); expect(screen.getByRole('switch',{name:'Строгий режим'}).hasAttribute('disabled')).toBe(true)
+  expect(screen.queryByRole('button',{name:'Забыть'})).toBeNull(); expect(screen.getByRole('switch',{name:'Строгий режим'}).hasAttribute('disabled')).toBe(true)
 })
 
 test('Авто пересчитывает членов без ReCheck; быстрый режим его не принимает', () => {
   const d: Spec = {outputs:{adaptive:{kind:'recheck'},vpn:{kind:'tunnel'}},rules:[{out:'adaptive'}]}
-  const rt = routeOf(d,'adaptive'); expect(rt.mode).toBe('manual')
-  expect(setRoute(d,0,{...rt,mode:'fast'},false)).toBe(''); const auto=setRoute(d,0,{...rt,mode:'auto'},false)
+  const rt = routeOf(d,'adaptive'); expect(rt).toMatchObject({mode:'direct',recheck:'adaptive'})
+  expect(setRoute(d,0,{...rt,mode:'fast',members:['adaptive']},false)).toBe(''); expect(setRoute(d,0,rt,false)).toBe('adaptive'); const auto=setRoute(d,0,{...rt,mode:'auto'},false)
   expect(d.outputs![auto].members).toEqual(['vpn']); d.outputs!.second={kind:'recheck'}; syncGenerated(d); expect(d.outputs![auto].members).toEqual(['vpn'])
 })
 

@@ -46,7 +46,7 @@ export default function Recheck({ data, open }: { data: ReturnType<typeof useRec
   const { status, missing, error, refresh } = data
   return <Page title="ReCheck" sub={sub}>
     {error && <div class="sr-callout bad" role="alert">{error} <Btn sm onClick={refresh}>Повторить</Btn></div>}
-    {missing ? <Block title="ReCheck не установлен."><p class="sr-block-note">Он ставится плагином steer.</p></Block>
+    {missing ? <Block title="ReCheck не установлен"><p class="sr-small sr-sec">Он ставится плагином steer. Когда плагин появится на роутере, здесь можно будет его подключить.</p></Block>
       : status?.mode === 'plugin' ? <Plugin status={status} open={open} refresh={refresh} stale={!!error} />
       : status ? <Installed st={status} refresh={refresh} stale={!!error} /> : !error && <Spin />}
   </Page>

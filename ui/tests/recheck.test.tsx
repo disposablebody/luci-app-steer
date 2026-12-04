@@ -12,7 +12,7 @@ function open(overrides: typeof bridge = {}) {
 }
 test('Раздел под DNS доступен и без пакета, без кнопки установки', async () => {
   open({ recheck_status: async () => ({ ok:false,code:'not_installed' }) })
-  await screen.findByText('ReCheck не установлен.')
+  await screen.findByText('ReCheck не установлен')
   const rail = screen.getAllByRole('navigation')[0]; const buttons = within(rail).getAllByRole('button')
   expect(buttons.map(b => b.textContent).slice(1,3)).toEqual(['DNS','ReCheck'])
   expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull()
