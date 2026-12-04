@@ -8,17 +8,16 @@ import RuleEditor from './RuleEditor'
 import ConnEditor from './ConnEditor'
 import { ConnCard } from './ConnCard'
 
-type View = { page: 'board' } | { page: 'rule'; index: number | 'new' } | { page: 'conn'; name: string | null }
+export type RulesView = { page: 'board' } | { page: 'rule'; index: number | 'new' } | { page: 'conn'; name: string | null }
 
-export default function Rules() {
-  const [view, setView] = useState<View>({ page: 'board' })
+export default function Rules({ view, setView }: { view: RulesView; setView: (v: RulesView) => void }) {
   const back = () => setView({ page: 'board' })
   if (view.page === 'rule') return <RuleEditor index={view.index} onBack={back} onIndex={(i) => setView({ page: 'rule', index: i })} />
   if (view.page === 'conn') return <ConnEditor name={view.name} onBack={back} />
   return <Board open={setView} />
 }
 
-function Board({ open }: { open: (v: View) => void }) {
+function Board({ open }: { open: (v: RulesView) => void }) {
   const st = useStore()
   const spec = st.draft
   const outs = spec?.outputs ?? {}

@@ -1,6 +1,6 @@
 /* Подставной роутер для превью: контракт docs/rpc-v2.md на данных в памяти. Только для разработки. */
 import catalogJson from '../../../assets/catalog/index.json'
-import type { Bridge, Json, PatchOp, RecheckStatus, Spec } from '../rpc'
+import type { Bridge, Json, PatchOp, RecheckStandalone, RecheckOutput, Spec } from '../rpc'
 
 const spec: Spec = {
   version: 2,
@@ -29,6 +29,18 @@ const spec: Spec = {
 }
 let rev = 1
 const plugins: Record<string, string> = { warpbox: '1.6.0', tgws: '2.3.0', vless: '2.3.0', awg: '2.3.0', net1: '1.5.0' }
+const rcMode = new URLSearchParams(location.search).get('recheck') ?? 'plugin'
+if (rcMode === 'unconnected' || rcMode === 'plugin') plugins.recheck = '0.2.1'
+if (rcMode === 'plugin') spec.outputs!.adaptive = { kind: 'recheck', on_fail: 'direct' }
+const forgotten = new Set<string>()
+function rcOutputs(): Record<string, RecheckOutput> {
+  return Object.fromEntries(Object.entries(spec.outputs ?? {}).filter(([,o]) => o.kind === 'recheck').map(([name,o],i) => [name, {
+    up: true, ready: true, pid: 2320+i, epoch: 3, interface: typeof o.interface === 'string' ? o.interface : 'eth1', queue: 4300+i*2, watch_queue: 4301+i*2,
+    counters: {prefix_packets: 15374, watch_packets: 4820, verdicts: 20194, probes: 18},
+    sites: forgotten.has(name) ? [] : [{target:'video.example.net',proto:'TCP',addresses:['192.0.2.10'],recipe:'Разрез',state:'confirmed',until:t0+1800000}],
+    events: [{at:t0,target:'video.example.net',kind:'confirmed',text:'Обход подтверждён'}], saved_at: forgotten.has(name) ? 0 : t0,
+  }]))
+}
 let pjob = { id: '', plugin: '', verb: '', polls: 0 }
 let warpJob = { id: '', polls: 0 }
 const hosts = [
@@ -59,7 +71,7 @@ const live = () => {
     ok: true, at: Math.floor(Date.now() / 1000),
     status: {
       features: ['output_tags', 'group_tags', 'group_pin', 'exclude', 'node_only_name', 'node_names'],
-      outputs: withGroups({ nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443', exits: [{ node: 'nl-ams-3', ip: '203.0.113.41', cc: 'NL' }, { node: 'nl-ams-5', ip: '203.0.113.58', cc: 'NL' }] }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820', exit_ip: '198.51.100.7', exit_cc: 'DE' }, home: { up: false, failed: true, endpoint: 'home.example.org:51820' }, warp: { up: true, rtt_ms: 44, group: { pick: 'latency', selected: 'warp.1' } }, 'warp.1': { up: true, exit_ip: '104.28.40.17', exit_cc: 'NL' }, 'warp.2': { up: true }, telegram: { up: true, rtt_ms: 61 } }),
+      outputs: withGroups({ ...Object.fromEntries(Object.entries(rcOutputs()).map(([name,r]) => [name,{kind:'recheck',up:r.up,queue:r.queue,watch_queue:r.watch_queue,exits:[],plugin:{id:'recheck',version:plugins.recheck,state:{pid:r.pid,ready:r.ready,epoch:r.epoch,interface:r.interface}}}])), nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443', exits: [{ node: 'nl-ams-3', ip: '203.0.113.41', cc: 'NL' }, { node: 'nl-ams-5', ip: '203.0.113.58', cc: 'NL' }] }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820', exit_ip: '198.51.100.7', exit_cc: 'DE' }, home: { up: false, failed: true, endpoint: 'home.example.org:51820' }, warp: { up: true, rtt_ms: 44, group: { pick: 'latency', selected: 'warp.1' } }, 'warp.1': { up: true, exit_ip: '104.28.40.17', exit_cc: 'NL' }, 'warp.2': { up: true }, telegram: { up: true, rtt_ms: 61 } }),
       channels: [
         { name: 'nl_dom', out: 'nl', bytes: ctr('nu', 4.1e8, 9e5, k), down_bytes: ctr('nd', 6.2e10, 3e7, k), channels: ['Видео и соцсети'] },
         { name: 'wg0_dev', out: 'wg0', bytes: ctr('wu', 2.2e8, 1e5, k), down_bytes: ctr('wd', 3.9e9, 2e6, k), channels: ['Телевизор в зале'] },
@@ -85,7 +97,8 @@ function applyPatch(root: Json, ops: PatchOp[]) {
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const rc: RecheckStatus = {
+const rc: RecheckStandalone = {
+  mode: 'standalone',
   installed: true, running: true, enabled: true, version: '0.1.0-r2', wan: 'wan', wan_dev: 'eth1', lan_devs: 'br-lan', interfaces: ['lan','wan','wan6'],
   table: true, conflict: false, strict: false, persist: false, watch_active: true, catalog_priors: false, catalog_label: '', resource_count: 2,
   cache_limit: 0, family_limit: 0, predict_limit: 0, queue: 4350, watch_queue: 4351, queued: 15374, watched: 4820, saved: t0,
@@ -94,24 +107,32 @@ const rc: RecheckStatus = {
   events: [{time:'12:05:14',kind:'confirmed',host:'video.example.net',ip:'192.0.2.10'}, {time:'12:05:13',kind:'probe-start',host:'video.example.net',ip:'192.0.2.10'},
     {time:'12:05:12',kind:'direct-failed',host:'video.example.net',ip:'192.0.2.10'}],
 }
-const rcAbsent = () => new URLSearchParams(location.search).get('recheck') === 'absent'
-const rcMissing = { ok: false, code: 'not_installed', message: 'ReCheck не установлен на роутере' }
+const rcAbsent = () => rcMode === 'absent'
+const rcUnsupported = {ok:false,code:'unsupported',message:'В режиме плагина используйте спеку.'}
+const rcMissing = { ok: false, code: 'not_installed', message: 'ReCheck не установлен. Он ставится плагином steer' }
 export const bridge: Bridge = {
   write_access: async () => ({ access: true }),
-  recheck_status: async () => rcAbsent() ? rcMissing : { ok: true, ...rc, queued: rc.queued += rc.running ? 7 : 0, watched: rc.watched += rc.running ? 2 : 0 },
+  recheck_status: async () => rcAbsent() ? rcMissing : plugins.recheck ? { ok:true, mode:'plugin', outputs:rcOutputs() } : { ok: true, ...rc, queued: rc.queued += rc.running ? 7 : 0, watched: rc.watched += rc.running ? 2 : 0 },
   recheck_set: async (a = {}) => {
     if (rcAbsent()) return rcMissing
+    if (plugins.recheck) return rcUnsupported
     const { resources, ...patch } = a
     if (Array.isArray(resources)) rc.resource_count = resources.length
     Object.assign(rc, patch); rc.table = rc.running = rc.enabled
     return { ok: true }
   },
-  recheck_forget: async () => { if (rcAbsent()) return rcMissing; rc.sites = []; rc.saved = 0; return { ok: true } },
-  recheck_catalog: async (a) => rcAbsent() ? rcMissing : { ok: true, scope: a?.scope, provider_hint: a?.label === 'Демо',
+  recheck_forget: async (a) => {
+    if (rcAbsent()) return rcMissing
+    if (plugins.recheck && typeof a?.output === 'string' && spec.outputs?.[a.output]?.kind === 'recheck') forgotten.add(a.output)
+    else if (!plugins.recheck && !a?.output) { rc.sites = []; rc.saved = 0 }
+    else return {ok:false,code:'invalid_args'}
+    return {ok:true}
+  },
+  recheck_catalog: async (a) => rcAbsent() ? rcMissing : plugins.recheck ? rcUnsupported : { ok: true, scope: a?.scope, provider_hint: a?.label === 'Демо',
     families: a?.scope === 'UDP' ? ['quic-fake'] : ['split', 'disorder'], first_base_recipe: 1, first_base_source: a?.label === 'Демо' ? 'provider' : 'global', revision: 'd2bdf67fec93b57bd726c77da4d6bb64c654ffca' },
   state: async () => ({ ok: true, mode: 'write', reasons: [], rev: `sha256:${rev}`, spec: JSON.parse(JSON.stringify(spec)), core: { version: '2.3.1', running: true, enabled: true },
     plugins: { ...plugins },
-    plugins_available: ['vless', 'warpbox', 'tgws', 'awg', 'hysteria2', 'proxy', 'xsteer', 'obfs', 'net1'].map((id) => ({ id, version: '2.3.0', source: id === 'tgws' ? 'repo' : 'seed', needs_network: id === 'awg' || id === 'tgws', installed: id in plugins })), kinds: ['direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'warp', 'tgws', 'xsteer'] }),
+    plugins_available: ['vless', 'warpbox', 'tgws', 'awg', 'hysteria2', 'proxy', 'xsteer', 'obfs', 'net1'].map((id) => ({ id, version: '2.3.0', source: id === 'tgws' ? 'repo' : 'seed', needs_network: id === 'awg' || id === 'tgws', installed: id in plugins })), kinds: [...(plugins.recheck ? ['recheck'] : []), 'direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'warp', 'tgws', 'xsteer'] }),
   live: async () => live(),
   catalog: async () => catalog,
   diag: async () => ({ ok: true, warn: 1, fail: 1, checks: [

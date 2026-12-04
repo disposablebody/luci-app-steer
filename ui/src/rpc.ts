@@ -58,9 +58,9 @@ export const rpc = {
   explain: (target: string) => call<{ text: string; rule?: string; output?: string; dns?: string }>('explain', { target }),
   recheckStatus: () => call<RecheckStatus>('recheck_status'),
   recheckSet: (args: Partial<RecheckSettings> & { resources?: string[] }) => call<{}>('recheck_set', args),
-  recheckForget: () => call<{}>('recheck_forget'),
+  recheckForget: (output?: string) => call<{}>('recheck_forget', output === undefined ? undefined : { output }),
   recheckCatalog: (scope: RecheckScope, label: string) => call<RecheckPreview>('recheck_catalog', { scope, label }),
-  recheckAccess: (method: 'recheck_set' | 'recheck_forget') => call<{ access: boolean }>('write_access', { method }),
+  recheckAccess: (method: 'apply' | 'recheck_set' | 'recheck_forget') => call<{ access: boolean }>('write_access', { method }),
   dnsLog: () => call<{ upstreams?: DnsUp[]; names?: { name: string; dns?: string; rule?: string; at?: number }[] }>('dns_log'),
   catalog: () => call<Catalog>('catalog'),
   pluginGet: (id: string) => call<{ settings: Obj; schema?: Obj }>('plugin_get', { id }),
@@ -84,7 +84,16 @@ export interface RecheckSettings {
   enabled: boolean; wan: string; strict: boolean; persist: boolean; watch_active: boolean
   cache_limit: number; family_limit: number; predict_limit: number; catalog_priors: boolean; catalog_label: string
 }
-export interface RecheckStatus extends RecheckSettings {
+export interface RecheckOutput {
+  up?: boolean; pid?: number; ready?: boolean; epoch?: number; interface?: string; queue?: number; watch_queue?: number
+  counters?: Partial<Record<'prefix_packets' | 'watch_packets' | 'verdicts' | 'probes', number>>
+  sites?: { target: string; proto: string; addresses: string[]; recipe: string | number | number[]; state: 'confirmed' | 'trial' | 'none'; until: number | string }[]
+  events?: { at: number | string; target: string; kind: string; text: string }[]; saved_at?: number | string; info_error?: 'not_running'
+}
+export interface RecheckPlugin { mode: 'plugin'; outputs: Record<string, RecheckOutput> }
+export type RecheckStatus = RecheckStandalone | RecheckPlugin
+export interface RecheckStandalone extends RecheckSettings {
+  mode: 'standalone'
   installed: true; running: boolean; version: string; table: boolean; conflict: boolean
   interfaces: string[]; resource_count: number; wan_dev: string; lan_devs: string
   queue: number; watch_queue: number; queued: number; watched: number; saved: number

@@ -128,6 +128,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
     edit((d) => { delete d.outputs![name] }); onBack()
   }
   const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags'])
+  if (kind === 'recheck') for (const k of ['interface','strict','persist','watch-active','probe-resource','cache-limit','family-limit','predict-limit','queue-len','priors','ca']) known.add(k)
   const extra = Object.keys(o).filter((k) => !known.has(k))
 
   return (
@@ -161,7 +162,8 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
                   </div>
                 </>
               )}
-              {kind === 'group' && <Group name={name} o={o} others={others.map(([n]) => n)} />}
+              {kind === 'group' && <Group name={name} o={o} others={others.filter(([, x]) => o.pick !== 'latency' || x.kind !== 'recheck').map(([n]) => n)} />}
+              {kind === 'recheck' && <p class="sr-small sr-sec">Настраивается на вкладке ReCheck.</p>}
               {(kind === 'warp' || kind === 'tgws') && <p class="sr-small sr-sec">Настраивается на вкладке {kind === 'warp' ? 'WARP' : 'Telegram'}.</p>}
               {kind === 'xsteer' && <p class="sr-small sr-sec">xsteer: файл {str(o.conf) || `xsteer/${name}.conf`}</p>}
             </div>
@@ -173,11 +175,11 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
           )}
         </div>
         <div class="sr-stack">
-          <Block title="Если подключение упало">
+          {kind !== 'recheck' && <Block title="Если подключение упало">
             <Seg full value={str(o.on_fail) || 'drop'} disabled={!w} onChange={(v) => set('on_fail', v === 'drop' ? undefined : v)}
               options={[{ v: 'drop', label: 'Не пускать' }, { v: 'direct', label: 'Напрямую' }, { v: 'zapret', label: 'Через zapret' }]} />
             <p class="sr-small sr-muted" style={{ marginTop: 8 }}>«Не пускать» безопаснее: трафик правила не утечёт мимо туннеля.</p>
-          </Block>
+          </Block>}
           {['tunnel', 'awg', 'xsteer', 'warp'].includes(kind) && (
             <Block title="Через другое подключение" note="Цепочка: сервер этого подключения доступен только через другое.">
               <Select disabled={!w} value={str(o.over)} onChange={(e) => set('over', (e.target as HTMLSelectElement).value)}>

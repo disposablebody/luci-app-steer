@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
-import { rpc, RpcError, type RecheckPreview, type RecheckScope, type RecheckSettings, type RecheckStatus } from '../rpc'
+import { rpc, RpcError, type RecheckPreview, type RecheckScope, type RecheckSettings, type RecheckStandalone, type RecheckStatus } from '../rpc'
 import { canWrite } from '../store'
+import Plugin, { type OpenRule } from './RecheckPlugin'
 import type { Tone } from '../model'
 import { Block, Btn, Field, Modal, Page, Row, State, Switch, Spin } from '../ui/kit'
 import { Select } from '../ui/Select'
@@ -41,11 +42,12 @@ export function useRecheck(active: boolean) {
   return { status, error, missing, refresh }
 }
 
-export default function Recheck({ data }: { data: ReturnType<typeof useRecheck> }) {
+export default function Recheck({ data, open }: { data: ReturnType<typeof useRecheck>; open: OpenRule }) {
   const { status, missing, error, refresh } = data
   return <Page title="ReCheck" sub={sub}>
     {error && <div class="sr-callout bad" role="alert">{error} <Btn sm onClick={refresh}>Повторить</Btn></div>}
-    {missing ? <Block title="ReCheck не установлен на роутере"><p class="sr-block-note">Это отдельный приватный пакет. В состав SteerUI он не входит.</p></Block>
+    {missing ? <Block title="ReCheck не установлен."><p class="sr-block-note">Он ставится плагином steer.</p></Block>
+      : status?.mode === 'plugin' ? <Plugin status={status} open={open} refresh={refresh} stale={!!error} />
       : status ? <Installed st={status} refresh={refresh} stale={!!error} /> : !error && <Spin />}
   </Page>
 }
@@ -57,7 +59,7 @@ const toggles = [
   ['catalog_priors', 'Стартовые рекомендации', 'Меняют порядок первых проб, если для сайта ещё нет своего опыта'],
 ] as const
 const limits = [['cache_limit', 'Предел сайтов'], ['family_limit', 'Предел семейств'], ['predict_limit', 'Предел предсказаний']] as const
-function Installed({ st, stale, refresh }: { st: RecheckStatus; stale: boolean; refresh: () => Promise<void> }) {
+function Installed({ st, stale, refresh }: { st: RecheckStandalone; stale: boolean; refresh: () => Promise<void> }) {
   const [allow, setAllow] = useState({ set: false, forget: false })
   useEffect(() => {
     let stop = false
