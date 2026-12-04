@@ -598,3 +598,6 @@ button.sr-svc:disabled { cursor: default; }
 @media (prefers-reduced-motion: reduce) { .sr .sr-plugin > .sr-state, .sr .sr-plugin-rm { transition: none; } }
 /* Чип с логотипом сервиса: слева от значка столько же, сколько сверху и снизу (было 9 против 3 — значок «уезжал» вправо) */
 .sr .sr-chip:has(> .sr-ico:first-child) { padding-left: 2px; }
+/* Логотип — целые пиксели той же чётности, что плитка: поля ровные (12,8 px давали 3 слева и 4 справа) */
+.sr .sr-ico.logo svg { width: 18px; height: 18px; }
+.sr .sr-ico.sm.logo svg { width: 12px; height: 12px; }
