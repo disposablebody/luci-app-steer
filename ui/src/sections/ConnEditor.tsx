@@ -492,7 +492,7 @@ function Obfs({ name, o }: { name: string; o: Obj }) {
 function Xsteer({ name, o }: { name: string; o: Obj }) {
   const w = canWrite()
   return <>
-    <p class="sr-small sr-sec">Файл конфигурации: <span class="sr-mono">{str(o.conf) || `xsteer/${name}.conf`}</span></p>
+    <AwgConf name={name} conf={str(o.conf) || `xsteer/${name}.conf`} />
     <Row label="Поток поверх TCP" hint="Если UDP до хаба режется. Хаб должен принимать поток">
       <Switch label="Поток поверх TCP" disabled={!w} on={o.stream === true} onChange={(v) => edit((d) => { const x = d.outputs![name]; if (v) x.stream = true; else { delete x.stream; delete x.stream_port } })} />
     </Row>

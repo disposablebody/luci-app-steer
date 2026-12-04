@@ -74,3 +74,22 @@ test('DNS: сроки кэша и трассировка', async () => {
   expect(getStore().draft!.dns!.traceroute_hops).toBe(true)
   void within
 })
+
+test('Свой DNS в правиле: в спеку — только с верным адресом; путь списка на роутере', async () => {
+  const { listPathOk } = await import('../src/sections/RuleEditor')
+  expect(listPathOk('lists/my.srs')).toBe(true); expect(listPathOk('/etc/steer/x.lst')).toBe(true)
+  expect(listPathOk('../etc/shadow')).toBe(false); expect(listPathOk('a|b')).toBe(false); expect(listPathOk('dns:x')).toBe(false)
+  setBridge({ ...bridge, apply: vi.fn(async () => ({ ok: true })) })
+  sessionStorage.setItem('steer-ui:section', 'rules'); render(<App />)
+  await waitFor(() => expect(getStore().draft).toBeTruthy())
+  fireEvent.click(await screen.findByLabelText('Открыть правило: Видео и соцсети'))
+  fireEvent.click(await screen.findByText(/^Расширенное/))
+  await choose(/^общий \(страница DNS\)$/, /свой сервер/)
+  const url = await screen.findByPlaceholderText('https://dns.example/dns-query')
+  fireEvent.input(url, { target: { value: 'https://' } })
+  expect(getStore().draft!.rules![1].dns).toBeUndefined()
+  fireEvent.input(url, { target: { value: 'https://dns.example/dns-query' } })
+  expect(getStore().draft!.rules![1].dns).toEqual({ url: 'https://dns.example/dns-query' })
+  fireEvent.input(screen.getByPlaceholderText('1.1.1.1'), { target: { value: '203.0.113.5' } })
+  expect(getStore().draft!.rules![1].dns).toEqual({ url: 'https://dns.example/dns-query', ips: ['203.0.113.5'] })
+})
