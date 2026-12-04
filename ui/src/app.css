@@ -616,3 +616,7 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-words .sr-chip { background: var(--an-glass-tint); }
 .sr .sr-words-input { flex: 1; min-width: 120px; border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 4px 6px !important; height: auto !important; }
 .sr .sr-mode > .sr-radio { align-self: start; margin-top: 2px; }
+/* Узлы подписки: длинный список прокручивается, поиск над ним */
+.sr .sr-nodes { max-height: 420px; overflow: auto; padding-right: 4px; }
+.sr .sr-nodes .sr-pick-meta { display: inline-flex; gap: 8px; align-items: center; }
+.sr .sr-nodes-q { width: 100%; margin-bottom: 8px; }
