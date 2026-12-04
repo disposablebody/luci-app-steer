@@ -5,6 +5,7 @@ import { CATEGORIES, arr, catalogServices, clientLabel, isConnection, isGenerate
 import { hasMethod, rpc, type Obj, type Spec } from '../rpc'
 import { connections, matchesWords, routeOf, setRoute, type Mode, type Route } from '../route'
 import { Words } from '../ui/Words'
+import { exitsOf } from './ConnCard'
 import { Countries } from '../ui/Countries'
 import { Block, Btn, Field, Modal, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
@@ -134,8 +135,6 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
     put({ ...rt, members, weights })
   }
   const autoList = conns.filter(([n, o]) => str(o.kind) !== 'tgws' && !(str(o.kind) === 'group' && str(o.pick) === 'balance') && matchesWords(n, o, rt.tags))
-  const autoN = autoList.length
-  const pickN = conns.length
   const modes: { v: Mode; title: string; hint: string }[] = [
     { v: 'auto', title: 'Авто', hint: 'Самое быстрое из всех подходящих подключений' },
     { v: 'fast', title: 'Самый быстрый', hint: 'Самое быстрое из отмеченных' },
@@ -158,7 +157,7 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
       </div>
 
       {rt.mode === 'auto' && <div class="sr-form sr-mode-body">
-        <p class="sr-small sr-sec">Роутер берёт самое быстрое и переключается сам, если оно упало. Подходит сейчас: {autoN} из {pickN}.</p>
+        <p class="sr-small sr-sec">Роутер берёт самое быстрое и переключается сам, если оно упало.</p>
         <div class="sr-form-2">
           <Countries label="Только эти страны" hint="Пусто — любые. Страну знают узлы подписок" value={rt.only} other={rt.exclude} disabled={!w} onChange={(v) => put({ ...rt, only: v })} />
           <Countries label="Кроме стран" hint="Интерфейсы и WG без страны не исключаются" value={rt.exclude} other={rt.only} disabled={!w} onChange={(v) => put({ ...rt, exclude: v })} />
@@ -166,7 +165,7 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
         <Words label="Только подключения со словами" value={rt.tags} disabled={!w} placeholder="Мобильный, LTE…"
           hint={tagsInCore ? 'Ищется в названии и тегах подключения. Пусто — все' : 'Ищется в названии подключения. Слова сохранятся с обновлением ядра роутера'}
           onChange={(v) => put({ ...rt, tags: v })} />
-        {rt.tags.length > 0 && <div class="sr-chips">{autoList.map(([n, o]) => <span class="sr-chip" key={n}>{outTitle(n, o)}</span>)}</div>}
+        <AutoFit list={autoList} group={isGenerated(cur) && cur.startsWith('auto_') ? cur : ''} only={rt.only} exclude={rt.exclude} />
       </div>}
 
       {(rt.mode === 'fast' || rt.mode === 'bal' || rt.mode === 'manual') && <div class="sr-mode-body">
@@ -208,6 +207,35 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
       {isGenerated(cur) && (rt.mode === 'auto' || rt.mode === 'fast' || rt.mode === 'manual') && <LivePick group={cur} manual={rt.mode === 'manual'} />}
       {cur && !isGenerated(cur) && outState(cur, spec?.outputs?.[cur], st.live).tone === 'bad' && <p class="sr-callout" style={{ marginTop: 10 }}>Это подключение сейчас не отвечает — трафик правила не пойдёт, пока оно не поднимется.</p>}
     </Block>
+  )
+}
+
+/** Кандидаты «Авто»: страна выхода каждого и берёт ли его роутер — чтобы фильтр стран не гасил правило молча. */
+function AutoFit({ list, group, only, exclude }: { list: [string, Obj][]; group: string; only: string[]; exclude: string[] }) {
+  const st = useStore()
+  const g = group ? (st.live?.status?.outputs?.[group] as Obj | undefined)?.group as Obj | undefined : undefined
+  const coreCc = ((g?.countries as Obj | undefined)?.members ?? {}) as Record<string, string>
+  const skipped = new Set(arr((g?.countries as Obj | undefined)?.skipped))
+  const rows = list.map(([n, o]) => {
+    const cc = coreCc[n] || exitsOf(n, st.live)[0]?.cc || ''
+    const fits = g ? !skipped.has(n) : (!only.length || (!!cc && only.includes(cc))) && !(cc && exclude.includes(cc))
+    const seenOnly = !coreCc[n] && !!cc
+    return { n, o, cc, fits, seenOnly }
+  })
+  const ok = rows.filter((r) => r.fits).length
+  const blindFit = g && rows.some((r) => !r.fits && r.seenOnly && (!only.length || only.includes(r.cc)) && !exclude.includes(r.cc))
+  return (
+    <div class="sr-autofit">
+      <p class="sr-small sr-sec">Подходит сейчас: {ok} из {rows.length}</p>
+      <div class="sr-chips">{rows.map((r) => (
+        <span key={r.n} class={`sr-chip${r.fits ? '' : ' off'}`} title={r.fits ? 'Роутер берёт' : 'Роутер не берёт: страна не подходит или неизвестна'}>
+          <span class={`sr-dot ${r.fits ? 'ok' : ''}`} />{outTitle(r.n, r.o)}{r.cc ? <span class="sr-muted"> {r.cc}</span> : null}
+        </span>))}
+      </div>
+      {(only.length > 0 || exclude.length > 0) && ok === 0 && <p class="sr-callout" style={{ marginTop: 8 }}>{blindFit
+        ? 'Подключения с подходящей страной есть, но ядро роутера пока знает страну только у узлов подписок — измеренную страну выхода (wan, WARP) оно в фильтре не учитывает. Уберите фильтр стран, пока не обновится ядро.'
+        : 'Ни одно подключение сейчас не выходит в нужную страну — трафик правила не пойдёт. Уберите фильтр стран или выберите узлы этой страны в подписке.'}</p>}
+    </div>
   )
 }
 

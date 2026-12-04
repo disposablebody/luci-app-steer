@@ -620,3 +620,6 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-nodes { max-height: 420px; overflow: auto; padding-right: 4px; }
 .sr .sr-nodes .sr-pick-meta { display: inline-flex; gap: 8px; align-items: center; }
 .sr .sr-nodes-q { width: 100%; margin-bottom: 8px; }
+.sr .sr-autofit { display: flex; flex-direction: column; gap: 8px; }
+.sr .sr-autofit .sr-chip.off { opacity: .55; }
+.sr .sr-autofit .sr-chip .sr-dot { width: 6px; height: 6px; }
