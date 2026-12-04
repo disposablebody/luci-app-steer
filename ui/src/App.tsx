@@ -67,6 +67,10 @@ export default function App() {
           ))}
         </nav>
         <div class="sr-rail-foot">
+          <div class="sr-links">
+            <a class="sr-nav-item" href="https://t.me/ssplify" target="_blank" rel="noopener noreferrer"><Icon name="chat" size={18} />Чат в Telegram</a>
+            <a class="sr-nav-item" href="https://pay.cloudtips.ru/p/fb925110" target="_blank" rel="noopener noreferrer"><Icon name="heart" size={18} />Поддержать проект</a>
+          </div>
           <div class="sr-core an-glass">
             <div class="sr-core-label">ядро</div>
             <div>steer {core?.version ?? '—'} · {core ? (core.running ? 'работает' : 'остановлен') : '…'}</div>

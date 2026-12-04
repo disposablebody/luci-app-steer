@@ -436,3 +436,8 @@ button.sr-svc:disabled { cursor: default; }
 .sr-ico.sm.logo svg { width: 64%; height: 64%; }
 .sr-or { display: flex; align-items: center; gap: 10px; color: var(--an-text-muted); font-size: 12px; }
 .sr-or::before, .sr-or::after { content: ''; flex: 1; height: 1px; background: var(--an-glass-border); }
+/* Чат и донаты внизу рельсы — тише разделов */
+.sr-links { display: flex; flex-direction: column; gap: 2px; }
+.sr-links .sr-nav-item { font-size: 13px; padding: 8px 12px; color: var(--an-text-muted); text-decoration: none; border: 0; box-shadow: none; background-image: none; }
+.sr-links .sr-nav-item:hover { color: var(--an-text); }
+.sr-links .sr-nav-item:last-child:hover svg { color: #ff3355; }
