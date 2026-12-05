@@ -5,7 +5,7 @@ import { Icon } from '../icons'
 import { LOGOS } from '../logos'
 import type { Tone } from '../model'
 
-export function Page({ title, sub, actions, children }: { title: string; sub?: ComponentChildren; actions?: ComponentChildren; children: ComponentChildren }) {
+export function Page({ title, sub, actions, children }: { title: ComponentChildren; sub?: ComponentChildren; actions?: ComponentChildren; children: ComponentChildren }) {
   return (
     <>
       <div class="sr-page-head">
@@ -71,6 +71,9 @@ export function Field({ label, hint, children }: { label: ComponentChildren; hin
 export function Group({ label, hint, children }: { label: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
   return <div class="sr-field" role="group" aria-label={typeof label === 'string' ? label : undefined}><span>{label}</span>{children}{hint && <small>{hint}</small>}</div>
 }
+/** Пометка «beta» у ещё обкатываемого (ReCheck). */
+export const Beta = () => <span class="sr-beta">beta</span>
+
 export function Row({ label, hint, children }: { label: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
   return <div class="sr-row"><div class="sr-row-label">{label}{hint && <small>{hint}</small>}</div><div>{children}</div></div>
 }

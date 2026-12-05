@@ -10,7 +10,7 @@ import { Words } from '../ui/Words'
 import { Num } from '../ui/Num'
 import { exitsOf } from './ConnCard'
 import { Countries } from '../ui/Countries'
-import { Block, Btn, Field, Group, Modal, Row, Seg, State, SvcIco, Switch } from '../ui/kit'
+import { Beta, Block, Btn, Field, Group, Modal, Row, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 
 export default function RuleEditor({ index, onBack, onIndex }: { index: number | 'new'; onBack: () => void; onIndex: (i: number) => void }) {
@@ -246,7 +246,7 @@ function Where({ rule, route }: { rule: Obj; index: number; route: RouteCtl }) {
       </div>}
 
       {rt.mode === 'direct' && rcs.length > 0 && <div class="sr-mode-body">
-        <Row label="Обходить DPI через ReCheck" hint="Если сайт не открывается напрямую, ReCheck подберёт и запомнит способ обхода">
+        <Row label={<>Обходить DPI через ReCheck <Beta /></>} hint="Если сайт не открывается напрямую, ReCheck подберёт и запомнит способ обхода">
           <Switch label="Обходить DPI через ReCheck" disabled={!w} on={!!rt.recheck} onChange={(v) => put({ ...rt, recheck: v ? rcs[0] : undefined })} />
         </Row>
       </div>}

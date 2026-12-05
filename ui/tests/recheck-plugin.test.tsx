@@ -13,7 +13,7 @@ async function open(overrides: typeof bridge = {}) {
   const apply = vi.fn(async () => ({ok:true})), forget = vi.fn(async () => ({ok:true})), set = vi.fn()
   setBridge({...bridge, apply, recheck_forget:forget, recheck_set:set, ...overrides})
   sessionStorage.setItem('steer-ui:section','recheck'); render(<App />)
-  await screen.findByRole('heading', {name:'ReCheck'})
+  await screen.findByRole('heading', {name:'ReCheck beta'})
   return {apply, forget, set}
 }
 async function unconnected() {

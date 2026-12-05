@@ -3,7 +3,7 @@ import { rpc, RpcError, type RecheckPreview, type RecheckScope, type RecheckSett
 import { canWrite } from '../store'
 import Plugin, { type OpenRule } from './RecheckPlugin'
 import type { Tone } from '../model'
-import { Block, Btn, Field, Modal, Page, Row, State, Switch, Spin } from '../ui/kit'
+import { Block, Btn, Field, Modal, Page, Row, State, Switch, Spin, Beta } from '../ui/kit'
 import { Select } from '../ui/Select'
 
 const sub = 'ReCheck подбирает и запоминает способ обхода DPI для сайтов, к которым устройства подключаются напрямую через WAN.'
@@ -44,7 +44,7 @@ export function useRecheck(active: boolean) {
 
 export default function Recheck({ data, open }: { data: ReturnType<typeof useRecheck>; open: OpenRule }) {
   const { status, missing, error, refresh } = data
-  return <Page title="ReCheck" sub={sub}>
+  return <Page title={<>ReCheck <Beta /></>} sub={sub}>
     {error && <div class="sr-callout bad" role="alert">{error} <Btn sm onClick={refresh}>Повторить</Btn></div>}
     {missing ? <Block title="ReCheck не установлен"><p class="sr-small sr-sec">Он ставится плагином steer. Когда плагин появится на роутере, здесь можно будет его подключить.</p></Block>
       : status?.mode === 'plugin' ? <Plugin status={status} open={open} refresh={refresh} stale={!!error} />

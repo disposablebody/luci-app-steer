@@ -693,3 +693,7 @@ button.sr-svc:disabled { cursor: default; }
 /* Колонки и пары полей: дети сетки не шире ячейки, иначе поле вылезает за карточку */
 .sr .sr-cols > *, .sr .sr-form-2 > * { min-width: 0; }
 .sr .sr-field input, .sr .sr-field textarea { max-width: 100%; box-sizing: border-box; }
+
+/* «beta» у ReCheck: тихая пилюля в цвет вторичного текста, без акцента — пометка, а не призыв. */
+.sr .sr-beta { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 6px; height: 16px; border-radius: 999px; border: 1px solid var(--an-glass-border); font-size: 10px; font-weight: 500; line-height: 1; letter-spacing: .02em; color: var(--an-text-secondary); vertical-align: middle; }
+.sr .sr-page-title .sr-beta { height: 20px; font-size: 12px; padding: 0 8px; }
