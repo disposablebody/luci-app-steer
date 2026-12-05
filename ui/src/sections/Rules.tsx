@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { rulesUsing } from '../route'
 import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
 import { arr, bytes, catalogServices, forLabel, isConnection, isGenerated, kindLabel, listLabel, outBytes, outState, outTitle, ruleOn, str } from '../model'
@@ -37,7 +38,7 @@ function Board({ open }: { open: (v: RulesView) => void }) {
     <Page title="Правила и VPN" sub="Правила проверяются сверху вниз — срабатывает первое совпавшее" actions={<Explain />}>
       <Block title="Подключения" count={conns.length} actions={w && <Btn sm icon="plus" title="WireGuard, AmneziaWG, VLESS, подписка, группа" onClick={() => open({ page: 'conn', name: null })}>Подключение</Btn>}>
         <div class="sr-grid sr-grid-3">
-          {connsShown.map(([name, o]) => <ConnCard key={name} name={name} o={o} live={st.live} names={conns.map(([n]) => n)} used={rules.filter((r) => str(r.out) === name).length} onOpen={() => open({ page: 'conn', name })} />)}
+          {connsShown.map(([name, o]) => <ConnCard key={name} name={name} o={o} live={st.live} names={conns.map(([n]) => n)} used={rulesUsing(st.draft, name).length} onOpen={() => open({ page: 'conn', name })} />)}
         </div>
         {conns.length > 3 && <button type="button" class="sr-more-row" onClick={() => toggleMore('conns')}><Icon name={more.conns ? 'up' : 'down'} size={14} />{more.conns ? 'Свернуть' : `Показать ещё ${conns.length - 3}`}</button>}
       </Block>

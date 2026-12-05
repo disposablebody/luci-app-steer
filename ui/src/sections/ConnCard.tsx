@@ -2,6 +2,8 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { arr, bytes, kindLabel, outBytes, outState, outTitle, str } from '../model'
 import type { Live, Obj } from '../rpc'
+import { useStore } from '../store'
+import { useNodes, variantCount, variantsText } from '../nodes'
 import { SvcIco, State } from '../ui/kit'
 
 /* Иконка подключения по типу/протоколу — как плитки сервисов ZM. */
@@ -101,7 +103,7 @@ function facts(name: string, o: Obj, live: Live | null): string[] {
   const f: string[] = []
   if (k === 'tunnel') {
     const act = Number(o.active ?? 1)
-    f.push(str(o.subscription) ? 'подписка' : 'узел')
+    if (!str(o.subscription)) f.push('узел')
     if (act > 1) f.push(`пул ${act} узла`)
     if (o.by) f.push(({ site: 'по сайтам', site_client: 'по сайту и устройству' } as Record<string, string>)[str(o.by)] ?? str(o.by))
   }
@@ -113,6 +115,14 @@ function facts(name: string, o: Obj, live: Live | null): string[] {
   if (o.over) f.push(`через ${str(o.over)}`)
   if (s.node) f.push(String(s.node))
   return f.filter(Boolean)
+}
+
+/** Бейдж «N вариантов» у подписки: сколько узлов из неё можно выбрать в правилах. */
+export function VariantsBadge({ name, o }: { name: string; o: Obj }) {
+  const st = useStore()
+  const pending = !!st.files[str(o.subscription) || `sub/${name}`]
+  const n = variantCount(useNodes(name, !!str(o.subscription) && !pending))
+  return n === null ? null : <span class="sr-badge sr-variants-badge" title="Узлы подписки — их выбирают в правилах, в «Куда»">{variantsText(n)}</span>
 }
 
 export function ConnCard({ name, o, live, used, names, onOpen }: { name: string; o: Obj; live: Live | null; used: number; names: string[]; onOpen: () => void }) {
@@ -139,7 +149,7 @@ export function ConnCard({ name, o, live, used, names, onOpen }: { name: string;
           <ExitIp name={name} live={live} />
         </div>
       </div>
-      <div class="sr-conn2-facts">{facts(name, o, live).map((x) => <span key={x}>{x}</span>)}</div>
+      <div class="sr-conn2-facts">{str(o.kind) === 'tunnel' && <VariantsBadge name={name} o={o} />}{facts(name, o, live).map((x) => <span key={x}>{x}</span>)}</div>
       <div class="sr-conn2-traffic">
         <Spark data={r} tone={s.tone} />
         <div class="sr-conn2-rate">

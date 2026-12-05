@@ -2,7 +2,10 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { arr, bytes, isConnection, isGenerated, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
-import { hasMethod, rpc, type NodeInfo, type NodeList, type Obj } from '../rpc'
+import { hasMethod, rpc, type Obj, type SubInfo } from '../rpc'
+import { forgetNodes } from '../nodes'
+import { rulesUsing } from '../route'
+import { VariantsBadge } from './ConnCard'
 import { Block, Btn, Field, Group as Labeled, IconBtn, Page, Row, Seg, Spin, State, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Num } from '../ui/Num'
@@ -101,7 +104,7 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
                 <Field label="Протокол"><Select value={proto} onChange={(e) => setProto((e.target as HTMLSelectElement).value)}>{PROTOCOLS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
                 <Seg value={src} onChange={setSrc} options={[{ v: 'url', label: 'Подписка по ссылке' }, { v: 'links', label: 'Ссылки узлов' }]} />
                 {src === 'url'
-                  ? <Field label="Ссылка на подписку" hint="Роутер скачает её при применении и будет обновлять."><input value={sub} placeholder="https://panel.example.net/sub/…" onInput={(e) => setSub((e.target as HTMLInputElement).value)} /></Field>
+                  ? <Field label="Ссылка на подписку" hint="Роутер скачает её при применении и будет обновлять раз в сутки. Частота — в карточке подключения"><input value={sub} placeholder="https://panel.example.net/sub/…" onInput={(e) => setSub((e.target as HTMLInputElement).value)} /></Field>
                   : <Field label="Ссылки узлов" hint="По одной в строке: vless://, hysteria2://, trojan://, ss://…"><textarea rows={5} class="sr-mono" value={sub} placeholder="vless://…" onInput={(e) => setSub((e.target as HTMLTextAreaElement).value)} /></Field>}
               </>
             )}
@@ -130,7 +133,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
   const set = (k: string, v: unknown) => edit((d) => { const x = d.outputs![name]; if (v === undefined || v === '') delete x[k]; else x[k] = v as never })
   const s = outState(name, o, st.live)
   const b = outBytes(name, st.live)
-  const users = (st.draft?.rules ?? []).filter((r) => str(r.out) === name)
+  const users = rulesUsing(st.draft, name)
   const kind = str(o.kind)
   const others = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x) && !isGenerated(n))
   const remove = () => {
@@ -153,7 +156,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
       </div>
       <div class="sr-cols">
         <div class="sr-stack">
-          <Block title="Подключение">
+          <Block title={<>Подключение{kind === 'tunnel' && <VariantsBadge name={name} o={o} />}</>}>
             <div class="sr-form">
               {kind === 'interface' && (
                 <Field label="Устройство"><Select disabled={!w} value={str(o.device)} onChange={(e) => set('device', (e.target as HTMLSelectElement).value)}>
@@ -165,8 +168,12 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
                 <>
                   <Field label="Протокол"><Select disabled={!w} value={str(o.protocol)} onChange={(e) => set('protocol', (e.target as HTMLSelectElement).value)}>{PROTOCOLS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
                   <SubSource name={name} path={str(o.subscription) || `sub/${name}`} />
-                  <Nodes name={name} o={o} />
-                  <Pool name={name} o={o} />
+                  <SubAuto path={str(o.subscription) || `sub/${name}`} />
+                  <NarrowedNote name={name} o={o} />
+                  <details class="sr-details">
+                    <summary><Icon name="chevron" size={16} />Дополнительно <span class="sr-muted sr-small">— несколько узлов сразу, проверка узлов</span></summary>
+                    <div class="sr-form" style={{ marginTop: 12 }}><Pool name={name} o={o} /></div>
+                  </details>
                 </>
               )}
               {kind === 'interface' && <Obfs name={name} o={o} />}
@@ -320,73 +327,52 @@ function Group({ name, o, others }: { name: string; o: Obj; others: string[] }) 
   )
 }
 
-/** Какие узлы подписки брать: слова в имени узла и конкретные узлы из списка. */
-function Nodes({ name, o }: { name: string; o: Obj }) {
+/* Узлы подписки теперь выбираются в правилах. Старая спека могла сузить саму подписку (nodes, слова, страны) —
+ * тогда и в правилах видна только часть: сказать об этом и дать вернуть все варианты. */
+const NARROW_KEYS = ['nodes', 'only_name', 'exclude_name', 'only', 'exclude']
+function NarrowedNote({ name, o }: { name: string; o: Obj }) {
+  const keys = NARROW_KEYS.filter((k) => Array.isArray(o[k]) ? (o[k] as unknown[]).length > 0 : o[k] !== undefined)
+  if (!keys.length) return null
+  const what = [Array.isArray(o.nodes) && o.nodes.length ? 'выбранные узлы' : '', (o.only_name || o.only) ? 'фильтр «только»' : '', (o.exclude_name || o.exclude) ? 'фильтр «кроме»' : ''].filter(Boolean)
+  return (
+    <div class="sr-callout">
+      <p class="sr-small">Подписка сужена: {what.join(', ')}. Так её настраивали раньше — теперь варианты выбираются в правилах, в «Куда».</p>
+      {canWrite() && <div style={{ marginTop: 8 }}><Btn sm onClick={() => edit((d) => { for (const k of NARROW_KEYS) delete d.outputs![name][k] })}>Брать все варианты</Btn></div>}
+    </div>
+  )
+}
+
+/** Автообновление подписки: как часто роутер скачивает её заново (бэкенд subs / sub_set / sub_refresh). */
+const EVERY: { v: string; label: string }[] = [{ v: '0', label: 'Выкл' }, { v: '21600', label: '6 ч' }, { v: '43200', label: '12 ч' }, { v: '86400', label: 'Сутки' }]
+function SubAuto({ path }: { path: string }) {
   const st = useStore()
   const w = canWrite()
-  const feats = st.live?.status?.features ?? []
-  const set = (k: string, v: unknown) => edit((d) => { const x = d.outputs![name]; if (v === undefined || (Array.isArray(v) && !v.length)) delete x[k]; else x[k] = v as never })
-  const [list, setList] = useState<NodeList | null>(null)
-  const [open, setOpen] = useState(false)
-  const pendingSub = !!st.files[str(o.subscription) || `sub/${name}`]
-  useEffect(() => {
-    if (!open || !hasMethod('nodes') || pendingSub) return
-    let live = true
-    rpc.nodes(name).then((r) => { if (live) setList(r) }).catch((e) => { if (live) setList({ ok: false, message: e instanceof Error ? e.message : String(e) }) })
-    return () => { live = false }
-  }, [open, name, pendingSub, st.live?.status?.outputs?.[name] ? 1 : 0])
-  const picked = (o.nodes as (number | string)[] | undefined) ?? []
-  const byName = feats.includes('node_names')
-  const isOn = (n: NodeInfo) => picked.includes(byName ? n.name : n.index) || picked.includes(n.name) || picked.includes(n.index)
-  const toggle = (n: NodeInfo) => {
-    const key = byName ? n.name : n.index
-    const rest = picked.filter((p) => p !== n.name && p !== n.index)
-    set('nodes', isOn(n) ? rest : [...rest, key])
+  const pending = st.files[path]
+  const [info, setInfo] = useState<SubInfo | null | undefined>(undefined)
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState('')
+  const load = () => rpc.subs().then((r) => setInfo(r.items.find((x) => x.path === path) ?? null)).catch(() => setInfo(null))
+  useEffect(() => { if (hasMethod('subs')) void load(); else setInfo(null) }, [path, pending ? 1 : 0])
+  if (!hasMethod('subs')) return <p class="sr-small sr-muted">Автообновление подписки появится с обновлением панели на роутере.</p>
+  if (pending) return <p class="sr-small sr-muted">Автообновление включится после «Сохранить и применить»: раз в сутки, частоту можно поменять здесь же.</p>
+  if (info === undefined) return <Spin />
+  if (!info?.known) return <p class="sr-small sr-muted">Роутер не знает ссылку этой подписки — обновлять нечем. Вставьте ссылку заново выше: дальше она будет обновляться сама.</p>
+  const every = String(info.every ?? 0)
+  const run = async (what: string, f: () => Promise<unknown>) => {
+    setBusy(what); setMsg('')
+    try { await f(); await load() } catch (e) { setMsg(e instanceof Error ? e.message : String(e)) } finally { setBusy('') }
   }
-  const onlyName = arr(o.only_name)
-  const exName = arr(o.exclude_name)
-  const words = [...onlyName]
-  const [q, setQ] = useState('')
-  const plug = ((st.live?.status?.outputs?.[name] as Obj | undefined)?.plugin as Obj | undefined)?.state as Obj | undefined
-  const activeIdx = new Set(((plug?.active as Obj[] | undefined) ?? []).map((a) => Number(a.index)))
-  const label = (n: NodeInfo) => n.name || `Узел ${n.index + 1}`
-  const shown = (list?.nodes ?? []).filter((n) => (!words.length || hasWord(n.name, words)) && (!q || hasWord(label(n) + ' ' + (n.cc ?? '') + ' ' + (n.type ?? ''), [q])))
-  const pickedFirst = [...shown.filter(isOn), ...shown.filter((n) => !isOn(n))]
+  const when = info.at ? new Date(info.at * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
   return (
     <div class="sr-form">
-      <div class="sr-form-2">
-        {feats.includes('node_only_name') && <Words label="Только со словами"  value={onlyName} disabled={!w} placeholder="Мобильный, LTE…" hint="В имени узла подписки. Пусто — любые" onChange={(v) => set('only_name', v)} />}
-        {feats.includes('exclude') && <Words label="Кроме слов"  value={exName} disabled={!w} placeholder="Россия, Тест…" hint="Такие узлы не берутся никогда" onChange={(v) => set('exclude_name', v)} />}
+      <Labeled label="Обновлять подписку">
+        <Seg full value={every} disabled={!w || !!busy} onChange={(v) => run('set', () => rpc.subSet(path, Number(v)))} options={EVERY} />
+      </Labeled>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span class="sr-small sr-muted">{info.host ? `${info.host} · ` : ''}{when ? `скачана ${when}` : 'ещё не скачивалась'}{info.ok === false ? ` — ошибка: ${info.message || info.code || 'не скачалась'}` : ''}</span>
+        {w && <Btn sm disabled={!!busy} onClick={() => run('now', async () => { const r = await rpc.subRefresh(path); for (const n of info.outputs) forgetNodes(n); if ((r as { ok?: boolean; message?: string }).ok === false) throw new Error((r as { message?: string }).message || 'не скачалась') })}>{busy === 'now' ? 'Обновляю…' : 'Обновить сейчас'}</Btn>}
       </div>
-      <details class="sr-details" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-        <summary><Icon name="chevron" size={16} />Узлы подписки <span class="sr-muted sr-small">— {picked.length ? `выбрано ${picked.length}` : 'любой рабочий'}</span></summary>
-        <div style={{ marginTop: 12 }}>
-          {pendingSub ? <p class="sr-small sr-muted">Подписка скачается при применении — потом здесь появятся её узлы.</p>
-            : !hasMethod('nodes') ? <p class="sr-small sr-muted">Список узлов появится с обновлением панели на роутере.</p>
-            : !list ? <Spin />
-            : list.ok === false ? <p class="sr-small sr-muted">{list.code === 'no_subscription' ? 'Подписка ещё не скачана — нажмите «Сохранить и применить».' : list.message}</p>
-            : <>
-              <p class="sr-small sr-sec" style={{ marginBottom: 8 }}>Отметьте узлы — туннель будет держаться только их. Ничего не отмечено — первый рабочий. Узлов: {list.usable ?? 0}{list.skipped ? `, ещё ${list.skipped} не подходят` : ''}.</p>
-              {(list.nodes?.length ?? 0) > 8 && <input class="sr-nodes-q" value={q} placeholder="Найти: страна, слово, tcp…" onInput={(e) => setQ((e.target as HTMLInputElement).value)} />}
-              {!byName && <p class="sr-small sr-muted" style={{ marginBottom: 8 }}>Ядро роутера помнит узлы по номеру: после обновления подписки выбор может съехать.</p>}
-              <div class="sr-pick sr-nodes">
-                {pickedFirst.map((n) => {
-                  const on = isOn(n)
-                  return (
-                    <div key={n.index} class={`sr-pick-row${on ? ' on' : ''}`}>
-                      <button type="button" role="checkbox" aria-checked={on} disabled={!w} onClick={() => toggle(n)}>
-                        <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
-                        <span class={n.name ? '' : 'sr-muted'}>{label(n)}{!n.name && n.cc ? ` · ${n.cc}` : ''}</span>
-                        <span class="sr-pick-meta sr-small">{activeIdx.has(n.index) && <span class="sr-badge">сейчас</span>}<span class="sr-muted">{n.excluded ? 'исключён словами' : n.type}</span></span>
-                      </button>
-                    </div>
-                  )
-                })}
-                {!pickedFirst.length && <span class="sr-muted sr-small">Ничего не нашлось.</span>}
-              </div>
-            </>}
-        </div>
-      </details>
+      {msg && <p role="alert" class="sr-small sr-callout bad">{msg}</p>}
     </div>
   )
 }

@@ -110,6 +110,7 @@ const rc: RecheckStandalone = {
 const rcAbsent = () => rcMode === 'absent'
 const rcUnsupported = {ok:false,code:'unsupported',message:'В режиме плагина используйте спеку.'}
 const rcMissing = { ok: false, code: 'not_installed', message: 'ReCheck не установлен. Он ставится плагином steer' }
+let subEvery = 86400
 export const bridge: Bridge = {
   write_access: async () => ({ access: true }),
   recheck_status: async () => rcAbsent() ? rcMissing : plugins.recheck ? { ok:true, mode:'plugin', outputs:rcOutputs() } : { ok: true, ...rc, queued: rc.queued += rc.running ? 7 : 0, watched: rc.watched += rc.running ? 2 : 0 },
@@ -163,6 +164,9 @@ export const bridge: Bridge = {
   },
   fetch_lists: async () => { await wait(800); return { ok: true, updated: 3, failed: [] } },
   engine: async () => ({ ok: true, running: true }),
+  subs: async () => ({ ok: true, items: [{ path: 'sub/stresskvn', outputs: ['nl'], known: true, host: 'panel.example.net/…', every: subEvery, at: Math.floor(Date.now() / 1000) - 3 * 3600, ok: true, nodes: 6 }] }),
+  sub_set: async (a) => { subEvery = Number(a?.every ?? 0); return { ok: true } },
+  sub_refresh: async () => ({ ok: true, changed: false, nodes: 6 }),
   nodes: async () => ({ ok: true, usable: 6, skipped: 1, nodes: ['🇳🇱 Амстердам', '🇩🇪 Франкфурт', '🇫🇮 Хельсинки', '🇷🇺 📱 Мобильный #4', '🇵🇱 📱 Мобильный #9', '🇳🇱 ⚡️ Быстрые до 1 Гбит'].map((name, index) => ({ index, name, cc: name.slice(0, 4).includes('🇳🇱') ? 'NL' : '', type: 'ws', security: 'tls' })) }),
   select: async (a) => { const g = String(a?.group); if (a?.auto) delete pins[g]; else pins[g] = String(a?.member); return { ok: true } },
   plugin_install: async (a) => { pjob = { id: 'j' + Date.now(), plugin: String(a?.id), verb: 'install', polls: 0 }; return { ok: true, job: pjob.id } },

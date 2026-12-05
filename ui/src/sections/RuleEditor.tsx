@@ -1,9 +1,11 @@
+import { Fragment } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { CATEGORIES, arr, narrowOf, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
 import { hasMethod, rpc, type Obj, type Spec } from '../rpc'
-import { connections, fitsLatency, matchesWords, recheckOutputs, routeOf, setRoute, type Mode, type Route } from '../route'
+import { connections, ensureLoc, fitsLatency, isLocation, locBase, locName, matchesWords, recheckOutputs, routeOf, setRoute, type Mode, type Route } from '../route'
+import { useNodes, variantCount, variantsText } from '../nodes'
 import { Words } from '../ui/Words'
 import { Num } from '../ui/Num'
 import { exitsOf } from './ConnCard'
@@ -135,6 +137,18 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
     const weights = rt.mode === 'bal' ? members.map((m) => rt.weights[rt.members.indexOf(m)] ?? 1) : []
     put({ ...rt, members, weights })
   }
+  /* Вариант подписки: отметка заводит служебное подключение `loc_…` с одним узлом (одна правка черновика). */
+  const toggleLoc = (base: string, node: string | number) => {
+    const b = getStore().draft?.outputs?.[base]
+    if (!w || !b) return
+    const name = locName(b, node)
+    const on = rt.members.includes(name)
+    const members = on ? rt.members.filter((x) => x !== name) : [...rt.members, name]
+    const weights = rt.mode === 'bal' ? members.map((m) => rt.weights[rt.members.indexOf(m)] ?? 1) : []
+    const n = { ...rt, members, weights }
+    setRt(n)
+    edit((d) => { if (!on) ensureLoc(d, base, node); setRoute(d, index, n, tagsInCore) })
+  }
   const candidates = conns.filter(([, o]) => rt.mode !== 'fast' || fitsLatency(o))
   const autoList = conns.filter(([n, o]) => str(o.kind) !== 'tgws' && fitsLatency(o) && matchesWords(n, o, rt.tags))
   const modes: { v: Mode; title: string; hint: string }[] = [
@@ -146,7 +160,7 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
     { v: 'block', title: 'Блок', hint: 'Соединения не пропускаются' },
   ]
   const rcs = recheckOutputs(spec)
-  const choose = (v: Mode) => put({ ...rt, mode: v, members: ['fast', 'bal', 'manual'].includes(v) ? rt.members.filter((n) => conns.some(([c, o]) => c === n && (v !== 'fast' || fitsLatency(o)))) : rt.members })
+  const choose = (v: Mode) => put({ ...rt, mode: v, members: ['fast', 'bal', 'manual'].includes(v) ? rt.members.filter((n) => isLocation(n) || conns.some(([c, o]) => c === n && (v !== 'fast' || fitsLatency(o)))) : rt.members })
   return (
     <Block title="Куда — через что пустить">
       <div class="sr-modes" role="radiogroup" aria-label="Куда">
@@ -181,11 +195,13 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
             const on = rt.members.includes(name)
             const os = outState(name, o, st.live)
             const i = rt.members.indexOf(name)
+            const sub = str(o.kind) === 'tunnel' && !!str(o.subscription)
             return (
-              <div key={name} class={`sr-pick-row${on ? ' on' : ''}`}>
+              <Fragment key={name}>
+              <div class={`sr-pick-row${on ? ' on' : ''}`}>
                 <button type="button" role="checkbox" aria-checked={on} disabled={!w} onClick={() => toggle(name)}>
                   <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
-                  <span>{outTitle(name, o)}</span><span class="sr-badge">{kindLabel(o)}</span>
+                  <span>{outTitle(name, o)}{sub && <span class="sr-muted"> — любой вариант</span>}</span><span class="sr-badge">{kindLabel(o)}</span>
                   <span class="sr-pick-meta"><State tone={os.tone} text={os.text} /></span>
                 </button>
                 {rt.mode === 'bal' && on && rt.members.length > 1 && (
@@ -196,6 +212,8 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
                   </span>
                 )}
               </div>
+              {sub && <Variants base={name} o={o} members={rt.members} disabled={!w} onToggle={(node) => toggleLoc(name, node)} />}
+              </Fragment>
             )
           })}
           {!candidates.length && <span class="sr-muted sr-small">Нет подходящих подключений. Добавьте его на доске.</span>}
@@ -216,6 +234,52 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
       {isGenerated(cur) && (rt.mode === 'auto' || rt.mode === 'fast' || rt.mode === 'manual') && <LivePick group={cur} manual={rt.mode === 'manual'} />}
       {cur && !isGenerated(cur) && outState(cur, spec?.outputs?.[cur], st.live).tone === 'bad' && <p class="sr-callout" style={{ marginTop: 10 }}>{spec?.outputs?.[cur]?.kind === 'recheck' ? 'Выход ReCheck не работает. Поведение при сбое зависит от настроек его очередей.' : 'Это подключение сейчас не отвечает — трафик правила не пойдёт, пока оно не поднимется.'}</p>}
     </Block>
+  )
+}
+
+/** Варианты подписки в «Куда»: отметить конкретные узлы вместо подписки целиком. */
+function Variants({ base, o, members, disabled, onToggle }: { base: string; o: Obj; members: string[]; disabled: boolean; onToggle: (node: string | number) => void }) {
+  const st = useStore()
+  const picked = members.filter((m) => isLocation(m) && locBase(st.draft, st.draft?.outputs?.[m]) === base)
+  const [open, setOpen] = useState(picked.length > 0)
+  const [q, setQ] = useState('')
+  const pending = !!st.files[str(o.subscription) || `sub/${base}`]
+  const list = useNodes(base, open && !pending)
+  const byName = (st.live?.status?.features ?? []).includes('node_names')
+  const n = variantCount(list)
+  const nodes = (list?.nodes ?? []).filter((x) => !x.excluded)
+  const label = (x: { name: string; index: number }) => x.name || `Узел ${x.index + 1}`
+  const shown = nodes.filter((x) => !q || (label(x) + ' ' + (x.cc ?? '')).toLowerCase().includes(q.toLowerCase()))
+  return (
+    <details class="sr-details sr-variants" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary><Icon name="chevron" size={16} />Варианты<span class="sr-muted sr-small"> — {picked.length ? `выбрано ${picked.length}` : 'выбрать конкретные'}{n !== null ? ` из ${n}` : ''}</span></summary>
+      <div class="sr-variants-body">
+        {pending ? <p class="sr-small sr-muted">Подписка скачается при применении — потом здесь появятся её варианты.</p>
+          : !hasMethod('nodes') ? <p class="sr-small sr-muted">Список вариантов появится с обновлением панели на роутере.</p>
+          : !list ? <p class="sr-small sr-muted">Загружаю варианты…</p>
+          : list.ok === false ? <p class="sr-small sr-muted">{list.code === 'no_subscription' ? 'Подписка ещё не скачана — нажмите «Сохранить и применить».' : list.message}</p>
+          : <>
+            {nodes.length > 8 && <input class="sr-nodes-q" value={q} placeholder="Найти: страна, слово…" onInput={(e) => setQ((e.target as HTMLInputElement).value)} />}
+            {!byName && <p class="sr-small sr-muted" style={{ marginBottom: 8 }}>Ядро роутера помнит узлы по номеру: после обновления подписки выбор может съехать.</p>}
+            <div class="sr-pick sr-nodes">
+              {shown.map((x) => {
+                const key = byName ? x.name : x.index
+                const on = members.includes(locName(o, key))
+                return (
+                  <div key={x.index} class={`sr-pick-row${on ? ' on' : ''}`}>
+                    <button type="button" role="checkbox" aria-checked={on} disabled={disabled} onClick={() => onToggle(key)}>
+                      <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
+                      <span class={x.name ? '' : 'sr-muted'}>{label(x)}</span>
+                      <span class="sr-pick-meta sr-small sr-muted">{[x.cc, x.type].filter(Boolean).join(' · ')}</span>
+                    </button>
+                  </div>
+                )
+              })}
+              {!shown.length && <span class="sr-muted sr-small">Ничего не нашлось.</span>}
+            </div>
+          </>}
+      </div>
+    </details>
   )
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { rpc, RpcError, type Catalog, type FileOp, type Live, type Spec, type State } from './rpc'
 import { clone, diff } from './diff'
 import { syncGenerated } from './route'
+import { forgetNodes } from './nodes'
 import { recheckDraftError } from './recheckConfig'
 import { mixedRule } from './model'
 
@@ -92,6 +93,7 @@ export async function apply() {
   set({ applying: true, applyError: null })
   try {
     const r = await rpc.apply(s.state.rev, patch, files)
+    forgetNodes()
     set({ applying: false, files: {}, flash: r.warn || 'Применено' })
     await load()
     setTimeout(() => set({ flash: null }), 3500)
