@@ -2,6 +2,15 @@
 # NDJSON protocol fixture for the actual platform adapter. Never touches host networking.
 set -eu
 case "$1" in
+ help) test "$2" = sub-fetch && test -f "$FIX/has-sub-fetch" || exit 2; echo 'steer sub-fetch';;
+ sub-fetch)
+    test "$#" = 6 && test "$3" = --out && test "$5" = --info || exit 2
+    echo fetch >>"$FIX/fetches"
+    # Model the plugin replacing its destination and returning secrets on both paths.
+    echo "$2" >&2; echo "$2" > "$6"; echo "$2" > "$4.hdr"
+    cp "$FIX/body" "$4.tmp"; mv "$4.tmp" "$4"
+    if [ -f "$FIX/bad-sub" ] || { [ -f "$FIX/bad-second" ] && [ "${2%2}" != "$2" ]; }; then printf '{"ok":false,"url":"%s"}\n' "$2"; exit 1; fi
+    printf '{"ok":true,"url":"%s","usable":3,"hwid":"private"}\n' "$2";;
  spec) test "$2 $3 $4 $5" = "source --json --spec $FIX/spec.yaml"; cat "$5";;
  recheck-info|recheck-forget)
     test "$#" = 2 || exit 3
@@ -30,7 +39,7 @@ case "$1" in
  warp-action) test "$1" = cf; cat >"$FIX/last-warp"; out='{\"ok\":true,\"phase\":\"queued\"}';;
  warp-status) test "$1" = cf; out='{\"ok\":true,\"phase\":\"ready\"}';;
  warp-job) test $# = 2; out='{\"ok\":true,\"phase\":\"done\"}';;
- reload) [ ! -f "$FIX/lost-reload" ] || exit 1; if [ -f "$FIX/reject-reload" ]; then code=2; stderr=rejected; fi;; *) exit 2;; esac
+ reload) echo hit >>"$FIX/reloads"; [ ! -f "$FIX/lost-reload" ] || exit 1; if [ -f "$FIX/reject-reload" ]; then code=2; stderr=rejected; fi;; *) exit 2;; esac
  printf '{"v":1,"cmd":"%s","code":%s,"stdout":"%s","stderr":"%s"%s}\n' "$cmd" "$code" "$out" "$stderr" "$extra"; [ "$code" = 0 ];;
  enabled) exit 0;; running) test ! -f "$FIX/stopped";;
  start|stop|restart) if [ "$1" = stop ]; then touch "$FIX/stopped"; else rm -f "$FIX/stopped"; fi; echo "$1" >"$FIX/engine";; *) exit 2;; esac

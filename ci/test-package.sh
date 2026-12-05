@@ -44,9 +44,11 @@ PY
     esac
     grep -Fxq '/etc/init.d/steer-ui-firewall start' "$tmp/postinst"
     grep -Fxq 'set -- remove' "$tmp/postrm"
-    diff -u <(sed '1,/^set -- remove$/d' "$tmp/postrm") <(tail -n +2 "$payload/usr/libexec/steer-ui-fw-zone")
+    grep -Fxq '/usr/libexec/steer-ui-sub-cron install || exit 1' "$tmp/postinst"
+    diff -u <(sed -n '/^($/,/^)$/{ /^($/d; /^)$/d; p; }' "$tmp/postrm") <(tail -n +2 "$payload/usr/libexec/steer-ui-sub-cron")
+    diff -u <(sed '1,/^)$/d; /^set -- remove$/d' "$tmp/postrm") <(tail -n +2 "$payload/usr/libexec/steer-ui-fw-zone")
     [[ $(readlink "$payload/etc/rc.d/S99steer-ui-firewall") == ../init.d/steer-ui-firewall ]]
-    for exe in etc/init.d/steer-ui-firewall usr/libexec/steer-ui-fw-{zone,sync}; do test -x "$payload/$exe"; done
+    for exe in etc/init.d/steer-ui-firewall usr/libexec/steer-ui-fw-{zone,sync} usr/libexec/steer-ui-sub-{refresh,cron}; do test -x "$payload/$exe"; done
     for dep in $STEER_DEPENDS; do grep -Fxq "$dep" <<< "$dependencies"; done
     (cd "$payload" && find . -mindepth 1 ! -type d -printf '%P\n' | sort) > "$tmp/files"
     diff -u "$repo/tests/package-files.txt" "$tmp/files"
@@ -60,8 +62,8 @@ assert all(p.read_bytes()[:4] != b'\x7fELF' for p in files)
 groups = json.loads((share / 'rpcd/acl.d/luci-app-steer.json').read_text())
 acl = groups['luci-app-steer']
 assert set(groups) == {'luci-app-steer'}
-assert acl['read'] == {'ubus': {'steer-ui': ['state', 'live', 'diag', 'nodes', 'explain', 'dns_log', 'catalog', 'plugin_get', 'plugin_job', 'warp', 'recheck_status', 'recheck_catalog']}}
-assert acl['write'] == {'ubus': {'steer-ui': ['apply', 'warp', 'plugin_set', 'plugin_install', 'plugin_remove', 'fetch_lists', 'engine', 'select', 'recheck_set', 'recheck_forget']}}
+assert acl['read'] == {'ubus': {'steer-ui': ['state', 'live', 'diag', 'nodes', 'subs', 'explain', 'dns_log', 'catalog', 'plugin_get', 'plugin_job', 'warp', 'recheck_status', 'recheck_catalog']}}
+assert acl['write'] == {'ubus': {'steer-ui': ['apply', 'warp', 'plugin_set', 'plugin_install', 'plugin_remove', 'fetch_lists', 'sub_set', 'sub_refresh', 'engine', 'select', 'recheck_set', 'recheck_forget']}}
 menu = json.loads((share / 'luci/menu.d/luci-app-steer.json').read_text())
 assert menu['admin/services/steer']['depends']['acl'] == ['luci-app-steer']
 PY

@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {decode,fail,local_text,safe_rel,https,MiB} from 'steer_ui.platform';
-import {transaction} from 'steer_ui.apply';
+import {transaction} from 'steer_ui.files';
 const manifest='https://github.com/splify2/splify2-lists/releases/latest/download/lists.json';
 const groups={video:/youtube|netflix|twitch|tiktok|vimeo/,social:/facebook|instagram|twitter|reddit/,messengers:/telegram|whatsapp|discord|signal|viber/,ai:/openai|chatgpt|anthropic|gemini|claude/,games:/steam|xbox|playstation|blizzard|roblox|riot|games/,cloud:/cloud|amazon|azure|digitalocean/};
 function category(r) {

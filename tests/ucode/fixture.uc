@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import {adapter} from 'steer_ui.platform';
 import {api} from 'steer_ui.api';
 export const base=getenv('FIX'), cli=getenv('FAKE_STEER');
-export const p=adapter({base,cli,seed:base+'/seed',runtime:base+'/run',jobSeconds:2,init:cli,sha:'/usr/bin/sha256sum',owner:fs.stat(base).uid,curl:getenv('FAKE_CURL'),plugins:base+'/manifests'});
+export const p=adapter({base,cli,seed:base+'/seed',runtime:base+'/run',jobSeconds:2,init:cli,sha:'/usr/bin/sha256sum',owner:fs.stat(base).uid,cron:base+'/cron-helper',curl:getenv('FAKE_CURL'),plugins:base+'/manifests'});
 p.packages=()=>({installed:false}); p.objects=()=>[]; p.residue=()=>false;
 p.devices=()=>({wg0:{up:true,type:'wireguard'}});
 p.leases=()=>'0 aa:bb:cc:dd:ee:ff 192.0.2.1 * tag\n1 11:22:33:44:55:66 192.0.2.2 old x';

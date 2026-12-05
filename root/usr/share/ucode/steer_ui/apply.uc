@@ -1,6 +1,8 @@
 'use strict';
 import * as fs from 'fs';
 import {MiB,decode,fail,safe_rel,https} from 'steer_ui.platform';
+import {transaction,put} from 'steer_ui.files';
+import {sub_store,sub_refs,record,stage_store} from 'steer_ui.subs';
 import {active_job} from 'steer_ui.plugin_jobs';
 import {coexist,mode,source} from 'steer_ui.read';
 
@@ -62,37 +64,6 @@ export function permitted(p) {
 function path_ok(rel) {
     return safe_rel(rel) && match(rel,/^(lists|awg|xsteer|sub)\//) && rel!='lists/lists.json';
 };
-export function put(path,data) {
-    const fp=fs.open(path,'we',384); if (!fp) return false;
-    const ok=fp.write(data)===length(data); return fp.close() && ok;
-};
-// All scratch files live on the destination filesystem. Hold a hard link to each
-// old inode until a definitive apply reply. Missing old file means unlink on undo.
-export function transaction(p) {
-    const dirs=[], temps=[], rows=[];
-    function scratch(dir) { const f=p.temp(dir); if (!f) die('io'); push(temps,f); return f; }
-    function stage(rel) {
-        const dst=p.target(rel,dirs); if (!dst) die('file');
-        const dir=fs.dirname(dst), tmp=scratch(dir);
-        let old=null;
-        if (fs.lstat(dst)) { old=scratch(dir); if (!p.link(dst,old)) die('io'); }
-        const row={dst,tmp,old,rel,installed:false}; push(rows,row); return row;
-    }
-    function undo() {
-        let ok=true;
-        for (let i=length(rows)-1;i>=0;i--) {
-            const r=rows[i]; if (!r.installed) continue;
-            if (!(r.old ? fs.rename(r.old,r.dst) : fs.unlink(r.dst))) ok=false;
-        }
-        return ok;
-    }
-    return {stage,scratch,rows,undo, install:r=>{
-        if (p.target(r.rel)!=r.dst || !fs.rename(r.tmp,r.dst)) die('io'); r.installed=true;
-    }, clean:()=>{
-        for (let f in temps) fs.unlink(f);
-        for (let i=length(dirs)-1;i>=0;i--) fs.rmdir(dirs[i]);
-    }};
-};
 function staged_refs(x,paths) {
     if (type(x)=='string') return paths[x] ?? x;
     if (type(x)=='array') return map(x,v=>staged_refs(v,paths));
@@ -112,7 +83,10 @@ export function apply(p,a) {
         if (p.rev()!==rev) return conflict();
         const tree=patch_tree(src.text,a.patch), body=tree.encode(tree.data), files=a.files ?? [];
         if (length(body)>MiB || type(files)!='array' || length(files)>32) return error('file');
-        if (!length(a.patch) && !length(files)) return {ok:true,rev};
+        const db=sub_store(p), refs=sub_refs(tree.data);
+        let dirty=false;
+        for (let path in keys(db)) if (!(path in refs)) { delete db[path]; dirty=true; }
+        if (!length(a.patch) && !length(files) && !dirty) return {ok:true,rev};
         const tx=transaction(p), paths={}, seen={}, deadline=time()+20, marker=p.base+'/.steer-ui-pending';
         let marked=false, uncertain=false, result;
         try {
@@ -123,9 +97,22 @@ export function apply(p,a) {
                 if ('text' in f && (type(f.text)!='string' || length(f.text)>MiB)) die('file');
                 if ('url' in f && index(f.path,'lists/')===0 && fs.lstat(p.target(f.path) ?? '')?.type=='file') continue;
                 const r=tx.stage(f.path);
-                if ('text' in f) { if (!put(r.tmp,f.text)) die('io'); }
+                if ('text' in f) {
+                    if (!put(r.tmp,f.text)) die('io');
+                    if (f.path in db) { delete db[f.path]; dirty=true; }
+                } else if (index(f.path,'sub/')===0) {
+                    const fetched=p.subDownload(f.url,r.tmp,deadline-time()); if (!fetched) die('download');
+                    if (f.path in refs) { record(db,f.path,f.url,fetched.nodes); dirty=true; }
+                }
                 else if (!p.download(f.url,r.tmp,deadline-time())) die('download');
                 paths[f.path]=paths['./'+f.path]=paths[r.dst]=r.tmp;
+            }
+            if (dirty) {
+                const metadata=stage_store(tx,db);
+                if (!length(a.patch) && !length(files)) {
+                    if (p.rev()!==rev) die('conflict');
+                    tx.install(metadata); tx.clean(); return {ok:true,rev};
+                }
             }
             const s=tx.stage('spec.yaml'); if (!s.old || !put(s.tmp,body)) die('io');
             let checkFile=s.tmp;

@@ -2,7 +2,9 @@
 import * as fs from 'fs';
 import {reads,plugins,source,mode,core_error} from 'steer_ui.read';
 import {fail,decode,local_text} from 'steer_ui.platform';
-import {apply,locked,transaction,put,error} from 'steer_ui.apply';
+import {apply,locked,error} from 'steer_ui.apply';
+import {transaction,put} from 'steer_ui.files';
+import {subs,sub_set,refresh} from 'steer_ui.subs';
 import {catalog,fetch_lists} from 'steer_ui.catalog';
 import {start_job,plugin_job} from 'steer_ui.plugin_jobs';
 function bad() { return fail('invalid_args','Проверьте параметры запроса.'); }
@@ -87,16 +89,25 @@ function warp(p,cmd,args) {
     if (v.code!==0 || !reply.ok) return {...fail(reply.error?.code ?? 'warp','Плагин WARP отклонил запрос.',reply.error?.message),reply};
     return {ok:true,reply};
 }
+// The cron worker shares apply's nonblocking flock, plugin-job and mode checks.
+export function scheduled(p) {
+    if (!fs.lstat(p.base+'/ui-subs.json')) return {ok:true,changed:0};
+    return locked(p,()=>{
+        const s=source(p); return mode(p,s)[0]=='write' ? refresh(p,s.spec,null,s.rev) : error('readonly');
+    });
+};
 export function api(p) {
     const r=reads(p);
     function write(fn,pluginStart) { return locked(p,()=>{
-        const s=source(p); return mode(p,s)[0]=='write' ? fn(s.spec) : error('readonly');
+        const s=source(p); return mode(p,s)[0]=='write' ? fn(s.spec,s.rev) : error('readonly');
     },pluginStart); }
     return {...r,select:a=>write(spec=>select_member(p,spec,a)),plugin_job:a=>plugin_job(p,a),
         plugin_install:a=>write(spec=>start_job(p,spec,'install',a.id),true),
         plugin_remove:a=>write(spec=>start_job(p,spec,'remove',a.id),true),
         catalog:()=>catalog(p),plugin_get:a=>settings(p,a.id),apply:a=>apply(p,a),
         warp:a=>a.cmd=='action' ? write(()=>warp(p,a.cmd,a.args ?? {})) : warp(p,a.cmd,a.args ?? {}),
+        subs:()=>{ const s=source(p); return s.spec ? subs(p,s.spec) : fail('no_source',s.spec_error); },
+        sub_set:a=>write(spec=>sub_set(p,spec,a)), sub_refresh:a=>write((spec,rev)=>refresh(p,spec,a ?? {},rev)),
         fetch_lists:()=>write(spec=>fetch_lists(p,spec)),plugin_set:a=>write(()=>set_plugin(p,a)),
         engine:a=>index(['start','stop','restart'],a.action)<0 ? bad() : write(()=>{
             const running=p.engine('running')===0;

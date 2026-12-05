@@ -13,9 +13,10 @@ function quote(s) {
 };
 // All executable names/options are chosen by the adapter. Every word, including
 // a subscription URL, is independently quoted; no shell source comes from ubus.
-function run(argv, input, seconds, fileLimit, stdoutOnly) {
+function run(argv, input, seconds, fileLimit, stdoutOnly, privateFiles) {
     let cmd = join(' ', map(argv, quote));
     if (fileLimit) cmd = 'ulimit -f 16384 || exit 1; exec ' + cmd;
+    if (privateFiles) cmd = 'umask 077; exec ' + cmd;
     const proc = fs.popen('exec /usr/bin/timeout -k 1 ' + (seconds ?? 5) + ' /bin/sh -c ' + quote(cmd) + ' <' + quote(input ?? '/dev/null') + (stdoutOnly ? ' 2>/dev/null' : ' 2>&1'), 'r');
     if (!proc) return {code:-1};
     const text = proc.read(MiB+1), code = proc.close();
@@ -96,6 +97,12 @@ export function adapter(opts) {
         return v?.v===1 && v.cmd===cmd && type(v.code)=='int' &&
             (v.code===0 ? r.code===0 : r.code===1 || r.code===v.code) ? v : null;
     }
+    function download(url,tmp,seconds) {
+        if (!https(url) || seconds<1) return false;
+        const r=run([opts?.curl ?? '/usr/bin/curl','-q','--globoff','-fsSL','--proto','=https','--proto-redir','=https','--max-redirs','4','--max-time',''+seconds,'--max-filesize','8388608','-o',tmp,'--',url],null,seconds+1,true);
+        const st=fs.lstat(tmp);
+        return r.code===0 && st?.type=='file' && st.size>0 && st.size<=8*MiB;
+    }
     return {base,cli,target,temp,sha,ctl,owner,seed:opts?.seed ?? '/usr/share/steer/seed',
         runtime:opts?.runtime ?? '/tmp/steer-ui-plugins', jobSeconds:opts?.jobSeconds ?? 600,
         searchView:dir=>run(['/usr/bin/env','STEER_PLUGIN_ETC='+dir,'STEER_PLUGIN_RUN='+dir+'/cache',cli,'plugin','search','--json']),
@@ -124,11 +131,23 @@ export function adapter(opts) {
             if (fp?.lock(wait ? 'x' : 'xn')) return fp;
             fp?.close(); return null;
         },
-        download:(url,tmp,seconds)=>{
-            if (!https(url) || seconds<1) return false;
-            const r=run([opts?.curl ?? '/usr/bin/curl','-q','--globoff','-fsSL','--proto','=https','--proto-redir','=https','--max-redirs','4','--max-time',''+seconds,'--max-filesize','8388608','-o',tmp,'--',url],null,seconds+1,true);
-            const st=fs.lstat(tmp);
-            return r.code===0 && st?.type=='file' && st.size>0 && st.size<=8*MiB;
+        download,
+        cron:()=>run([opts?.cron ?? '/usr/libexec/steer-ui-sub-cron','install'],null,10).code===0,
+        subDownload:(url,tmp,seconds)=>{
+            if (!https(url) || seconds<1) return null;
+            const deadline=time()+seconds;
+            // Unknown command/help on older cores exits 2. A failed transfer must
+            // never be retried with curl: the plugin may have rejected an empty list.
+            const help=run([cli,'help','sub-fetch'],null,min(5,seconds),false,true);
+            seconds=deadline-time();
+            if (help.code===2) return download(url,tmp,seconds) ? {nodes:null} : null;
+            if (help.code!==0 || seconds<1) return null;
+            const r=run([cli,'sub-fetch',url,'--out',tmp,'--info',tmp+'.info'],null,seconds,false,true,true);
+            // A timeout can kill the plugin before it removes its private scratch files.
+            for (let ext in ['.tmp','.tmp.gz','.hdr','.json.tmp','.json.tmp.gz','.json.hdr','.info','.info.tmp']) fs.unlink(tmp+ext);
+            const v=decode(r.text), st=fs.lstat(tmp);
+            if (r.code!==0 || v?.ok!==true || st?.type!='file' || !st.size || st.size>64*MiB) return null;
+            return {nodes:type(v.usable)=='int' && v.usable>=0 ? v.usable : null};
         },
         link:(src,dst)=>run(['/bin/ln','-f',src,dst]).code===0,
         schema:id=>{

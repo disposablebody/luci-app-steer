@@ -9,7 +9,7 @@ var methodArgs = {
 
 	state: [], live: [], diag: [], nodes: ['out'], explain: ['target'], dns_log: [], catalog: [],
 	plugin_install: ['id'], plugin_remove: ['id'], plugin_job: ['job'], plugin_get: ['id'], warp: ['cmd', 'args'], apply: ['rev', 'patch', 'files'],
-	plugin_set: ['id', 'settings'], select: ['group', 'member', 'auto'], fetch_lists: [], engine: ['action']
+	plugin_set: ['id', 'settings'], select: ['group', 'member', 'auto'], subs: [], sub_set: ['path', 'every'], sub_refresh: ['path'], fetch_lists: [], engine: ['action']
 };
 
 function loadBundle() {
@@ -46,15 +46,22 @@ return view.extend({
 		var bridge = {};
 		Object.keys(methodArgs).forEach(function(method) {
 			var keys = methodArgs[method];
-			var call = rpc.declare({ object: 'steer-ui', method: method, params: keys, reject: true });
+			var call = rpc.declare({ object: 'steer-ui', method: method, params: keys, reject: true, nobatch: method === 'sub_refresh' });
 			bridge[method] = function(args) {
-				return call.apply(null, keys.map(function(key) { return args && args[key]; }));
+				var values = keys.map(function(key) { return args && args[key]; });
+				if (method !== 'sub_refresh' || !L.env) return call.apply(null, values);
+				// LuCI reads rpctimeout synchronously when starting an unbatched request.
+				// Leave the rest of the panel (including polling) at its own timeout.
+				var timeout = L.env.rpctimeout;
+				L.env.rpctimeout = Math.max(timeout || 0, 65);
+				try { return call.apply(null, values); }
+				finally { if (timeout === undefined) delete L.env.rpctimeout; else L.env.rpctimeout = timeout; }
 			};
 		});
 		var access = rpc.declare({ object: 'session', method: 'access', params: ['scope', 'object', 'function'], reject: true });
 		bridge.write_access = function(args) {
 			var method = args && args.method;
-			return L.env ? access('ubus', 'steer-ui', method === 'recheck_set' || method === 'recheck_forget' ? method : 'apply') : undefined;
+			return L.env ? access('ubus', 'steer-ui', ['sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget'].indexOf(method) >= 0 ? method : 'apply') : undefined;
 		};
 		var dispose;
 		var observer = new MutationObserver(function() {
