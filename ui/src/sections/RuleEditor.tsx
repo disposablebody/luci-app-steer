@@ -301,7 +301,7 @@ function Variants({ base, o, members, disabled, onToggle }: { base: string; o: O
             </div>}
           </div>
           {!byName && <p class="sr-small sr-muted" style={{ marginBottom: 8 }}>Ядро роутера помнит узлы по номеру: после обновления подписки выбор может съехать.</p>}
-          <div class="sr-variants-grid">
+          <div class="sr-pick sr-variants-grid">
             {shown.map(({ x, f }) => {
               const on = isOn(x)
               return (
