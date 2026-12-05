@@ -141,8 +141,19 @@ export function adapter(opts) {
             const path=target('steer-ui.lock');
             if (!path || (fs.lstat(path)?.nlink ?? 1)!=1) return null;
             const fp=fs.open(path,'ae',384);
-            if (fp?.lock(wait ? 'x' : 'xn')) return fp;
-            fp?.close(); return null;
+            if (!fp) return null;
+            if (wait===true) { if (fp.lock('x')) return fp; fp.close(); return null; }
+            // Panel writes wait a bounded time: hotplug-driven firewall syncs hold the lock
+            // for a moment at a time, and an instant "busy" made every save fail during them.
+            const ms=()=>{ const c=clock(true); return c[0]*1000+c[1]/1000000; };
+            const until=ms()+(wait ?? opts?.lockWaitMs ?? 15000);
+            for (;;) {
+                if (fp.lock('xn')) return fp;
+                const now=ms();
+                if (now>=until) break;
+                sleep(min(200,until-now));
+            }
+            fp.close(); return null;
         },
         download,
         cron:()=>run([opts?.cron ?? '/usr/libexec/steer-ui-sub-cron','install'],null,10).code===0,

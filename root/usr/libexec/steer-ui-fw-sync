@@ -5,8 +5,13 @@ import {adapter} from 'steer_ui.platform';
 import {mode,source} from 'steer_ui.read';
 const p=adapter();
 if (!fs.stat(p.cli) || !fs.stat(p.base+'/spec.yaml')) exit(0);
+// Coalesce bursts of net events (a flapping tunnel): at most one sync waits behind the
+// running one; it reads the latest spec anyway, so further events add nothing.
+const queue=fs.open('/var/run/steer-ui-fw.queue','ae',384);
+if (!queue?.lock('xn')) exit(0);
 // Read only a committed spec, never the transient candidate of a panel apply.
 const lock=p.lock(true);
+queue.close();
 if (!lock) exit(1);
 if (mode(p,source(p))[0]=='write') {
     const r=p.firewall();
