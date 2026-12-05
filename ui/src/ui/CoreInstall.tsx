@@ -14,7 +14,7 @@ export function CoreInstall() {
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
   useEffect(() => {
-    rpc.coreStatus().then((s) => { setLatest(s.latest); setArch(s.arch); if (s.job?.state === 'running') setJob(s.job.id) }, () => {})
+    rpc.coreStatus().then((s) => { setLatest(s.latest); setArch(s.arch ?? ''); if (s.job?.state === 'running') setJob(s.job.id) }, () => {})
     rpc.coreAccess().then((r) => setAccess(r.access === true), () => {})
   }, [])
   useEffect(() => {
