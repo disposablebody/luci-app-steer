@@ -263,6 +263,6 @@ export function removalNote(spec: Spec | null, live: unknown, name: string): str
   const lines: string[] = []
   if (active.length) lines.push(`⚠ Сейчас трафик ${active.length > 1 ? 'правил' : 'правила'} ${active.join(', ')} идёт через это подключение — после применения переключится на другое из группы.`)
   if (stay.length) lines.push(`${stay.length > 1 ? 'Правила' : 'Правило'} ${stay.join(', ')} ${stay.length > 1 ? 'продолжат' : 'продолжит'} работать через остальные подключения группы.`)
-  if (direct.length) lines.push(`${direct.length > 1 ? 'Правила' : 'Правило'} ${direct.join(', ')} ${direct.length > 1 ? 'пойдут' : 'пойдёт'} напрямую — потом можно переключить.`)
+  if (direct.length) lines.push(`${direct.length > 1 ? 'Правила' : 'Правило'} ${direct.join(', ')} ${direct.length > 1 ? 'пойдут' : 'пойдёт'} напрямую через провайдера (wan) — потом можно переключить.`)
   return lines.length ? '\n\n' + lines.join('\n') : ''
 }
