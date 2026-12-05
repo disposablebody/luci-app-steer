@@ -218,3 +218,30 @@ export function syncGenerated(d: Spec, tagsInCore = false) {
   for (const n of Object.keys(outs)) if (isGenerated(n) && !used.has(n)) delete outs[n]
   void tagsInCore
 }
+
+/** Удалить подключение вместе со ссылками на него: правила, которые вели туда (прямо или через группу,
+ * оставшуюся пустой), переходят на «Напрямую»; цепочки «через» и DNS-серверы через него — снимаются.
+ * Возвращает названия переключённых правил. */
+export function removeConnection(d: Spec, name: string): string[] {
+  const outs = d.outputs ?? {}
+  const moved: string[] = []
+  delete outs[name]
+  // Группы панели, у которых не осталось членов, тоже уходят: их правила — на «Напрямую».
+  const dead = new Set<string>([name])
+  for (let grew = true; grew;) {
+    grew = false
+    for (const [n, o] of Object.entries(outs)) {
+      if (dead.has(n) || !isGenerated(n) || str(o.kind) !== 'group') continue
+      if (arr(o.members).every((m) => dead.has(m) || !outs[m])) { dead.add(n); grew = true }
+    }
+  }
+  for (const r of d.rules ?? []) {
+    if (!dead.has(str(r.out))) continue
+    r.out = builtin(d, 'direct')
+    moved.push(str(r.name))
+  }
+  for (const o of Object.values(outs)) if (str(o.over) === name) delete o.over
+  if (typeof d.dns === 'object' && d.dns) for (const u of Object.values(((d.dns as Obj).upstreams as Record<string, Obj> | undefined) ?? {})) if (u && str(u.out) === name) delete u.out
+  syncGenerated(d)
+  return moved
+}

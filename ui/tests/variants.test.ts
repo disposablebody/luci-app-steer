@@ -79,3 +79,14 @@ import { flagOf } from '../src/nodes'
 test('Флаг по коду страны', () => {
   expect(flagOf('PL')).toBe('🇵🇱'); expect(flagOf('EU')).toBe('🇪🇺'); expect(flagOf('')).toBe(''); expect(flagOf('pl')).toBe('')
 })
+
+import { removeConnection } from '../src/route'
+test('Удаление подключения: правила — напрямую, пустые группы панели уходят, цепочки снимаются', () => {
+  const d: any = { version: 2, outputs: { warp: { kind: 'warp' }, wg: { kind: 'awg' }, fast_abcdef: { kind: 'group', pick: 'fastest', members: ['warp'] }, x: { kind: 'tunnel', over: 'warp' } },
+    rules: [{ name: 'A', out: 'warp' }, { name: 'B', out: 'fast_abcdef' }, { name: 'C', out: 'wg' }] }
+  const moved = removeConnection(d, 'warp')
+  expect(moved).toEqual(['A', 'B'])
+  expect(d.outputs.warp).toBeUndefined(); expect(d.outputs.fast_abcdef).toBeUndefined()
+  expect(d.outputs.x.over).toBeUndefined()
+  expect(d.rules.map((r: any) => d.outputs[r.out].kind)).toEqual(['direct', 'direct', 'awg'])
+})
