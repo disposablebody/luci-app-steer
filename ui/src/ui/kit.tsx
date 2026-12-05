@@ -51,7 +51,8 @@ export const State = ({ tone, text }: { tone: Tone; text: string }) => <span cla
 
 export function SvcIco({ color, mark, sm }: { color: string; mark: string; sm?: boolean }) {
   const d = LOGOS[mark]
-  return <span class={`sr-ico${sm ? ' sm' : ''}${d ? ' logo' : ''}`} style={{ background: color }} aria-hidden="true">
+  // Цвет только у настоящего логотипа сервиса; буквенная заглушка нейтральная, чтобы цвет что-то значил.
+  return <span class={`sr-ico${sm ? ' sm' : ''}${d ? ' logo' : ' mono'}`} style={d ? { background: color } : undefined} aria-hidden="true">
     {d ? <svg viewBox="0 0 24 24"><path d={d} fill="currentColor" /></svg> : mark}
   </span>
 }

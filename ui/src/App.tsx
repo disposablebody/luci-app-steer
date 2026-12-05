@@ -46,13 +46,11 @@ export default function App() {
   const outs = st.draft?.outputs ?? {}
   const rulesN = st.draft?.rules?.length ?? 0
   const warpN = Object.values(outs).filter((o) => str(o.kind) === 'warp').length
-  const tgN = Object.values(outs).filter((o) => str(o.kind) === 'tgws').length
   const fail = st.live?.diag.fail ?? 0
   const counts: Partial<Record<SectionId, { text: string; alarm?: boolean; title?: string }>> = {
     recheck: !rc.error && (rc.status?.mode === 'plugin' ? Object.values(rc.status.outputs).some(o => o.up === false) : rc.status?.enabled && !rc.status.running) ? { text: '', alarm: true, title: 'ReCheck не работает' } : undefined,
     rules: rulesN ? { text: String(rulesN) } : undefined,
     warp: warpN ? { text: String(warpN) } : undefined,
-    telegram: tgN ? { text: 'вкл' } : undefined,
     settings: fail ? { text: String(fail), alarm: true, title: `Диагностика: проблем — ${fail}. Подробности в «Настройках»` } : undefined,
   }
   const n = changes()
@@ -112,8 +110,8 @@ export default function App() {
 
       <nav class="sr-tabbar" aria-label="Разделы">
         {SECTIONS.map((s) => (
-          <button type="button" key={s.id} aria-current={section === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
-            <Icon name={s.icon} size={s.id === 'recheck' ? 18 : 20} />{s.short}
+          <button type="button" key={s.id} aria-label={s.label} aria-current={section === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
+            <Icon name={s.icon} size={s.id === 'recheck' ? 18 : 20} /><span>{s.short}</span>
           </button>
         ))}
       </nav>
