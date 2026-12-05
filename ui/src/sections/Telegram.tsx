@@ -5,6 +5,7 @@ import { arr, catalogServices, listNameFor, listObjFor, ruleOn, str } from '../m
 import { rpc, type Obj } from '../rpc'
 import { Block, Btn, Field, Page, Seg, SvcIco, Switch, Group } from '../ui/kit'
 import { ConnCard } from './ConnCard'
+import { removeConnection } from '../route'
 
 const DOMAIN = /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$/
 
@@ -41,6 +42,7 @@ export default function Telegram() {
         </div>
         <PluginSettings />
       </div>
+      {w && <Remove name={name} />}
     </Page>
   )
 }
@@ -135,6 +137,20 @@ function TgRule({ name }: { name: string }) {
           else edit((d) => { for (const r of d.rules ?? []) if (str(r.out) === name) r.enabled = false })
         }} />
       </div>
+    </Block>
+  )
+}
+
+/** Выключить Telegram совсем: мост и правила, что вели только в него. Списки и плагин остаются. */
+function Remove({ name }: { name: string }) {
+  const st = useStore()
+  const rules = (st.draft?.rules ?? []).filter((r) => str(r.out) === name)
+  return (
+    <Block title="Выключить Telegram" note={rules.length ? `Вместе с мостом уйдёт правило: ${rules.map((r) => `«${str(r.name)}»`).join(', ')} — Telegram пойдёт как раньше, по остальным правилам` : 'Правил на мост нет'}>
+      <Btn sm kind="danger" icon="trash" onClick={() => {
+        if (confirm('Выключить мост Telegram? Мост и его правило удалятся после «Сохранить и применить». Плагин tgws и его настройки останутся — включить снова можно здесь же.'))
+          edit((d) => { d.rules = (d.rules ?? []).filter((r) => str(r.out) !== name); removeConnection(d, name) })
+      }}>Выключить мост</Btn>
     </Block>
   )
 }
