@@ -10,6 +10,7 @@ import Dns from './sections/Dns'
 import Devices from './sections/Devices'
 import Recheck, { useRecheck } from './sections/Recheck'
 import Telegram from './sections/Telegram'
+import { CoreInstall } from './ui/CoreInstall'
 import Warp from './sections/Warp'
 import Settings from './sections/Settings'
 
@@ -56,6 +57,7 @@ export default function App() {
   }
   const n = changes()
   const core = st.state?.core
+  const noCore = st.state?.mode === 'no_core' && !core?.version
 
   return (
     <div class="sr-root an-backdrop">
@@ -87,7 +89,7 @@ export default function App() {
       </aside>
 
       <main class="sr-main">
-        {st.state && st.state.mode !== 'write' && (
+        {st.state && st.state.mode !== 'write' && !noCore && (
           <div class="sr-callout" style={{ marginBottom: 16 }}>
             <b>Только просмотр.</b> {READONLY[st.state.mode] ?? ''} {st.state.reasons.join(' ')}
           </div>
@@ -95,7 +97,7 @@ export default function App() {
         {st.loading ? <div class="sr-empty"><Spin /></div>
           : st.loadError ? (
             <div class="sr-callout bad">Не удалось прочитать состояние steer: {st.loadError} <Btn sm onClick={() => void load()}>Повторить</Btn></div>
-          ) : (
+          ) : noCore ? <CoreInstall /> : (
             <div key={`${section}:${again}`}>
               {section === 'rules' && <Rules view={view} setView={setView} />}
               {section === 'devices' && <Devices />}
