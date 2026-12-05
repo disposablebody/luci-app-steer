@@ -55,7 +55,9 @@ async function call<T>(method: string, args?: Record<string, unknown>, keep?: (r
   try { r = await fn(args) } catch (e) {
     // -32002: сессия LuCI не знает метод. Так бывает сразу после обновления панели: права сессии выдаются при входе.
     if (/-32002|Access denied/i.test(String(e))) throw new RpcError('denied', 'Сессия LuCI не пускает к этому действию: скорее всего, панель обновилась после входа. Выйдите из LuCI и войдите снова.', String(e))
-    throw new RpcError('transport', 'Роутер не ответил вовремя. Проверьте, что LuCI открывается, и обновите страницу.', String(e))
+    // Первая строка ошибки LuCI (код ubus или таймаут) нужна, чтобы отличить падение метода от медленной сети.
+    const why = String(e).split('\n')[0].replace(/^Error:\s*/, '').slice(0, 120)
+    throw new RpcError('transport', `Роутер не ответил на «${method}»: ${why}. Обновите страницу; если повторится, пришлите этот текст.`, String(e))
   }
   const a = r as { ok?: boolean; code?: string; message?: string; detail?: string; rev?: string }
   if (!a || typeof a !== 'object') throw new RpcError('protocol', 'Непонятный ответ роутера')
