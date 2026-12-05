@@ -71,6 +71,10 @@ export const rpc = {
   engine: (action: 'start' | 'stop' | 'restart') => call<{ running: boolean }>('engine', { action }),
   /* Узлы подписки выхода-туннеля (бэкенд nodes): без адресов серверов. */
   nodes: (out: string) => call<NodeList>('nodes', { out }, () => true),
+  /* Автообновление подписок (бэкенд astra-subs): ссылка наружу не отдаётся — только хост. */
+  subs: () => call<{ items: SubInfo[] }>('subs'),
+  subSet: (path: string, every: number) => call<{}>('sub_set', { path, every }),
+  subRefresh: (path: string) => call<{ changed?: boolean; nodes?: number }>('sub_refresh', { path }, () => true),
   /* Закрепить член группы (как Clash) или вернуть автовыбор: бэкенд astra-fw-zone, ctl select. */
   select: (group: string, member: string | null) => call<{}>('select', member ? { group, member } : { group, auto: true }),
   pluginInstall: (id: string) => call<{ job: string }>('plugin_install', { id }),
@@ -103,5 +107,7 @@ export interface RecheckStandalone extends RecheckSettings {
 export interface RecheckPreview {
   scope: RecheckScope; families: string[]; revision: string; provider_hint: boolean; first_base_recipe: number; first_base_source: 'none' | 'global' | 'provider'
 }
+/** Подписка и её автообновление: every — секунды (0 — выключено), at — последнее скачивание (unix). */
+export interface SubInfo { path: string; outputs: string[]; known: boolean; host?: string; every: number; at?: number; ok?: boolean; code?: string; message?: string; nodes?: number }
 export interface NodeInfo { index: number; name: string; cc?: string; type?: string; security?: string; excluded?: boolean }
 export interface NodeList { ok?: boolean; code?: string; message?: string; out?: string; usable?: number; skipped?: number; foreign?: number; skipped_reasons?: { reason: string; count: number; example?: string }[]; nodes?: NodeInfo[] }

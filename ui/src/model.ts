@@ -14,9 +14,14 @@ export function kindLabel(o: Obj): string {
 /** Выходы, которые человек считает «подключениями» (VPN): всё, кроме «напрямую» и «блок». */
 export const isConnection = (o: Obj) => !['direct', 'block'].includes(str(o.kind))
 /* Группы, которые панель заводит сама для «Куда» правила (route.ts): auto_…, fast_…, bal_…, man_… */
-export const isGenerated = (name: string) => /^(auto|fast|bal|man)_[0-9a-z]{6}$/.test(name)
+export const isGenerated = (name: string) => /^(auto|fast|bal|man|loc)_[0-9a-z]{6}$/.test(name)
+/** Вариант подписки, который панель завела для правил: та же подписка, один узел (`nodes: [узел]`). */
+export const isLocation = (name: string) => /^loc_[0-9a-z]{6}$/.test(name)
+/** Узел варианта подписки — имя или номер. */
+export const locNode = (o: Obj) => { const n = (Array.isArray(o.nodes) ? o.nodes : [])[0]; return n === undefined ? '' : String(n) }
 export function routeTitle(name: string, o: Obj): string | null {
   if (!isGenerated(name)) return null
+  if (isLocation(name)) { const n = locNode(o).trim(); return `${str(o.subscription).replace(/^sub\//, '')} · ${/^\d+$/.test(n) ? `узел ${Number(n) + 1}` : n}` }
   const m = arr(o.members)
   if (name.startsWith('auto_')) {
     const f = [...arr(o.only), ...arr(o.exclude).map((c) => '−' + c), ...arr(o.tags ?? o.members_tags).map((t) => '«' + t + '»')]

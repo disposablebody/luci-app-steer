@@ -10,9 +10,9 @@
  * есть любое из слов. Члены считает панель (и пересчитывает при каждой правке спеки).
  */
 import type { Obj, Spec } from './rpc'
-import { arr, isGenerated, outTitle, str } from './model'
+import { arr, isGenerated, isLocation, outTitle, str } from './model'
 import { hasWord } from './ui/Words'
-export { isGenerated }
+export { isGenerated, isLocation }
 
 export type Mode = 'auto' | 'fast' | 'bal' | 'manual' | 'direct' | 'block'
 export interface Route { mode: Mode; recheck?: string; members: string[]; only: string[]; exclude: string[]; tags: string[]; by: string; weights: number[] }
@@ -32,6 +32,54 @@ function hash(v: unknown): string {
   let h = 5381
   for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0
   return h.toString(36).padStart(6, '0').slice(-6)
+}
+
+/* Варианты подписки. Правило выбирает не подписку целиком, а её узел: панель заводит служебное подключение
+ * `loc_…` — копию подписки (протокол, файл, цепочка, отказ, проверки) с одним узлом. Имя — хэш подписки и узла:
+ * один и тот же вариант в разных правилах — один выход и один туннель. Настройки подписки меняются у неё самой,
+ * варианты следуют за ней (syncGenerated); подписку удалили — исчезают и её варианты. */
+const LOC_DROP = ['nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'active', 'by', 'pick', 'tolerance', 'tags']
+function locDef(base: Obj, node: string | number): Obj {
+  const x: Obj = { ...base }
+  for (const k of LOC_DROP) delete x[k]
+  x.nodes = [node]
+  return x
+}
+/** Имя варианта: от файла подписки, протокола и узла (не от имени подключения — переименование его не ломает). */
+export const locName = (base: Obj, node: string | number) => 'loc_' + hash({ s: str(base.subscription), p: str(base.protocol), n: node })
+/** Подписка, к которой относится вариант: несгенерированный туннель с тем же файлом и протоколом. */
+export function locBase(spec: Spec | null, o: Obj | undefined): string {
+  if (!o) return ''
+  const hit = Object.entries(spec?.outputs ?? {}).find(([n, b]) => !isGenerated(n) && str(b.kind) === 'tunnel' && str(b.subscription) === str(o.subscription) && str(b.protocol) === str(o.protocol))
+  return hit ? hit[0] : ''
+}
+/** Правила, чей трафик идёт через подключение: напрямую, через его варианты или через группы панели с ними. */
+export function rulesUsing(spec: Spec | null, name: string): Obj[] {
+  const outs = spec?.outputs ?? {}
+  const via = (out: string, seen = new Set<string>()): boolean => {
+    if (out === name) return true
+    if (seen.has(out)) return false
+    seen.add(out)
+    const o = outs[out]
+    if (!o || !isGenerated(out)) return false
+    if (isLocation(out)) return locBase(spec, o) === name
+    return arr(o.members).some((m) => via(m, seen))
+  }
+  return (spec?.rules ?? []).filter((r) => via(str(r.out)))
+}
+/* Определения вариантов, отмеченных в правиле, пока правило ещё не собрано (балансир из одного члена): уборка
+ * удаляет неиспользуемый выход, а при следующей отметке его надо вернуть без похода в список узлов. */
+const pendingLoc = new Map<string, Obj>()
+/** Завести вариант подписки в черновике (или найти готовый) — имя выхода. */
+export function ensureLoc(d: Spec, base: string, node: string | number): string {
+  const b = d.outputs?.[base]
+  if (!b) return ''
+  const name = locName(b, node)
+  const def = locDef(b, node)
+  pendingLoc.set(name, def)
+  d.outputs ??= {}
+  d.outputs[name] ??= def
+  return name
 }
 
 /** Все теги, что есть у подключений (ключ `tags` выхода; нужен ядру с тегами). */
@@ -115,6 +163,7 @@ function builtin(d: Spec, kind: 'direct' | 'block'): string {
 /** Поставить правилу маршрут. Возвращает имя выхода или '' (выбор неполный — правило не трогаем). */
 export function setRoute(d: Spec, index: number, rt: Route, tagsInCore: boolean): string {
   let out = ''
+  for (const m of rt.members) if (isLocation(m) && !d.outputs?.[m] && pendingLoc.has(m)) { d.outputs ??= {}; d.outputs[m] = { ...pendingLoc.get(m)! } }
   if (rt.mode === 'direct' && rt.recheck && str(d.outputs?.[rt.recheck]?.kind) === 'recheck') out = rt.recheck
   else if (rt.mode === 'direct' || rt.mode === 'block') out = builtin(d, rt.mode)
   else if ((rt.mode === 'fast' || rt.mode === 'manual') && rt.members.length === 1) {
@@ -135,6 +184,14 @@ export function setRoute(d: Spec, index: number, rt: Route, tagsInCore: boolean)
 /** После любой правки: «Авто» следит за составом подключений, ненужные сгенерированные группы уходят. */
 export function syncGenerated(d: Spec, tagsInCore = false) {
   const outs = d.outputs ?? {}
+  // Варианты подписок следуют за ней; подписки нет — варианта тоже.
+  for (const [n, o] of Object.entries(outs)) {
+    if (!isLocation(n)) continue
+    const base = locBase(d, o)
+    if (!base) { delete outs[n]; continue }
+    const want = locDef(outs[base], (o.nodes as (string | number)[])[0])
+    if (JSON.stringify(want) !== JSON.stringify(o)) outs[n] = want
+  }
   for (const [n, o] of Object.entries(outs)) {
     if (!isGenerated(n) || str(o.kind) !== 'group') continue
     if (n.startsWith('auto_')) {
@@ -153,6 +210,11 @@ export function syncGenerated(d: Spec, tagsInCore = false) {
   for (const r of d.rules ?? []) used.add(str(r.out))
   for (const [n, o] of Object.entries(outs)) if (!isGenerated(n)) { for (const m of arr(o.members)) used.add(m); if (o.over) used.add(str(o.over)) }
   if (typeof d.dns === 'object' && d.dns) for (const u of Object.values(((d.dns as Obj).upstreams as Record<string, Obj> | undefined) ?? {})) if (u?.out) used.add(str(u.out))
+  // Члены используемых групп панели — тоже в деле (вариант подписки внутри «Самого быстрого»).
+  for (let grew = true; grew;) {
+    grew = false
+    for (const n of [...used]) for (const m of arr(outs[n]?.members)) if (!used.has(m)) { used.add(m); grew = true }
+  }
   for (const n of Object.keys(outs)) if (isGenerated(n) && !used.has(n)) delete outs[n]
   void tagsInCore
 }
