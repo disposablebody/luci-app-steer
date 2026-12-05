@@ -391,7 +391,7 @@
 }
 .sr-plugin-cmd { flex: none; margin-left: auto; }
 /* Каталог сервисов: две колонки на ширине редактора, название целиком, вся плитка — переключатель */
-.sr-svc-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.sr-svc-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
 button.sr-svc { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; padding: 8px 10px; gap: 10px; min-height: 42px; }
 button.sr-svc:hover:not(:disabled) { border-color: color-mix(in srgb, var(--an-accent) 35%, var(--an-glass-border)); }
 button.sr-svc:focus-visible { outline: 2px solid var(--an-accent); outline-offset: 1px; }
@@ -636,7 +636,7 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-variants-tools .sr-nodes-q { width: 280px; max-width: 100%; margin: 0; }
 .sr .sr-variants-tools .sr-cat-bar button { display: inline-flex; align-items: center; gap: 4px; }
 .sr .sr-variants-tools .sr-cat-bar .sr-flag { flex: none; font-size: 14px; }
-.sr .sr-pick.sr-variants-grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.sr .sr-pick.sr-variants-grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
 .sr .sr-variants-grid .sr-pick-row > button { gap: 10px; }
 .sr .sr-variants .sr-more-row { margin-top: 8px; }
 .sr .sr-any { display: block; }
