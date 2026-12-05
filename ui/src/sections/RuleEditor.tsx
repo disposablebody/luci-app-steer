@@ -5,7 +5,7 @@ import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { CATEGORIES, arr, narrowOf, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
 import { hasMethod, rpc, type Obj, type Spec } from '../rpc'
 import { connections, ensureLoc, fitsLatency, isLocation, locBase, locName, matchesWords, recheckOutputs, routeOf, setRoute, type Mode, type Route } from '../route'
-import { useNodes, variantCount, variantsText } from '../nodes'
+import { splitFlag, useNodes, variantCount, variantsText } from '../nodes'
 import { Words } from '../ui/Words'
 import { Num } from '../ui/Num'
 import { exitsOf } from './ConnCard'
@@ -201,7 +201,7 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
               <div class={`sr-pick-row${on ? ' on' : ''}`}>
                 <button type="button" role="checkbox" aria-checked={on} disabled={!w} onClick={() => toggle(name)}>
                   <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
-                  <span>{outTitle(name, o)}{sub && <span class="sr-muted"> — любой вариант</span>}</span><span class="sr-badge">{kindLabel(o)}</span>
+                  <span>{outTitle(name, o)}{sub && <span class="sr-muted sr-small sr-any">любой вариант</span>}</span><span class="sr-badge">{kindLabel(o)}</span>
                   <span class="sr-pick-meta"><State tone={os.tone} text={os.text} /></span>
                 </button>
                 {rt.mode === 'bal' && on && rt.members.length > 1 && (
@@ -265,12 +265,14 @@ function Variants({ base, o, members, disabled, onToggle }: { base: string; o: O
               {shown.map((x) => {
                 const key = byName ? x.name : x.index
                 const on = members.includes(locName(o, key))
+                const f = splitFlag(label(x), x.cc)
                 return (
                   <div key={x.index} class={`sr-pick-row${on ? ' on' : ''}`}>
-                    <button type="button" role="checkbox" aria-checked={on} disabled={disabled} onClick={() => onToggle(key)}>
+                    <button type="button" role="checkbox" aria-checked={on} disabled={disabled} onClick={() => onToggle(key)} title={label(x)}>
                       <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
-                      <span class={x.name ? '' : 'sr-muted'}>{label(x)}</span>
-                      <span class="sr-pick-meta sr-small sr-muted">{[x.cc, x.type].filter(Boolean).join(' · ')}</span>
+                      <span class="sr-cc" aria-label={f.cc ? `страна ${f.cc}` : undefined}>{f.cc || '··'}</span>
+                      <span class={`sr-variant-name${x.name ? '' : ' sr-muted'}`}>{f.name}</span>
+                      {x.type && <span class="sr-pick-meta sr-small sr-muted">{x.type}</span>}
                     </button>
                   </div>
                 )

@@ -37,3 +37,13 @@ export function variantsText(n: number): string {
   const w = d === 1 && h !== 11 ? 'вариант' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'варианта' : 'вариантов'
   return `${n} ${w}`
 }
+
+/* Флаг в начале имени узла: пара региональных символов. Windows рисует её буквами или не рисует вовсе,
+ * поэтому панель показывает страну кодом в своей колонке, а флаг из имени убирает. */
+const FLAG = /^\s*([\u{1F1E6}-\u{1F1FF}]{2})\s*/u
+/** Имя узла без флага в начале и страна: из ответа ядра или из самого флага. */
+export function splitFlag(name: string, cc?: string): { name: string; cc: string } {
+  const m = FLAG.exec(name)
+  const fromFlag = m ? [...m[1]].map((c) => String.fromCharCode((c.codePointAt(0) ?? 0) - 0x1F1E6 + 65)).join('') : ''
+  return { name: m ? name.slice(m[0].length) : name, cc: (cc || fromFlag).toUpperCase() }
+}

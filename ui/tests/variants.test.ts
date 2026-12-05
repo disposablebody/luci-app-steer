@@ -66,3 +66,11 @@ test('Вариант, отмеченный в неполном балансир�
   expect(out).toMatch(/^bal_/)
   expect(d.outputs![a]?.nodes).toEqual(['A'])
 })
+
+import { splitFlag } from '../src/nodes'
+test('Флаг в имени узла: страна кодом, имя без флага', () => {
+  expect(splitFlag('🇵🇱 📱 ⭐️ ✨ Мобильный #1')).toEqual({ name: '📱 ⭐️ ✨ Мобильный #1', cc: 'PL' })
+  expect(splitFlag('🇪🇺 ⬇️ Остальные ⬇️', '')).toEqual({ name: '⬇️ Остальные ⬇️', cc: 'EU' })
+  expect(splitFlag('Россия, Москва', 'ru')).toEqual({ name: 'Россия, Москва', cc: 'RU' })
+  expect(splitFlag('Без страны')).toEqual({ name: 'Без страны', cc: '' })
+})

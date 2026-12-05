@@ -622,7 +622,11 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-nodes { max-height: 420px; overflow: auto; padding-right: 4px; }
 .sr .sr-nodes .sr-pick-meta { display: inline-flex; gap: 8px; align-items: center; }
 .sr .sr-nodes-q { width: 100%; margin-bottom: 8px; }
-.sr .sr-variants { margin: 2px 0 6px 30px; }
+.sr .sr-variants { margin: 4px 0 8px; padding-left: 12px; border-left: 2px solid var(--an-border, rgba(127,127,127,.25)); }
+.sr .sr-variants .sr-pick-row > button { gap: 10px; }
+.sr .sr-any { display: block; }
+.sr .sr-cc { flex: 0 0 26px; font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em; color: var(--an-text-secondary); text-align: center; padding: 3px 0; border-radius: 4px; background: var(--an-glass-hover); }
+.sr .sr-variant-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .sr .sr-variants > summary { font-size: 13px; }
 .sr .sr-variants-body { margin-top: 8px; }
 .sr .sr-variants .sr-nodes { max-height: 320px; }
