@@ -1,3 +1,4 @@
+import { AwgNotice, useAwg } from '../ui/AwgNeed'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
@@ -6,7 +7,7 @@ import { rpc, type Obj } from '../rpc'
 import { Block, Btn, Field, IconBtn, Page, Seg, State, SvcIco, Switch, Group } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Countries } from '../ui/Countries'
-import { removeConnection, rulesUsing } from '../route'
+import { removalNote, removeConnection, rulesUsing } from '../route'
 
 /* Ответ warp-status (docs/warp-owner.md ядра): читаем осторожно — незамеренное приходит null. */
 type Member = {
@@ -44,6 +45,8 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => 
 export default function Warp() {
   const st = useStore()
   const w = canWrite()
+  const awg = useAwg()
+  const enable = w && (awg.status?.loaded || awg.canInstall)
   const has = (st.state?.kinds ?? []).includes('warp')
   const warps = Object.entries(st.draft?.outputs ?? {}).filter(([, o]) => str(o.kind) === 'warp')
   const [caps, setCaps] = useState<Caps | null>(null)
@@ -51,22 +54,28 @@ export default function Warp() {
 
   if (!has) return (
     <Page title="WARP" sub="Бесплатный VPN Cloudflare — роутер сам регистрирует устройства и подбирает рабочие точки">
+      <AwgNotice awg={awg} />
       <div class="sr-callout">Нужен плагин ядра <b>warpbox</b>: <span class="sr-mono">steer plugin install warpbox</span>. Ставится в «Настройки».</div>
     </Page>
   )
-  const create = (transport: string, count: number) => edit((d) => {
-    d.outputs ??= {}
-    const n = uniqueKey(safeId('warp', 'warp'), d.outputs)
-    d.outputs[n] = { kind: 'warp', count, transport, exclude_countries: ['RU'] }
-  })
+  const create = async (transport: string, count: number) => {
+    if (!enable || !await awg.ensure()) return
+    edit((d) => {
+      d.outputs ??= {}
+      if (Object.values(d.outputs).some(o => o.kind === 'warp')) return
+      const n = uniqueKey(safeId('warp', 'warp'), d.outputs)
+      d.outputs[n] = { kind: 'warp', count, transport, exclude_countries: ['RU'] }
+    })
+  }
   return (
     <Page title="WARP" sub="Бесплатный VPN Cloudflare. Роутер сам регистрирует устройства, подбирает быстрые точки и чинит упавшие.">
+      <AwgNotice awg={awg} />
       {!warps.length && (
         <Block title="Включить WARP">
-          <p class="sr-small sr-sec" style={{ marginBottom: 12 }}>Появится подключение «warp» — выберите его в нужных правилах на вкладке «Правила и VPN».</p>
+          <p class="sr-small sr-sec" style={{ marginBottom: 12 }}>Появится подключение «warp» — выберите его в нужных правилах на вкладке «Правила и VPN». Выбирая транспорт, вы разрешаете установить неподписанные OpenWrt пакеты AmneziaWG с GitHub, если модуль не загружен.</p>
           <div class="sr-grid sr-grid-3">
-            <WarpPreset title="AmneziaWG" text="Быстрый, с обфускацией. Подходит почти всем." mark="WG" color="#88171a" disabled={!w} onClick={() => create('awg', 2)} />
-            <WarpPreset title="MASQUE" text="Как официальный клиент: HTTP/3 на 443 порту. Если WireGuard режут." mark="H3" color="#f38020" disabled={!w || (caps?.transports ? !caps.transports.includes('masque') : false)} onClick={() => create('masque', 2)} />
+            <WarpPreset title="AmneziaWG" text="Быстрый, с обфускацией. Подходит почти всем." mark="WG" color="#88171a" disabled={!enable} onClick={() => create('awg', 2)} />
+            <WarpPreset title="MASQUE" text="Как официальный клиент: HTTP/3 на 443 порту. Если WireGuard режут." mark="H3" color="#f38020" disabled={!enable || (caps?.transports ? !caps.transports.includes('masque') : false)} onClick={() => create('masque', 2)} />
           </div>
         </Block>
       )}
@@ -200,9 +209,9 @@ function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null })
           </div>
         </Block>
       </div>
-      {w && <Block title="Убрать WARP" note={users.length ? `Правила ${users.map((r) => `«${str(r.name)}»`).join(', ')} пойдут напрямую` : 'Ни одно правило в WARP не ведёт'}>
+      {w && <Block title="Убрать WARP" note={users.length ? `Используют правила: ${users.map((r) => `«${str(r.name)}»`).join(', ')}` : 'Ни одно правило в WARP не ведёт'}>
         <Btn sm kind="danger" icon="trash" onClick={() => {
-          const note = users.length ? `\n\nПравила ${users.map((r) => `«${str(r.name)}»`).join(', ')} пойдут напрямую — потом их можно переключить.` : ''
+          const note = removalNote(st.draft, st.live, name)
           if (confirm(`Убрать WARP «${outTitle(name, o)}»? Туннели остановятся после «Сохранить и применить».${note}`)) edit((d) => { removeConnection(d, name) })
         }}>Удалить WARP</Btn>
       </Block>}

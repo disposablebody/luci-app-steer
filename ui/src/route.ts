@@ -245,3 +245,24 @@ export function removeConnection(d: Spec, name: string): string[] {
   syncGenerated(d)
   return moved
 }
+
+/** Что станет с правилами, если удалить подключение: для подтверждения. */
+export function removalNote(spec: Spec | null, live: unknown, name: string): string {
+  const outs = spec?.outputs ?? {}
+  const sel = (g: string) => str((((((live as Obj | null)?.status as Obj | undefined)?.outputs as Obj | undefined)?.[g] as Obj | undefined)?.group as Obj | undefined)?.selected)
+  const direct: string[] = [], stay: string[] = [], active: string[] = []
+  for (const r of rulesUsing(spec, name)) {
+    const out = str(r.out), o = outs[out]
+    const others = out !== name && isGenerated(out) && str(o?.kind) === 'group' ? arr(o.members).filter((m) => m !== name && outs[m]) : []
+    const title = `«${str(r.name)}»`
+    if (!others.length) { direct.push(title); continue }
+    stay.push(title)
+    const s = sel(out)
+    if (s === name || (isLocation(s) && locBase(spec, outs[s]) === name)) active.push(title)
+  }
+  const lines: string[] = []
+  if (active.length) lines.push(`⚠ Сейчас трафик ${active.length > 1 ? 'правил' : 'правила'} ${active.join(', ')} идёт через это подключение — после применения переключится на другое из группы.`)
+  if (stay.length) lines.push(`${stay.length > 1 ? 'Правила' : 'Правило'} ${stay.join(', ')} ${stay.length > 1 ? 'продолжат' : 'продолжит'} работать через остальные подключения группы.`)
+  if (direct.length) lines.push(`${direct.length > 1 ? 'Правила' : 'Правило'} ${direct.join(', ')} ${direct.length > 1 ? 'пойдут' : 'пойдёт'} напрямую — потом можно переключить.`)
+  return lines.length ? '\n\n' + lines.join('\n') : ''
+}

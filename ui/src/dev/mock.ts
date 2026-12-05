@@ -112,6 +112,8 @@ const rcUnsupported = {ok:false,code:'unsupported',message:'В режиме пл
 const rcMissing = { ok: false, code: 'not_installed', message: 'ReCheck не установлен. Он ставится плагином steer' }
 let subEvery = 86400
 export const bridge: Bridge = {
+  awg_status: async () => ({ ok: true, loaded: true, available: true, installed: { kmod: true, tools: true, luci: true }, board: { version: '25.12.6', arch: 'x86_64', target: 'x86/64' }, url_host: 'github.com' }),
+  awg_install: async () => ({ ok: true, unchanged: true }),
   write_access: async () => ({ access: true }),
   recheck_status: async () => rcAbsent() ? rcMissing : plugins.recheck ? { ok:true, mode:'plugin', outputs:rcOutputs() } : { ok: true, ...rc, queued: rc.queued += rc.running ? 7 : 0, watched: rc.watched += rc.running ? 2 : 0 },
   recheck_set: async (a = {}) => {

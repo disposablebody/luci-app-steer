@@ -21,6 +21,11 @@ export interface Live {
   hosts: { mac: string; ip: string; name: string }[]
   ifaces: { name: string; up: boolean; kind?: string }[]
 }
+export interface AwgStatus {
+  loaded: boolean; installed: { kmod: boolean; tools: boolean; luci: boolean }
+  board: { version: string | null; arch: string | null; target: string | null }
+  available: boolean | null; reason?: string; url_host: 'github.com'; job?: string | null
+}
 export interface Check { id: string; verdict: 'ok' | 'note' | 'warn' | 'fail' | string; what?: string; why?: string }
 export interface Diag { checks: Check[]; warn: number; fail: number }
 export interface CatalogEntry { id: string; name: string; category?: string; file: string; format: 'srs' | 'domains' | 'prefixes'; url?: string; present?: boolean; count?: number; source?: string }
@@ -63,6 +68,9 @@ export const rpc = {
   recheckAccess: (method: 'apply' | 'recheck_set' | 'recheck_forget') => call<{ access: boolean }>('write_access', { method }),
   dnsLog: () => call<{ upstreams?: DnsUp[]; names?: { name: string; dns?: string; rule?: string; at?: number }[] }>('dns_log'),
   catalog: () => call<Catalog>('catalog'),
+  awgStatus: () => call<AwgStatus>('awg_status'),
+  awgInstall: () => call<{ job: string } | { unchanged: true }>('awg_install'),
+  awgAccess: () => call<{ access: boolean }>('write_access', { method: 'awg_install' }),
   pluginGet: (id: string) => call<{ settings: Obj; schema?: Obj }>('plugin_get', { id }),
   pluginSet: (id: string, settings: Obj) => call<{}>('plugin_set', { id, settings }),
   warp: (cmd: 'caps' | 'status' | 'job' | 'action', args?: Obj) => call<{ reply: any }>('warp', { cmd, args: args ?? {} }),

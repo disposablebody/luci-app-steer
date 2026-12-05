@@ -1,3 +1,4 @@
+import { AwgNeed, needsAwg } from '../ui/AwgNeed'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { rulesUsing } from '../route'
 import { Icon } from '../icons'
@@ -36,6 +37,7 @@ function Board({ open }: { open: (v: RulesView) => void }) {
 
   return (
     <Page title="Правила и VPN" sub="Правила проверяются сверху вниз — срабатывает первое совпавшее" actions={<Explain />}>
+      {Object.values(outs).some(o => needsAwg(o.kind)) && <AwgNeed />}
       <Block title="Подключения" count={conns.length} actions={w && <Btn sm icon="plus" title="WireGuard, AmneziaWG, VLESS, подписка, группа" onClick={() => open({ page: 'conn', name: null })}>Подключение</Btn>}>
         <div class="sr-grid sr-grid-3">
           {connsShown.map(([name, o]) => <ConnCard key={name} name={name} o={o} live={st.live} names={conns.map(([n]) => n)} used={rulesUsing(st.draft, name).length} onOpen={() => open({ page: 'conn', name })} />)}

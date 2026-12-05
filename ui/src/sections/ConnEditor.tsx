@@ -1,10 +1,11 @@
+import { AwgNeed, needsAwg } from '../ui/AwgNeed'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { arr, bytes, isConnection, isGenerated, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
 import { hasMethod, rpc, type Obj, type SubInfo } from '../rpc'
 import { forgetNodes } from '../nodes'
-import { removeConnection, rulesUsing } from '../route'
+import { removalNote, removeConnection, rulesUsing } from '../route'
 import { VariantsBadge } from './ConnCard'
 import { Block, Btn, Field, Group as Labeled, IconBtn, Page, Row, Seg, Spin, State, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
@@ -69,6 +70,7 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
           <h1 class="sr-page-title">{kind ? TYPES.find((t) => t.k === kind)!.title : 'Новое подключение'}</h1>
         </div>
       </div>
+      {needsAwg(kind) && <AwgNeed />}
       {!kind ? (
         <div class="sr-grid sr-grid-3">
           {TYPES.map((t) => {
@@ -137,7 +139,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
   const kind = str(o.kind)
   const others = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x) && !isGenerated(n))
   const remove = () => {
-    const note = users.length ? `\n\nПравила ${users.map((r) => `«${str(r.name)}»`).join(', ')} пойдут напрямую — потом их можно переключить.` : ''
+    const note = removalNote(st.draft, st.live, name)
     if (!confirm(`Удалить подключение «${name}»?${note}`)) return
     edit((d) => { removeConnection(d, name) }); onBack()
   }
@@ -154,6 +156,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><State tone={s.tone} text={s.text} /><span class="sr-muted sr-small">↓ {bytes(b.down)} ↑ {bytes(b.up)}</span></div>
       </div>
+      {needsAwg(kind) && <AwgNeed />}
       <div class="sr-cols">
         <div class="sr-stack">
           <Block title={<>Подключение{kind === 'tunnel' && <VariantsBadge name={name} o={o} />}</>}>
