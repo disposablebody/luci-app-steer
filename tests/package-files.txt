@@ -10,6 +10,7 @@ usr/share/rpcd/acl.d/luci-app-steer.json
 usr/share/rpcd/ucode/steer-ui.uc
 usr/share/steer-ui/JetBrainsMono-OFL.txt
 usr/share/steer-ui/Onest-OFL.txt
+usr/share/steer-ui/TwemojiCountryFlags-LICENSE.md
 usr/share/steer-ui/catalog.json
 usr/share/ucode/steer_ui/api.uc
 usr/share/ucode/steer_ui/apply.uc
@@ -24,4 +25,3 @@ usr/share/ucode/steer_ui/subs.uc
 www/luci-static/resources/steer-ui/app.css
 www/luci-static/resources/steer-ui/app.js
 www/luci-static/resources/view/steer/index.js
-usr/share/steer-ui/TwemojiCountryFlags-LICENSE.md
