@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+cmd=${0##*/}; echo "$cmd $*" >> "$FIX/trace"
+# Any accidental raw logging would expose this marker to the test.
+echo 'https://private.example/?key=SECRET' >&2
+case "$cmd:$*" in
+ apk:--print-arch) echo x86_64;;
+ opkg:print-architecture) printf 'arch all 1\narch x86_64 20\narch noarch 5\n';;
+ apk:*'info --installed '*|opkg:'status '*)
+   for pkg do :; done
+   if [ -f "$FIX/has-$pkg" ]; then echo 'Status: install ok installed'; elif [ "$cmd" = apk ]; then exit 1; fi;;
+ *:update) while [ -e "$FIX/hold" ]; do sleep 0.05; done; test ! -f "$FIX/no-index";;
+ apk:'add --allow-untrusted '*|opkg:'install '*) test ! -f "$FIX/reject";;
+ curl:*)
+   for url do :; done
+   case "$url" in https://github.com/Slava-Shchipunov/awg-openwrt/releases/download/v*) ;; *) exit 91;; esac
+   case " $* " in *' --proto =https --proto-redir =https '*) ;; *) exit 92;; esac
+   case "$*" in
+     *' -w %{http_code} '*) cat "$FIX/http"; test ! -e "$FIX/offline";;
+     *' --max-filesize 8388608 '*) while [ "$1" != -o ]; do shift; done; printf 'fake' > "$2"; test ! -e "$FIX/no-download";;
+     *) exit 93;;
+   esac;;
+ modprobe:amneziawg) if [ ! -e "$FIX/no-module" ]; then mkdir -p "$FIX/module"; fi;;
+ init:running) test ! -e "$FIX/stopped";;
+ init:reload) test ! -e "$FIX/no-reload";;
+ *) exit 94;;
+esac

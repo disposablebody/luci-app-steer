@@ -30,7 +30,7 @@ export function coexist(p) {
     return null;
 };
 const untrusted='Каталог /etc/steer принадлежит не root или открыт на запись другим — панель в него не пишет. Так бывает после пакетов steer 2.3.0–2.4.0 для apk: chown root:root /etc/steer и файлы в нём.';
-// Only first apply may write without a real source; other RPC mutations still use mode().
+// Only first apply may create the source; AWG package installation does not edit it.
 export const absent='absent', emptySpec={version:2};
 export function bootstrap_mode(p) {
     if (fs.stat(p.cli)?.type!='file' || !fs.access(p.cli,'x')) return ['no_core','Клиент Steer не установлен или не исполняется.'];
@@ -57,6 +57,12 @@ export function mode(p,s) {
     if (fs.lstat(p.base+'/spec.json') || (!v && p.engine('running')===0) || (v && (v.code!==0 || v.spec_path!=p.base+'/spec.yaml')) || fs.lstat(p.base+'/.steer-ui-pending'))
         return ['readonly_unverified','Источник демона неоднозначен либо предыдущая запись не завершена.'];
     return ['write'];
+};
+// Mode advertised to the UI, including a verified clean router before first apply.
+export function panel_mode(p,s) {
+    if (s.rev || fs.lstat(p.base+'/spec.yaml')) return mode(p,s);
+    const m=bootstrap_mode(p);
+    return m[0]=='conflict' ? ['no_source',s.spec_error] : m;
 };
 export function plugins(p) {
     const rows=installed(p), result={}; if (!rows) return null;
@@ -151,12 +157,8 @@ export function reads(p) {
     }
     return {
         state:()=>{
-            let s=source(p), m;
-            if (!s.rev && !fs.lstat(p.base+'/spec.yaml')) {
-                m=bootstrap_mode(p);
-                if (m[0]=='write') s={rev:absent,spec:emptySpec};
-                else if (m[0]=='conflict') m=['no_source',s.spec_error];
-            } else m=mode(p,s);
+            let s=source(p); const m=panel_mode(p,s);
+            if (!s.rev && m[0]=='write') s={rev:absent,spec:emptySpec};
             const ver=p.exec(['version','--json']), schema=decode(p.exec(['spec-schema','--json']).text);
             const variants=schema?.properties?.outputs?.additionalProperties?.['x-variants'] ?? {}, kinds=[];
             for (let key in keys(variants)) {

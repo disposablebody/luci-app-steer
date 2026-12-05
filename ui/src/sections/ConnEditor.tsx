@@ -1,3 +1,4 @@
+import { AwgNeed, needsAwg } from '../ui/AwgNeed'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
@@ -69,6 +70,7 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
           <h1 class="sr-page-title">{kind ? TYPES.find((t) => t.k === kind)!.title : 'Новое подключение'}</h1>
         </div>
       </div>
+      {needsAwg(kind) && <AwgNeed />}
       {!kind ? (
         <div class="sr-grid sr-grid-3">
           {TYPES.map((t) => {
@@ -154,6 +156,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><State tone={s.tone} text={s.text} /><span class="sr-muted sr-small">↓ {bytes(b.down)} ↑ {bytes(b.up)}</span></div>
       </div>
+      {needsAwg(kind) && <AwgNeed />}
       <div class="sr-cols">
         <div class="sr-stack">
           <Block title={<>Подключение{kind === 'tunnel' && <VariantsBadge name={name} o={o} />}</>}>

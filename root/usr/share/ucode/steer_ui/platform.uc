@@ -17,7 +17,7 @@ function run(argv, input, seconds, fileLimit, output, privateFiles) {
     let cmd = join(' ', map(argv, quote));
     if (fileLimit) cmd = 'ulimit -f 16384 || exit 1; exec ' + cmd;
     if (privateFiles) cmd = 'umask 077; exec ' + cmd;
-    const redirect=output==='stderr' ? ' 2>&1 >/dev/null' : output==='stdout' ? ' 2>/dev/null' : ' 2>&1';
+    const redirect=output==='discard' ? ' >/dev/null 2>&1' : output==='stderr' ? ' 2>&1 >/dev/null' : output==='stdout' ? ' 2>/dev/null' : ' 2>&1';
     const proc = fs.popen('exec /usr/bin/timeout -k 1 ' + (seconds ?? 5) + ' /bin/sh -c ' + quote(cmd) + ' <' + quote(input ?? '/dev/null') + redirect, 'r');
     if (!proc) return {code:-1};
     const text = proc.read(MiB+1), code = proc.close();
@@ -145,6 +145,14 @@ export function adapter(opts) {
             fp?.close(); return null;
         },
         download,
+        board:()=>bus('system','board')?.release,
+        releaseFile:opts?.releaseFile ?? '/etc/openwrt_release',
+        apk:opts?.apk ?? '/usr/bin/apk', opkg:opts?.opkg ?? '/bin/opkg',
+        modprobe:opts?.modprobe ?? '/sbin/modprobe',
+        awgLoaded:()=>fs.stat(opts?.awgModule ?? '/sys/module/amneziawg')?.type=='directory',
+        awgWorker:opts?.awgWorker ?? '/usr/libexec/steer-ui-awg-install',
+        command:(argv,seconds,quiet)=>run(argv,null,seconds,false,quiet ? 'discard' : 'stdout'),
+        head:url=>run([opts?.curl ?? '/usr/bin/curl','-q','--globoff','-sSIL','--proto','=https','--proto-redir','=https','--max-redirs','4','--max-time','5','-o','/dev/null','-w','%{http_code}','--',url],null,6,false,'stdout'),
         cron:()=>run([opts?.cron ?? '/usr/libexec/steer-ui-sub-cron','install'],null,10).code===0,
         subDownload:(url,tmp,seconds)=>{
             if (!https(url) || seconds<1) return null;

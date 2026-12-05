@@ -16,7 +16,8 @@
           "plugin_job",
           "warp",
           "recheck_status",
-          "recheck_catalog"
+          "recheck_catalog",
+          "awg_status"
         ]
       }
     },
@@ -34,7 +35,8 @@
           "engine",
           "select",
           "recheck_set",
-          "recheck_forget"
+          "recheck_forget",
+          "awg_install"
         ]
       }
     }

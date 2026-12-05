@@ -35,10 +35,17 @@ function receipt(p,job) {
     if (rc==null) {
         const fp=fs.open(dir+'/lease','re'); if (!fp) return err('job_lost','Не удалось прочитать замок задания.');
         const ended=fp.lock('xn'); fp.close();
+        if (!ended && meta.op=='awg_install') return {ok:true,state:'running',log_tail:local_text(dir+'/step',256) || 'Подготовка установки AmneziaWG.'};
         if (!ended) return {ok:true,state:'running',log_tail:clean(local_text(dir+'/log',4096)) || (meta.op=='install' ? 'Установка: ' : 'Удаление: ')+meta.id};
         rc=readrc(); if (rc==null) return err('job_lost','Задание прервано. Проверьте состояние плагинов.');
     }
     const v=decode(local_text(dir+'/out',32768)), log=clean(local_text(dir+'/log',4096));
+    // Never return package-manager output, redirect URLs, or worker diagnostics.
+    if (meta.op=='awg_install') {
+        if (rc=='0\n' && v?.ok===true) return {ok:true,state:'done',log_tail:'Модуль AmneziaWG загружен.'};
+        if (v?.ok===false && type(v.message)=='string') return err(v.code,v.message);
+        return err('awg_interrupted','Установка AmneziaWG прервана или истекло время ожидания.');
+    }
     let res;
     if (rc=='0\n' && v?.ok===true) {
         let version=v.id===meta.id ? v.version : null;
@@ -75,7 +82,7 @@ function prune(p) {
     sort(dirs,(a,b)=>fs.stat(p.runtime+'/'+a).mtime-fs.stat(p.runtime+'/'+b).mtime);
     for (let id in slice(dirs,0,length(dirs)-14)) {
         const dir=p.runtime+'/'+id;
-        for (let f in ['rc','pending','out','log','lease','request','part','nextlog']) fs.unlink(dir+'/'+f);
+        for (let f in ['rc','pending','out','log','lease','request','part','nextlog','step']) fs.unlink(dir+'/'+f);
         fs.rmdir(dir);
     }
 }
@@ -84,13 +91,31 @@ function prune(p) {
 // process group; ulimit -f on a package manager would truncate installed files.
 const supervise=`(
     umask 077
-    : >"$1/log"
-    { { /usr/bin/timeout -k 2 "$2" "$3" plugin "$4" "$5" --json; echo "$?" >"$1/pending"; } | tail -c 32768 >"$1/out"; } 2>&1 |
-    while dd bs=4096 count=1 of="$1/part" 2>/dev/null && [ -s "$1/part" ]; do
-        cat "$1/log" "$1/part" | tail -c 4096 >"$1/nextlog" && mv "$1/nextlog" "$1/log" || exit 1
+    dir=$1; seconds=$2; shift 2
+    : >"$dir/log"
+    { { /usr/bin/timeout -k 2 "$seconds" "$@"; echo "$?" >"$dir/pending"; } | tail -c 32768 >"$dir/out"; } 2>&1 |
+    while dd bs=4096 count=1 of="$dir/part" 2>/dev/null && [ -s "$dir/part" ]; do
+        cat "$dir/log" "$dir/part" | tail -c 4096 >"$dir/nextlog" && mv "$dir/nextlog" "$dir/log" || exit 1
     done
-    mv "$1/pending" "$1/rc"
+    rm -f "$dir"/*.apk "$dir"/*.ipk
+    mv "$dir/pending" "$dir/rc"
 ) </dev/null >/dev/null 2>&1 &`;
+function launch(p,op,id,argv) {
+    prune(p);
+    const job=trim(fs.readfile('/proc/sys/kernel/random/uuid') ?? ''), dir=p.runtime+'/'+job;
+    if (!token(job) || !fs.mkdir(dir,448)) return fail('jobs_io','Не удалось создать задание.');
+    // Not CLOEXEC: the detached supervisor owns this flock from before publication
+    // through rc/rename, even across a restart of rpcd. No PID reuse or clock leases.
+    const lease=fs.open(dir+'/lease','a',384); let ok=false;
+    try {
+        if (lease?.lock('xn') && fs.writefile(dir+'/request',sprintf('%J',{op,id})) && fs.writefile(p.runtime+'/next',job)==36 && fs.rename(p.runtime+'/next',p.runtime+'/active')) {
+            if (op=='awg_install') push(argv,dir);
+            ok=system(['/bin/sh','-c',supervise,'steer-ui',dir,''+p.jobSeconds,...argv])===0;
+        }
+    } catch (_) { ok=false; }
+    lease?.close();
+    return ok ? {ok:true,job} : fail('jobs_io','Не удалось запустить задание.');
+};
 export function start_job(p,spec,op,id) {
     if (!plugin_id(id)) return fail('invalid_args','Недопустимый идентификатор плагина.');
     if (!private_dir(p,p.runtime)) return fail('jobs_io','Недоступен закрытый каталог заданий.');
@@ -103,18 +128,18 @@ export function start_job(p,spec,op,id) {
         const r=blocked(spec,inv.own[id]); if (r) return r;
     } else if (row.installed) return fail('already_installed','Плагин уже установлен.');
     if (inv.meta[id]?.preview && !enable_extended(p)) return fail('repo','Не удалось подключить официальный репозиторий плагина.');
-    prune(p);
-    const job=trim(fs.readfile('/proc/sys/kernel/random/uuid') ?? ''), dir=p.runtime+'/'+job;
-    if (!token(job) || !fs.mkdir(dir,448)) return fail('jobs_io','Не удалось создать задание.');
-    // Not CLOEXEC: the detached supervisor owns this flock from before publication
-    // through rc/rename, even across a restart of rpcd. No PID reuse or clock leases.
-    const lease=fs.open(dir+'/lease','a',384); let ok=false;
-    try {
-        if (lease?.lock('xn') && fs.writefile(dir+'/request',sprintf('%J',{op,id})) && fs.writefile(p.runtime+'/next',job)==36 && fs.rename(p.runtime+'/next',p.runtime+'/active')) {
-            const cmd=op=='remove' ? 'remove' : row.source=='seed' ? 'ensure' : 'install';
-            ok=system(['/bin/sh','-c',supervise,'steer-ui',dir,''+p.jobSeconds,p.cli,cmd,id])===0;
-        }
-    } catch (_) { ok=false; }
-    lease?.close();
-    return ok ? {ok:true,job} : fail('jobs_io','Не удалось запустить задание.');
+    const cmd=op=='remove' ? 'remove' : row.source=='seed' ? 'ensure' : 'install';
+    return launch(p,op,id,[p.cli,'plugin',cmd,id,'--json']);
+};
+// Called by write() under the same lock as start_job. The active lease blocks apply.
+export function start_awg_job(p) {
+    if (!private_dir(p,p.runtime)) return fail('jobs_io','Недоступен закрытый каталог заданий.');
+    const active=active_job(p);
+    if (active) return active.error ?? (active.op=='awg_install' ? {ok:true,job:active.job} : fail('busy','Другая запись уже выполняется.'));
+    return launch(p,'awg_install','amneziawg',[p.awgWorker]);
+};
+export function last_awg_job(p) {
+    if (!trusted_dir(p,p.runtime)) return null;
+    const job=local_text(p.runtime+'/active',36), dir=p.runtime+'/'+job;
+    return token(job) && trusted_dir(p,dir) && decode(local_text(dir+'/request',256))?.op=='awg_install' ? job : null;
 };
