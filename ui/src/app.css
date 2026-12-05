@@ -626,6 +626,7 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-variants-body { margin-top: 8px; }
 .sr .sr-variants .sr-nodes { max-height: 320px; }
 .sr .sr-variants-badge { white-space: nowrap; }
+.sr .sr-pick-row .sr-pick-meta { white-space: nowrap; flex-shrink: 0; }
 .sr .sr-autofit { display: flex; flex-direction: column; gap: 8px; }
 .sr .sr-autofit .sr-chip.off { opacity: .55; }
 .sr .sr-autofit .sr-chip .sr-dot { width: 6px; height: 6px; }
