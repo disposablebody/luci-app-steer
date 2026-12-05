@@ -56,8 +56,12 @@ export function error(code,detail) { return fail(code,messages[code] ?? messages
 export function locked(p,fn,pluginStart) {
     // A lock file we refuse to open is not "another write": say why instead of busy.
     if (p.trustedBase && !p.trustedBase()) return fail('readonly',untrusted);
-    const lock=p.lock(); if (!lock) return error('busy');
-    let r; try { const active=pluginStart ? null : active_job(p); r=active ? (active.error ?? error('busy')) : fn(); } catch(e) { r=error(e.message in messages ? e.message : 'io'); }
+    const lock=p.lock();
+    if (!lock) return fail('busy','Запись держит другой процесс панели (файл /etc/steer/steer-ui.lock). Обычно это проверка подписок или фаервола — повторите через минуту.');
+    let r; try {
+        const active=pluginStart ? null : active_job(p);
+        r=active ? (active.error ?? fail('busy',sprintf('Идёт %s плагина %s — дождитесь окончания (задание %s в /tmp/steer-ui-plugins).',active.op=='remove' ? 'удаление' : 'установка',active.id ?? '?',substr(active.job ?? '',0,8)))) : fn();
+    } catch(e) { r=error(e.message in messages ? e.message : 'io'); }
     lock.close(); return r;
 };
 export function permitted(p) {
