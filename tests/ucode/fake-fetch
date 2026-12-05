@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+case "$1" in
+    --spider)
+        test "$#:$2:$3:$4" = '5:-T:5:--'
+        echo "Downloading $5" >&2
+        case "$5" in
+            */missing) echo 'HTTP error 404' >&2; exit 8;;
+            */not-found) echo 'Not Found' >&2; exit 1;;
+            */offline*) echo 'Connection timed out' >&2; exit 4;;
+        esac;;
+    -q)
+        test "$#:$2:$3:$4:$6" = '7:-T:3:-O:--'
+        case "$7" in
+            */empty) : > "$5";;
+            */partial) printf partial > "$5"; exit 4;;
+            */oversize) head -c 8388609 /dev/zero > "$5";;
+            *) printf '%s' "${0##*/}" > "$5";;
+        esac;;
+    *) exit 2;;
+esac

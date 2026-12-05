@@ -6,6 +6,7 @@ import {last_job,start_awg_job} from 'steer_ui.plugin_jobs';
 
 const repo='https://github.com/Slava-Shchipunov/awg-openwrt/releases/download/v';
 const kmod='kmod-amneziawg', tools='amneziawg-tools', luci='luci-proto-amneziawg';
+const noDownloader='Не найден HTTPS-загрузчик: установите uclient-fetch, wget или curl.';
 function component(v) {
     return type(v)=='string' && length(v)>0 && length(v)<=96 && index(v,chr(0))<0 && !match(v,/[^A-Za-z0-9_-]/);
 }
@@ -47,6 +48,7 @@ function installed(p,c,pkg) {
 }
 function availability(p,c) {
     if (c.reason) return {available:false,reason:c.reason};
+    if (!p.hasDownloader()) return {available:null,reason:noDownloader};
     const asset=url(c,kmod), dir=private_dir(p,p.runtime) ? p.runtime : null;
     const file=dir+'/awg-availability', cached=dir ? decode(local_text(file,2048)) : null, now=time();
     if (cached?.asset===asset && now>=cached.at && now-cached.at<3600) return cached.result;
@@ -70,6 +72,7 @@ export function install_worker(p,dir) {
     const c=plan(p);
     if (c.reason) return fail('unsupported',c.reason);
     if (!trusted_dir(p,dir)) return fail('jobs_io','Недоступен закрытый каталог задания.');
+    if (!p.hasDownloader()) return fail('download',noDownloader);
     const step=text=>fs.writefile(dir+'/step',text);
     step('Проверка релиза AmneziaWG…');
     const check=availability(p,c);

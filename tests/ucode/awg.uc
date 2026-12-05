@@ -48,4 +48,7 @@ for (let flag,code in {'no-index':'index','no-download':'download',reject:'insta
 fs.rmdir(base+'/module'); rm('spec.yaml'); put('stopped','1'); rm('trace');
 put('spec.json','{}'); assert(m.awg_install().code=='readonly'); rm('spec.json');
 r=poll(start()); assert(r.ok && !fs.stat(base+'/spec.yaml') && index(trace(),'init reload')<0 && index(trace(),'init start')<0,r);
+fs.rmdir(base+'/module'); rm('curl'); rm('trace');
+s=m.awg_status(); assert(s.available===null && index(s.reason,'uclient-fetch')>=0,s);
+r=poll(start()); assert(r.code=='download' && index(r.message,'uclient-fetch')>=0 && index(trace(),'update')<0,r);
 print('AWG board assets, availability, private downloads, job contention, package managers and failure receipts: OK\n');

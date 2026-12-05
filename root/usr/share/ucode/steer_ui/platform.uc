@@ -98,11 +98,35 @@ export function adapter(opts) {
         return v?.v===1 && v.cmd===cmd && type(v.code)=='int' &&
             (v.code===0 ? r.code===0 : r.code===1 || r.code===v.code) ? v : null;
     }
+    const curl=opts?.curl ?? '/usr/bin/curl', fetch=opts?.fetch ?? '/bin/uclient-fetch', wget=opts?.wget ?? '/usr/bin/wget';
+    const executable=bin=>fs.stat(bin)?.type=='file' && fs.access(bin,'x');
+    const fetchBin=()=>executable(fetch) ? fetch : executable(wget) ? wget : null;
+    const downloader=()=>executable(curl) ? curl : fetchBin();
     function download(url,tmp,seconds) {
-        if (!https(url) || seconds<1) return false;
-        const r=run([opts?.curl ?? '/usr/bin/curl','-q','--globoff','-fsSL','--proto','=https','--proto-redir','=https','--max-redirs','4','--max-time',''+seconds,'--max-filesize','8388608','-o',tmp,'--',url],null,seconds+1,true);
+        if (!https(url) || type(seconds)!='int' || seconds<1) return false;
+        const bin=downloader();
+        if (!bin) return false;
+        const argv=bin==curl
+            ? [bin,'-q','--globoff','-fsSL','--proto','=https','--proto-redir','=https','--max-redirs','4','--max-time',''+seconds,'--max-filesize','8388608','-o',tmp,'--',url]
+            : [bin,'-q','-T',''+seconds,'-O',tmp,'--',url];
+        // One block of slack keeps a write clipped at the hard limit distinguishable
+        // from a valid file of exactly 8 MiB, even if the client returns success.
+        const r=run(argv,null,seconds+1,16385,'discard');
         const st=fs.lstat(tmp);
-        return r.code===0 && st?.type=='file' && st.size>0 && st.size<=8*MiB;
+        if (r.code===0 && st?.type=='file' && st.size>0 && st.size<=8*MiB) return true;
+        fs.unlink(tmp);
+        return false;
+    }
+    function head(url) {
+        if (!https(url)) return {code:1,text:'0'};
+        const bin=downloader();
+        if (!bin) return {code:127,text:'0'};
+        if (bin==curl) return run([bin,'-q','--globoff','-sSIL','--proto','=https','--proto-redir','=https','--max-redirs','4','--max-time','5','-o','/dev/null','-w','%{http_code}','--',url],null,6,false,'stdout');
+        // -q suppresses uclient-fetch's HTTP errors too. Never return the raw stderr.
+        const r=run([bin,'--spider','-T','5','--',url],null,6,false,'stderr');
+        if (r.code===0) return {code:0,text:'200'};
+        const missing=match(r.text ?? '',/(^|[[:space:]])(HTTP error |HTTP\/[0-9.]+ |ERROR )?404([[:space:]:]|$)|(^|\n)Not Found[.]?(\n|$)/);
+        return {code:missing ? 0 : r.code,text:missing ? '404' : '0'};
     }
     return {base,cli,target,temp,sha,ctl,owner,trustedBase:()=>trusted(base),
         offline:()=>{
@@ -155,7 +179,7 @@ export function adapter(opts) {
             }
             fp.close(); return null;
         },
-        download,
+        download,head,hasDownloader:()=>!!downloader(),
         board:()=>bus('system','board')?.release,
         releaseFile:opts?.releaseFile ?? '/etc/openwrt_release',
         apk:opts?.apk ?? '/usr/bin/apk', opkg:opts?.opkg ?? '/bin/opkg',
@@ -164,7 +188,8 @@ export function adapter(opts) {
         coreWorker:opts?.coreWorker ?? '/usr/libexec/steer-ui-core-install',
         coreLib:opts?.coreLib ?? '/usr/lib/steer',
         coreFetch:(url,file,version)=>{
-            const bin=opts?.fetch ?? (fs.access('/bin/uclient-fetch','x') ? '/bin/uclient-fetch' : '/usr/bin/wget');
+            const bin=fetchBin();
+            if (!bin) return 0;
             // Keep diagnostics private; only distinguish a confirmed HTTP 404 from other failures.
             const r=run([bin,'-O',file,url],null,version ? 4 : 60,version ? 2 : 131072);
             if (r.code===0 && fs.stat(file)?.size>0) return 200;
@@ -173,13 +198,12 @@ export function adapter(opts) {
         packageInstall:argv=>run(argv,null,180),
         awgWorker:opts?.awgWorker ?? '/usr/libexec/steer-ui-awg-install',
         command:(argv,seconds,quiet)=>run(argv,null,seconds,false,quiet ? 'discard' : 'stdout'),
-        head:url=>run([opts?.curl ?? '/usr/bin/curl','-q','--globoff','-sSIL','--proto','=https','--proto-redir','=https','--max-redirs','4','--max-time','5','-o','/dev/null','-w','%{http_code}','--',url],null,6,false,'stdout'),
         cron:()=>run([opts?.cron ?? '/usr/libexec/steer-ui-sub-cron','install'],null,10).code===0,
         subDownload:(url,tmp,seconds)=>{
             if (!https(url) || seconds<1) return null;
             const deadline=time()+seconds;
             // Unknown command/help on older cores exits 2. A failed transfer must
-            // never be retried with curl: the plugin may have rejected an empty list.
+            // never be retried with another client: the plugin may have rejected an empty list.
             const help=run([cli,'help','sub-fetch'],null,min(5,seconds),false,'stdout');
             seconds=deadline-time();
             if (help.code===2) return download(url,tmp,seconds) ? {nodes:null} : null;
