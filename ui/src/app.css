@@ -584,6 +584,7 @@ button.sr-svc:disabled { cursor: default; }
 .sr[data-theme="light"] .sr-nav-item[aria-current=page], .sr:not([data-theme="dark"]):not(.dark) .sr-nav-item[aria-current=page] { background: #ffffff; }
 /* Пояснение у свёрнутых разделов — в одну строку */
 .sr .sr-details > summary > .sr-muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr .sr-details, .sr .sr-details > summary, .sr .sr-stack > *, .sr .sr-form > * { min-width: 0; }
 /* Плагины: версия прижата к краю; мусорка не держит место — при наведении версия уезжает, мусорка проявляется */
 .sr .sr-plugin { position: relative; }
 .sr .sr-plugin > .sr-state { transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
