@@ -29,7 +29,7 @@ export function coexist(p) {
         return ['readonly_unverified','Не удалось подтвердить отсутствие splify2.'];
     return null;
 };
-const untrusted='Каталог /etc/steer принадлежит не root или открыт на запись другим — панель в него не пишет. Так бывает после пакетов steer 2.3.0–2.4.0 для apk: chown root:root /etc/steer и файлы в нём.';
+export const untrusted='Каталог /etc/steer принадлежит не root или открыт на запись другим — панель в него не пишет. Так бывает после пакетов steer 2.3.0–2.4.0 для apk: chown root:root /etc/steer и файлы в нём.';
 // Only first apply may write without a real source; other RPC mutations still use mode().
 export const absent='absent', emptySpec={version:2};
 export function bootstrap_mode(p) {

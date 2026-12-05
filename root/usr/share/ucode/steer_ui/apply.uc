@@ -4,7 +4,7 @@ import {MiB,decode,fail,safe_rel,https} from 'steer_ui.platform';
 import {transaction,put} from 'steer_ui.files';
 import {sub_store,sub_refs,record,stage_store} from 'steer_ui.subs';
 import {active_job} from 'steer_ui.plugin_jobs';
-import {absent,emptySpec,bootstrap_mode,coexist,mode,source} from 'steer_ui.read';
+import {absent,emptySpec,bootstrap_mode,coexist,mode,source,untrusted} from 'steer_ui.read';
 
 // Preserve original numeric tokens, including uint64/decimals outside VM precision.
 const token = /"([^"\\]|\\.)*"|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/g;
@@ -54,6 +54,8 @@ export function patch_tree(raw,ops) {
 const messages={busy:'Другая запись уже выполняется.',readonly:'Запись недоступна: проверьте режим панели и источник демона.',patch:'Неверная операция, путь или тип в патче.',file:'Недопустимый путь, размер или содержимое файла.',download:'Не удалось скачать файл по HTTPS в пределах лимита.',io:'Не удалось безопасно сохранить файлы.',check:'Ядро отклонило проверку. Файлы не изменены.',apply:'Ядро отказало в применении. Изменения файлов отменены.',unknown:'Исход записи неизвестен. Проверьте демон и журнал .steer-ui-pending перед следующей записью.',conflict:'Файл изменился. Обновите состояние.'};
 export function error(code,detail) { return fail(code,messages[code] ?? messages.io,detail); };
 export function locked(p,fn,pluginStart) {
+    // A lock file we refuse to open is not "another write": say why instead of busy.
+    if (p.trustedBase && !p.trustedBase()) return fail('readonly',untrusted);
     const lock=p.lock(); if (!lock) return error('busy');
     let r; try { const active=pluginStart ? null : active_job(p); r=active ? (active.error ?? error('busy')) : fn(); } catch(e) { r=error(e.message in messages ? e.message : 'io'); }
     lock.close(); return r;
