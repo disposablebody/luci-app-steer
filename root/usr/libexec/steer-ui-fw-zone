@@ -6,6 +6,8 @@ umask 077
 run=/var/run
 zone=firewall.steer_ui_zone
 forward=firewall.steer_ui_lan
+ifzone=firewall.steer_ui_ifzone
+iflan=firewall.steer_ui_iflan
 owner=luci-app-steer
 pending=$run/steer-ui-fw.reload
 mode=${1:-sync}
@@ -22,10 +24,32 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 u() { uci -q -t "$tmp" "$@"; }
 get() { u get "$1" || :; }
 owned() { [ "$(get "$1")" = "$2" ] && [ "$(get "$1.type")" = "$owner" ]; }
+remove_pair() {
+    if owned "$2" forwarding; then u delete "$2"; fi
+    if owned "$1" zone; then u delete "$1"; fi
+}
+setopt() { [ "$(get "$1")" = "$2" ] || u set "$1=$2"; }
+unsetopt() { if u get "$1" >/dev/null; then u delete "$1"; fi; }
+setlist() {
+    [ "$(get "$1")" != "$2" ] || return 0
+    unsetopt "$1"
+    for value in $2; do u add_list "$1=$value"; done
+}
+# zone section, forwarding section, name, IPv4 masq, networks, devices
+configure_pair() {
+    setopt "$1" zone; setopt "$2" forwarding
+    setopt "$1.type" "$owner"; setopt "$2.type" "$owner"
+    for opt in subnet masq6 enabled family; do unsetopt "$1.$opt"; done
+    for opt in enabled family; do unsetopt "$2.$opt"; done
+    setopt "$1.name" "$3"; setopt "$1.input" REJECT; setopt "$1.output" ACCEPT
+    setopt "$1.forward" REJECT; setopt "$1.masq" "$4"; setopt "$1.mtu_fix" 1
+    setopt "$2.src" lan; setopt "$2.dest" "$3"
+    setlist "$1.network" "$5"; setlist "$1.device" "$6"
+}
 case "$mode" in
 remove)
-    if owned "$forward" forwarding; then u delete "$forward"; fi
-    if owned "$zone" zone; then u delete "$zone"; fi;;
+    remove_pair "$ifzone" "$iflan"
+    remove_pair "$zone" "$forward";;
 sync)
     # Never infer ownership from netifd, the hotplug event, or an interface prefix.
     # direct/block have no device; a group can only repeat a member's device.
@@ -38,35 +62,35 @@ sync)
         "$tmp/netifd" "$tmp/all" >"$tmp/devices" || fail 'недопустимый список устройств'
     sort -u "$tmp/devices" >"$tmp/sorted"
     devices=$(tr '\n' ' ' <"$tmp/sorted"); devices=${devices% }
-    # No core devices and no previous installation: nothing to claim.
+    for pair in "$zone:zone" "$forward:forwarding" "$ifzone:zone" "$iflan:forwarding"; do
+        section=${pair%:*}; kind=${pair#*:}
+        if u get "$section" >/dev/null; then owned "$section" "$kind" || fail "чужая секция $section"; fi
+    done
+    # -X prints true section ids, including those of anonymous zones.
+    u -X show firewall >"$tmp/show"
+    cp "$tmp/sorted" "$tmp/covered-devices"; : >"$tmp/covered-networks"
+    for ref in $(sed -n 's/^\(firewall\.[A-Za-z0-9_]*\)=zone$/\1/p' "$tmp/show"); do
+        name=$(get "$ref.name")
+        [ "$ref" = "$zone" ] || [ "$name" != steer ] || fail 'имя зоны steer уже занято'
+        [ "$ref" = "$ifzone" ] || [ "$name" != steer_if ] || fail 'имя зоны steer_if уже занято'
+        # Our old memberships are about to be replaced, not evidence of coverage.
+        [ "$ref" != "$zone" ] && [ "$ref" != "$ifzone" ] && [ -s "$tmp/netifd" ] || continue
+        printf '%s\n' "$(get "$ref.network")" >>"$tmp/covered-networks"
+        printf '%s\n' "$(get "$ref.device")" "$(get "$ref.subnet")" >>"$tmp/covered-devices"
+    done
+    ifnetworks=; ifdevices=
+    if [ -s "$tmp/netifd" ]; then
+        ubus call network.interface dump >"$tmp/dump" || fail 'не удалось прочитать интерфейсы netifd'
+        ucode /usr/share/steer-ui/fw-if-members.uc "$tmp" >"$tmp/members" || fail 'не удалось сопоставить интерфейсы netifd'
+        { read -r ifnetworks; read -r ifdevices; } <"$tmp/members"
+    fi
     if [ -n "$devices" ] || owned "$zone" zone || owned "$forward" forwarding; then
-        # -X prints true section ids, including those of anonymous zones.
-        u -X show firewall >"$tmp/show"
-        for ref in $(sed -n 's/^firewall\.\([A-Za-z0-9_]*\)=zone$/\1/p' "$tmp/show"); do
-            [ "firewall.$ref" = "$zone" ] || [ "$(get "firewall.$ref.name")" != steer ] || fail 'имя зоны steer уже занято'
-        done
-        for pair in "$zone:zone" "$forward:forwarding"; do
-            section=${pair%:*}; kind=${pair#*:}
-            if u get "$section" >/dev/null; then owned "$section" "$kind" || fail "чужая секция $section"; fi
-        done
-        setopt() { [ "$(get "$1")" = "$2" ] || u set "$1=$2"; }
-        setopt "$zone" zone; setopt "$forward" forwarding
-        # fw4 ignores 'type' on UCI sections; use it as an ownership tag on both.
-        setopt "$zone.type" "$owner"; setopt "$forward.type" "$owner"
-        # Do not keep a stale network/masq6 override on a panel-owned section.
-        for opt in network subnet masq6 enabled family; do
-            if u get "$zone.$opt" >/dev/null; then u delete "$zone.$opt"; fi
-        done
-        for opt in enabled family; do
-            if u get "$forward.$opt" >/dev/null; then u delete "$forward.$opt"; fi
-        done
-        setopt "$zone.name" steer; setopt "$zone.input" REJECT; setopt "$zone.output" ACCEPT
-        setopt "$zone.forward" REJECT; setopt "$zone.masq" 0; setopt "$zone.mtu_fix" 1
-        setopt "$forward.src" lan; setopt "$forward.dest" steer
-        if [ "$(get "$zone.device")" != "$devices" ]; then
-            if u get "$zone.device" >/dev/null; then u delete "$zone.device"; fi
-            for dev in $devices; do u add_list "$zone.device=$dev"; done
-        fi
+        configure_pair "$zone" "$forward" steer 0 '' "$devices"
+    fi
+    if [ -n "$ifnetworks$ifdevices" ]; then
+        configure_pair "$ifzone" "$iflan" steer_if 1 "$ifnetworks" "$ifdevices"
+    else
+        remove_pair "$ifzone" "$iflan"
     fi;;
 *) exit 2;;
 esac

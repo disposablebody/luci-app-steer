@@ -12,6 +12,7 @@ usr/share/steer-ui/JetBrainsMono-OFL.txt
 usr/share/steer-ui/Onest-OFL.txt
 usr/share/steer-ui/TwemojiCountryFlags-LICENSE.md
 usr/share/steer-ui/catalog.json
+usr/share/steer-ui/fw-if-members.uc
 usr/share/ucode/steer_ui/api.uc
 usr/share/ucode/steer_ui/apply.uc
 usr/share/ucode/steer_ui/catalog.uc
