@@ -233,6 +233,13 @@
 .sr-changes-err { max-width: 520px; font-size: 13px; color: var(--an-danger-ink); white-space: pre-wrap; }
 
 /* Диагностика */
+.sr .sr-steps { margin-bottom: 12px; padding: 4px 14px 10px; border: 1px solid var(--an-glass-border); border-radius: 12px; }
+.sr .sr-steps-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0 2px; }
+.sr .sr-steps-head .sr-state { display: inline-flex; align-items: center; gap: 6px; }
+.sr .sr-steps-member { font-size: 12px; color: var(--an-text-muted); padding-top: 8px; }
+.sr .sr-steps-log { padding-top: 8px; border-top: 1px solid var(--an-glass-border); }
+.sr .sr-steps-log summary { cursor: pointer; font-size: 13px; color: var(--an-text-secondary); padding: 4px 0; }
+.sr .sr-steps-log > div { padding: 2px 0; }
 .sr-check { display: flex; gap: 12px; padding: 12px 0; }
 .sr-check + .sr-check { border-top: 1px solid var(--an-glass-border); }
 .sr-check-what { font-weight: 500; }

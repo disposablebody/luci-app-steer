@@ -79,7 +79,7 @@ export default function Warp() {
           </div>
         </Block>
       )}
-      {warps.map(([name, o]) => <WarpOut key={name} name={name} o={o} caps={caps} />)}
+      {warps.map(([name, o]) => <WarpOut key={name} name={name} o={o} caps={caps}  awgLoaded={awg.status?.loaded} />)}
     </Page>
   )
 }
@@ -93,7 +93,7 @@ function WarpPreset({ title, text, mark, color, disabled, onClick }: { title: st
   )
 }
 
-function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null }) {
+function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Caps | null; awgLoaded?: boolean }) {
   const st = useStore()
   const w = canWrite()
   const [s, setS] = useState<WStatus | null>(null)
@@ -156,6 +156,7 @@ function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null })
             <span style={{ marginLeft: 'auto' }}><IconBtn icon="x" label="Скрыть" onClick={() => setJob(null)} /></span>
           </div>
         )}
+        {s && <Steps s={s} transport={transport} awgLoaded={awgLoaded} />}
         <div class="sr-grid sr-grid-3">
           {(members.length ? members : Array.from({ length: count }, (_, i) => ({ member: i + 1 } as Member))).map((m) => (
             <Slot key={m.member} m={m} selected={s?.selected === m.member || (!!m.out && s?.selected === (m.out as never)) || (s?.selected == null && members.length === 1 && m.ok === true)} transport={transport} disabled={!w || !s?.config_rev || !!job && ['queued', 'running'].includes(job.state)}
@@ -216,6 +217,64 @@ function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null })
         }}>Удалить WARP</Btn>
       </Block>}
     </>
+  )
+}
+
+/* «Что происходит»: путь туннеля по шагам из warp-status. Ни одного числа, которого нет в ответе ядра. */
+const EVENT: Record<string, string> = {
+  interrupted: 'задание прервано: служба steer перезапускалась', rollback_failed: 'не удалось вернуть прежнюю точку', no_active_config: 'нет действующей настройки: WARP ещё не применён',
+  unchanged: 'лучшей точки не нашлось', changed: 'точка сменена', cancelled_by_apply: 'отменено применением настроек', repair_reset: 'попытки ремонта сброшены',
+  registration_failed: 'регистрация не удалась', register_outcome_unknown: 'регистрация: ответ Cloudflare потерян', enrollment_failed: 'Cloudflare не включил устройство',
+  rate_limited: 'Cloudflare ограничил частоту регистраций, попробует позже', io_error: 'ошибка записи на роутере', job_deadline: 'задание не уложилось во время',
+}
+type Tone = 'ok' | 'warn' | 'bad' | 'idle'
+const ago = (sec: number) => sec < 90 ? `${Math.round(sec)} с назад` : sec < 5400 ? `${Math.round(sec / 60)} мин назад` : `${Math.round(sec / 3600)} ч назад`
+const kb = (n: number) => n < 1024 ? `${n} Б` : `${(n / 1024).toFixed(1)} КБ`
+function memberSteps(r: any, transport: string, awgLoaded?: boolean): { tone: Tone; what: string; why?: string }[] {
+  const mt = r?.metrics ?? {}, ep = r?.endpoint ?? {}, g = r?.geo ?? {}
+  const tx = Number(mt.tx_bytes ?? 0), rx = Number(mt.rx_bytes ?? 0), hs = mt.handshake_age_s
+  const reason = str(r?.reason)
+  const out: { tone: Tone; what: string; why?: string }[] = []
+  if (transport !== 'masque') out.push(awgLoaded === false ? { tone: 'bad', what: 'Модуль AmneziaWG не загружен', why: 'Без него туннель не поднять. Установите модуль кнопкой выше.' }
+    : { tone: awgLoaded ? 'ok' : 'idle', what: awgLoaded ? 'Модуль AmneziaWG загружен' : 'Модуль AmneziaWG: проверяю' })
+  const regBad = /regist|enroll|rate_limited|outcome/.test(reason)
+  out.push(ep.ip ? { tone: 'ok', what: 'Устройство зарегистрировано в Cloudflare', why: `Точка входа ${ep.ip}${ep.port ? ':' + ep.port : ''}` }
+    : regBad ? { tone: 'bad', what: 'Регистрация в Cloudflare не прошла', why: EVENT[reason] ?? reason }
+    : { tone: 'idle', what: 'Регистрация в Cloudflare: ждёт' })
+  if (!ep.ip) return out
+  if (hs != null) out.push({ tone: Number(hs) > 180 ? 'warn' : 'ok', what: 'Cloudflare отвечает', why: `Последнее рукопожатие ${ago(Number(hs))}` })
+  else if (tx > 0 && rx === 0) out.push({ tone: 'bad', what: 'Cloudflare не отвечает на рукопожатие', why: `Роутер отправил ${kb(tx)}, в ответ не пришло ни байта. Так бывает, когда провайдер режет WireGuard к Cloudflare: попробуйте транспорт MASQUE или «Через другое подключение» ниже.` })
+  else out.push({ tone: 'idle', what: 'Рукопожатие с Cloudflare: жду ответа' })
+  if (hs == null) return out
+  out.push(g.colo || g.seen_country ? { tone: 'ok', what: 'Трафик идёт через WARP', why: [g.colo && `колония ${g.colo}`, g.seen_country && `сайты видят страну ${g.seen_country}`].filter(Boolean).join(', ') }
+    : { tone: 'idle', what: 'Проверяю, куда выходит трафик' })
+  return out
+}
+function Steps({ s, transport, awgLoaded }: { s: any; transport: string; awgLoaded?: boolean }) {
+  const raw: any[] = Array.isArray(s.members) ? s.members : []
+  const now = Number(s.sampled_at) || Date.now() / 1000
+  const events: { at: number; member: number; code: string }[] = (s.repair?.events ?? []).slice(0, 5)
+  const ico: Record<Tone, string> = { ok: 'check', warn: 'info', bad: 'shield', idle: 'info' }
+  return (
+    <div class="sr-steps">
+      <div class="sr-steps-head"><b>Что происходит</b>{s.active_job ? <span class="sr-state"><span class="sr-spin" />идёт задание</span> : <span class="sr-muted sr-small">обновляется каждые 5 секунд</span>}</div>
+      {raw.map((r) => (
+        <div key={r.member}>
+          {raw.length > 1 && <div class="sr-steps-member">Туннель {r.member}</div>}
+          {memberSteps(r, transport, awgLoaded).map((x, i) => (
+            <div key={i} class={`sr-check sr-check-${x.tone}`}>
+              <span class="sr-check-ico"><Icon name={ico[x.tone]} size={16} /></span>
+              <div><div class="sr-check-what">{x.what}</div>{x.why && <div class="sr-check-why">{x.why}</div>}</div>
+            </div>
+          ))}
+        </div>
+      ))}
+      {events.length > 0 && (
+        <details class="sr-steps-log"><summary>Последние события</summary>
+          {events.map((e, i) => <div key={i} class="sr-small"><span class="sr-muted">{ago(Math.max(0, now - e.at))}</span> · туннель {e.member}: {EVENT[e.code] ?? e.code}</div>)}
+        </details>
+      )}
+    </div>
   )
 }
 
