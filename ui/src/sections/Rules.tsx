@@ -41,6 +41,7 @@ function Board({ open }: { open: (v: RulesView) => void }) {
       <Block title="Подключения" count={conns.length} actions={w && <Btn sm icon="plus" title="WireGuard, AmneziaWG, VLESS, подписка, группа" onClick={() => open({ page: 'conn', name: null })}>Подключение</Btn>}>
         <div class="sr-grid sr-grid-3">
           {connsShown.map(([name, o]) => <ConnCard key={name} name={name} o={o} live={st.live} names={conns.map(([n]) => n)} used={rulesUsing(st.draft, name).length} onOpen={() => open({ page: 'conn', name })} />)}
+          {!conns.length && w && <Ghost label="Добавить подключение" onClick={() => open({ page: 'conn', name: null })} />}
         </div>
         {conns.length > 3 && <button type="button" class="sr-more-row" onClick={() => toggleMore('conns')}><Icon name={more.conns ? 'up' : 'down'} size={14} />{more.conns ? 'Свернуть' : `Показать ещё ${conns.length - 3}`}</button>}
       </Block>
@@ -82,12 +83,18 @@ function Board({ open }: { open: (v: RulesView) => void }) {
                             </div>
             )
           })}
+          {!rules.length && w && <Ghost label="Добавить правило" onClick={() => open({ page: 'rule', index: 'new' })} />}
         </div>
         {rules.length > 3 && <button type="button" class="sr-more-row" onClick={() => toggleMore('rules')}><Icon name={more.rules ? 'up' : 'down'} size={14} />{more.rules ? 'Свернуть' : `Показать ещё ${rules.length - 3}`}</button>}
       </Block>
 
     </Page>
   )
+}
+
+/** Пустой список: пунктирная плашка на месте первой карточки. */
+function Ghost({ label, onClick }: { label: string; onClick: () => void }) {
+  return <button type="button" class="sr-ghost" onClick={onClick}><Icon name="plus" size={20} /><span>{label}</span></button>
 }
 
 function RuleServiceStrip({ items }: { items: ({ id: string } & ReturnType<typeof listLabel>)[] }) {
