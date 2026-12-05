@@ -18,24 +18,27 @@ function settings(p,name) {
     return type(values)=='object' ? {ok:true,settings:values,schema} : fail('settings','Файл настроек не читается.');
 }
 // Subset used by tgws/settings.schema.json. Reject unknown keys/types, never coerce.
-function valid(values,schema) {
-    if (type(values)!='object' || length(sprintf('%J',values))>262144) return false;
+// Returns null when valid, otherwise the offending key (or '' for the object itself).
+function invalid_key(values,schema) {
+    if (type(values)!='object' || length(sprintf('%J',values))>262144) return '';
     for (let k in keys(values)) {
-        const s=schema.properties[k], v=values[k]; if (!s) return false;
+        const s=schema.properties[k], v=values[k]; if (!s) return k;
         if (s.type=='boolean' && type(v)=='bool') continue;
-        if (s.type!='array' || type(v)!='array' || s.items?.type!='string') return false;
+        if (s.type!='array' || type(v)!='array' || s.items?.type!='string') return k;
         const seen={};
         for (let x in v) {
-            if (type(x)!='string' || index(x,chr(0))>=0 || match(x,/[[:cntrl:]]/) || length(x)>(s.items.maxLength ?? 1024) || (s.items.pattern && !match(x,regexp(s.items.pattern))) || (s.uniqueItems && x in seen)) return false;
+            if (type(x)!='string' || index(x,chr(0))>=0 || match(x,/[[:cntrl:]]/) || length(x)>(s.items.maxLength ?? 1024) || (s.items.pattern && !match(x,regexp(s.items.pattern))) || (s.uniqueItems && x in seen)) return k;
             seen[x]=true;
         }
     }
-    return true;
+    return null;
 }
+function valid(values,schema) { return invalid_key(values,schema)===null; }
 function set_plugin(p,a) {
     if (a.id!='tgws') return bad();
     const cur=settings(p,a.id); if (!cur.ok) return cur;
-    if (!valid(a.settings,cur.schema)) return bad();
+    const badKey=invalid_key(a.settings,cur.schema);
+    if (badKey!==null) return fail('invalid_args',badKey ? sprintf('Настройка плагина «%s» не подходит под его схему — ничего не сохранено.',substr(badKey,0,63)) : 'Проверьте параметры запроса.');
     const tx=transaction(p), marker=p.base+'/.steer-ui-pending';
     let result,marked=false,unknown=false;
     try {
