@@ -83,7 +83,7 @@ export default function App() {
           </div>
           <div class="sr-core an-glass">
             <div class="sr-core-label">ядро</div>
-            <div>steer {core?.version ?? '—'} · {core ? (core.running ? 'работает' : 'остановлен') : '…'}</div>
+            <div>{noCore ? 'steer не установлен' : <>steer {core?.version ?? '—'} · {core ? (core.running ? 'работает' : 'остановлен') : '…'}</>}</div>
           </div>
         </div>
       </aside>
