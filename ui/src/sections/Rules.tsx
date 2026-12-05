@@ -169,7 +169,7 @@ function Explain() {
   return (
     <div style={{ position: 'relative' }}>
       <form class="sr-explain" onSubmit={run} title="Какое правило и подключение сработают для сайта или IP (по применённой настройке)">
-        <div class="sr-search"><Icon name="search" size={16} /><input value={q} onInput={(e) => { setQ((e.target as HTMLInputElement).value); setRes(null) }} placeholder="Куда пойдёт: youtube.com, 1.1.1.1" /></div>
+        <div class="sr-search"><Icon name="search" size={16} /><input value={q} onInput={(e) => { setQ((e.target as HTMLInputElement).value); setRes(null) }} placeholder="Куда пойдёт: youtube.com" /></div>
         <Btn type="submit" disabled={busy || !q.trim()}>Проверить</Btn>
       </form>
       {res && <pre class="sr-mono sr-explain-res" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 6, zIndex: 5, minWidth: '100%', color: 'error' in res ? 'var(--an-danger-ink)' : undefined }} onClick={() => setRes(null)}>{'error' in res ? res.error : res.text}</pre>}

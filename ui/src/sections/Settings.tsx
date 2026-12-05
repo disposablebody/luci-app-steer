@@ -17,6 +17,8 @@ const PLUGINS: { id: string; name: string; text: string; color: string; mark: st
   { id: 'proxy', name: 'Прокси', text: 'Trojan, Shadowsocks, VMess, SOCKS, HTTP', color: '#0ea5e9', mark: 'PX' },
   { id: 'xsteer', name: 'xsteer', text: 'Свой туннель steer', color: '#334155', mark: 'XS' },
   { id: 'obfs', name: 'Обфускация', text: 'WireGuard поверх поддельного TCP', color: '#64748b', mark: 'OB' },
+  { id: 'recheck', name: 'ReCheck', text: 'Подбор обхода DPI для прямого трафика', color: '#64748b', mark: 'RC' },
+  { id: 'net1', name: 'Сетевая библиотека', text: 'net1: общая часть протоколов VLESS, Hysteria2, Прокси, xsteer, WARP', color: '#64748b', mark: 'N1' },
 ]
 const TONE: Record<string, 'bad' | 'warn' | 'ok' | 'idle'> = { fail: 'bad', warn: 'warn', note: 'idle', ok: 'ok' }
 
@@ -82,12 +84,15 @@ function Health({ diag, err, busy, onRun }: { diag: Diag | null; err: string; bu
     </Block>
   )
 }
+/** Ядро подставляет служебное имя экземпляра (sce71caddf): человеку оно ничего не говорит. */
+const plainWhat = (t: string) => t.replace(/^s[0-9a-f]{6,12} — (\S)/, (_, c: string) => c.toUpperCase())
+
 function CheckRow({ c }: { c: Check }) {
   const tone = TONE[c.verdict] ?? 'idle'
   return (
     <div class={`sr-check sr-check-${tone}`}>
       <span class="sr-check-ico"><Icon name={tone === 'ok' ? 'check' : tone === 'idle' ? 'info' : 'shield'} size={16} /></span>
-      <div><div class="sr-check-what">{c.what || c.id}</div>{c.why && <div class="sr-check-why">{c.why}</div>}</div>
+      <div><div class="sr-check-what">{plainWhat(c.what || c.id)}</div>{c.why && <div class="sr-check-why">{c.why}</div>}</div>
     </div>
   )
 }
@@ -212,7 +217,7 @@ function Plugins() {
           return (
             <div key={p.id} class={`sr-plugin${p.v ? '' : ' off'}`} title={p.text}>
               <SvcIco sm color={p.color} mark={p.mark} />
-              <span class="sr-plugin-name">{p.name}{m?.needs_network && !p.v && <span class="sr-muted sr-small" style={{ fontWeight: 400 }}> · может понадобиться сеть</span>}</span>
+              <span class="sr-plugin-name">{p.name}{m?.needs_network && !p.v && <span class="sr-muted sr-small" style={{ fontWeight: 400 }}> · нужна сеть</span>}</span>
               {p.v ? <>
                 <span class="sr-state ok"><span class="sr-dot ok" />{p.v}</span>
                 {w && avail && <span class="sr-plugin-rm"><IconBtn icon="trash" label={`Удалить ${p.name}`} disabled={busy} onClick={() => void start(p.id, 'remove')} /></span>}
