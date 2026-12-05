@@ -91,7 +91,11 @@ function warp(p,cmd,args) {
     const v=p.ctl('warp-'+cmd,words,input); if (input) fs.unlink(input);
     const reply=decode(v?.stdout);
     if (type(reply)!='object' || v.error) return core_error('warp',v);
-    if (v.code!==0 || !reply.ok) return {...fail(reply.error?.code ?? 'warp','Плагин WARP отклонил запрос.',reply.error?.message),reply};
+    if (v.code!==0 || !reply.ok) {
+        // Причина плагина (код и его текст) нужна человеку: «отклонил» без неё не объясняет, что делать.
+        const why=type(reply.error?.message)=='string' ? substr(reply.error.message,0,300) : '', code=type(reply.error?.code)=='string' ? reply.error.code : '';
+        return {...fail(code || 'warp','Плагин WARP отклонил запрос'+(why ? ': '+why : code ? ': '+code : '.'),why),reply};
+    }
     return {ok:true,reply};
 }
 // The cron worker shares apply's nonblocking flock, plugin-job and mode checks.
