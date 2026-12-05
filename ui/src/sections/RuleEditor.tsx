@@ -5,7 +5,7 @@ import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { CATEGORIES, arr, narrowOf, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
 import { hasMethod, rpc, type Obj, type Spec } from '../rpc'
 import { connections, ensureLoc, fitsLatency, isLocation, locBase, locName, matchesWords, recheckOutputs, routeOf, setRoute, type Mode, type Route } from '../route'
-import { splitFlag, useNodes, variantCount, variantsText } from '../nodes'
+import { flagOf, splitFlag, useNodes, variantCount, variantsText } from '../nodes'
 import { Words } from '../ui/Words'
 import { Num } from '../ui/Num'
 import { exitsOf } from './ConnCard'
@@ -270,7 +270,8 @@ function Variants({ base, o, members, disabled, onToggle }: { base: string; o: O
                   <div key={x.index} class={`sr-pick-row${on ? ' on' : ''}`}>
                     <button type="button" role="checkbox" aria-checked={on} disabled={disabled} onClick={() => onToggle(key)} title={label(x)}>
                       <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
-                      <span class="sr-cc" aria-label={f.cc ? `страна ${f.cc}` : undefined}>{f.cc || '··'}</span>
+                      <span class="sr-flag" aria-hidden="true">{flagOf(f.cc)}</span>
+                      <span class="sr-cc" title={f.cc ? `Страна ${f.cc}` : undefined}>{f.cc}</span>
                       <span class={`sr-variant-name${x.name ? '' : ' sr-muted'}`}>{f.name}</span>
                       {x.type && <span class="sr-pick-meta sr-small sr-muted">{x.type}</span>}
                     </button>
