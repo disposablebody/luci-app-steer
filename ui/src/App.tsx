@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
 import { apply, canWrite, changes, discard, load, startLive, useStore } from './store'
-import { Btn, Spin } from './ui/kit'
+import { Beta, Btn, Spin } from './ui/kit'
 import { Logo } from './ui/Logo'
 import pkg from '../package.json'
 import { str } from './model'
@@ -67,7 +67,7 @@ export default function App() {
         <nav class="sr-nav" aria-label="Разделы">
           {SECTIONS.map((s) => (
             <button type="button" key={s.id} class="sr-nav-item" aria-current={section === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
-              <Icon name={s.icon} />{s.label}
+              <Icon name={s.icon} />{s.label}{s.id === 'recheck' && <Beta />}
               {counts[s.id] && (counts[s.id]!.alarm
                 ? <span class="sr-nav-alarm" title={counts[s.id]!.title} aria-label={counts[s.id]!.title} />
                 : <span class="sr-nav-count">{counts[s.id]!.text}</span>)}

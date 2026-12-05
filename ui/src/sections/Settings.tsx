@@ -3,7 +3,7 @@ import { Icon } from '../icons'
 import { canWrite, edit, load, useStore } from '../store'
 import { str } from '../model'
 import { rpc, RpcError, type Check, type Diag } from '../rpc'
-import { Block, Btn, IconBtn, Modal, Page, State, SvcIco } from '../ui/kit'
+import { Block, Btn, Beta, IconBtn, Modal, Page, State, SvcIco } from '../ui/kit'
 import type { Spec } from '../rpc'
 import pkg from '../../package.json'
 
@@ -217,7 +217,7 @@ function Plugins() {
           return (
             <div key={p.id} class={`sr-plugin${p.v ? '' : ' off'}`} title={p.text}>
               <SvcIco sm color={p.color} mark={p.mark} />
-              <span class="sr-plugin-name">{p.name}{m?.needs_network && !p.v && <span class="sr-muted sr-small" style={{ fontWeight: 400 }}> · нужна сеть</span>}</span>
+              <span class="sr-plugin-name">{p.name}{p.id === 'recheck' && <> <Beta /></>}{m?.needs_network && !p.v && <span class="sr-muted sr-small" style={{ fontWeight: 400 }}> · нужна сеть</span>}</span>
               {p.v ? <>
                 <span class="sr-state ok"><span class="sr-dot ok" />{p.v}</span>
                 {w && avail && <span class="sr-plugin-rm"><IconBtn icon="trash" label={`Удалить ${p.name}`} disabled={busy} onClick={() => void start(p.id, 'remove')} /></span>}
