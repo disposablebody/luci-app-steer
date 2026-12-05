@@ -631,15 +631,18 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-nodes { max-height: 420px; overflow: auto; padding-right: 4px; }
 .sr .sr-nodes .sr-pick-meta { display: inline-flex; gap: 8px; align-items: center; }
 .sr .sr-nodes-q { width: 100%; margin-bottom: 8px; }
-.sr .sr-variants { margin: 4px 0 8px; padding-left: 12px; border-left: 2px solid var(--an-border, rgba(127,127,127,.25)); }
-.sr .sr-variants .sr-pick-row > button { gap: 10px; }
+.sr .sr-variants { margin-top: 12px; }
+.sr .sr-variants-tools { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; }
+.sr .sr-variants-tools .sr-nodes-q { width: 280px; max-width: 100%; margin: 0; }
+.sr .sr-variants-tools .sr-cat-bar button { display: inline-flex; align-items: center; gap: 4px; }
+.sr .sr-variants-tools .sr-cat-bar .sr-flag { flex: none; font-size: 14px; }
+.sr .sr-variants-grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.sr .sr-variants-grid .sr-pick-row > button { gap: 10px; }
+.sr .sr-variants .sr-more-row { margin-top: 8px; }
 .sr .sr-any { display: block; }
 .sr .sr-flag { flex: 0 0 20px; font-family: "Twemoji Country Flags", sans-serif; font-size: 17px; line-height: 1; text-align: center; }
 .sr .sr-cc { flex: 0 0 22px; font: 600 10.5px/1 var(--an-font-mono); letter-spacing: .02em; color: var(--an-text-muted); }
 .sr .sr-variant-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.sr .sr-variants > summary { font-size: 13px; }
-.sr .sr-variants-body { margin-top: 8px; }
-.sr .sr-variants .sr-nodes { max-height: 320px; }
 .sr .sr-variants-badge { white-space: nowrap; }
 .sr .sr-pick-row .sr-pick-meta { white-space: nowrap; flex-shrink: 0; }
 .sr .sr-autofit { display: flex; flex-direction: column; gap: 8px; }

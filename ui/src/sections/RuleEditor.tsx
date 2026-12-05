@@ -1,4 +1,4 @@
-import { Fragment } from 'preact'
+import { Fragment, type ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
@@ -50,18 +50,55 @@ export default function RuleEditor({ index, onBack, onIndex }: { index: number |
         </div>
       </div>
 
+      <Body rule={rule} index={index} name={<input value={str(rule.name)} disabled={!w} placeholder="Например: Видео и соцсети" onInput={(e) => set((r) => { r.name = (e.target as HTMLInputElement).value })} />} />
+    </div>
+  )
+}
+
+type RouteCtl = { rt: Route; put: (n: Route) => void; toggleLoc: (base: string, node: string | number) => void; tagsInCore: boolean }
+
+/** Маршрут правила живёт здесь: его меняют и «Куда», и блок вариантов подписки под колонками. */
+function useRoute(rule: Obj, index: number): RouteCtl {
+  const st = useStore()
+  const w = canWrite()
+  // Ядро объявляет умения в status.features (output_tags — теги выходов и members_tags у групп).
+  const tagsInCore = (st.live?.status?.features ?? []).includes('output_tags')
+  const [rt, setRt] = useState<Route>(() => routeOf(st.draft, str(rule.out)))
+  useEffect(() => { setRt(routeOf(getStore().draft, str(rule.out))) }, [index])
+  const put = (n: Route) => { setRt(n); if (w) edit((d) => { setRoute(d, index, n, tagsInCore) }) }
+  /* Вариант подписки: отметка заводит служебное подключение `loc_…` с одним узлом (одна правка черновика). */
+  const toggleLoc = (base: string, node: string | number) => {
+    const b = getStore().draft?.outputs?.[base]
+    if (!w || !b) return
+    const name = locName(b, node)
+    const on = rt.members.includes(name)
+    const members = on ? rt.members.filter((x) => x !== name) : [...rt.members, name]
+    const weights = rt.mode === 'bal' ? members.map((m) => rt.weights[rt.members.indexOf(m)] ?? 1) : []
+    const n = { ...rt, members, weights }
+    setRt(n)
+    edit((d) => { if (!on) ensureLoc(d, base, node); setRoute(d, index, n, tagsInCore) })
+  }
+  return { rt, put, toggleLoc, tagsInCore }
+}
+
+function Body({ rule, index, name }: { rule: Obj; index: number; name: ComponentChildren }) {
+  const st = useStore()
+  const route = useRoute(rule, index)
+  const picking = ['fast', 'bal', 'manual'].includes(route.rt.mode)
+  const subs = picking ? connections(st.draft).filter(([, o]) => str(o.kind) === 'tunnel' && !!str(o.subscription) && (route.rt.mode !== 'fast' || fitsLatency(o))) : []
+  return (
+    <>
       <div class="sr-cols">
         <div class="sr-stack">
-          <Block title="Название">
-            <input value={str(rule.name)} disabled={!w} placeholder="Например: Видео и соцсети" onInput={(e) => set((r) => { r.name = (e.target as HTMLInputElement).value })} />
-          </Block>
+          <Block title="Название">{name}</Block>
           <Who rule={rule} index={index} />
-          <Where rule={rule} index={index} />
+          <Where rule={rule} index={index} route={route} />
           <Advanced rule={rule} index={index} />
         </div>
         <What rule={rule} index={index} />
       </div>
-    </div>
+      {subs.map(([n, o]) => <Variants key={n} base={n} o={o} members={route.rt.members} disabled={!canWrite()} onToggle={(node) => route.toggleLoc(n, node)} />)}
+    </>
   )
 }
 
@@ -119,16 +156,12 @@ function Who({ rule, index }: { rule: Obj; index: number }) {
 }
 
 /* ── Куда ────────────────────────────────────────────────────────────────── */
-function Where({ rule, index }: { rule: Obj; index: number }) {
+function Where({ rule, route }: { rule: Obj; index: number; route: RouteCtl }) {
   const st = useStore()
   const w = canWrite()
   const spec = st.draft
-  // Ядро объявляет умения в status.features (output_tags — теги выходов и members_tags у групп).
-  const tagsInCore = (st.live?.status?.features ?? []).includes('output_tags')
-  const [rt, setRt] = useState<Route>(() => routeOf(spec, str(rule.out)))
-  useEffect(() => { setRt(routeOf(st.draft, str(rule.out))) }, [index])
+  const { rt, put, tagsInCore } = route
   const conns = connections(spec)
-  const put = (n: Route) => { setRt(n); if (w) edit((d) => { setRoute(d, index, n, tagsInCore) }) }
   const cur = str(rule.out)
   const incomplete = ((rt.mode === 'fast' || rt.mode === 'manual') && !rt.members.length) || (rt.mode === 'bal' && rt.members.length < 2)
   const toggle = (n: string) => {
@@ -136,18 +169,6 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
     const members = on ? rt.members.filter((x) => x !== n) : [...rt.members, n]
     const weights = rt.mode === 'bal' ? members.map((m) => rt.weights[rt.members.indexOf(m)] ?? 1) : []
     put({ ...rt, members, weights })
-  }
-  /* Вариант подписки: отметка заводит служебное подключение `loc_…` с одним узлом (одна правка черновика). */
-  const toggleLoc = (base: string, node: string | number) => {
-    const b = getStore().draft?.outputs?.[base]
-    if (!w || !b) return
-    const name = locName(b, node)
-    const on = rt.members.includes(name)
-    const members = on ? rt.members.filter((x) => x !== name) : [...rt.members, name]
-    const weights = rt.mode === 'bal' ? members.map((m) => rt.weights[rt.members.indexOf(m)] ?? 1) : []
-    const n = { ...rt, members, weights }
-    setRt(n)
-    edit((d) => { if (!on) ensureLoc(d, base, node); setRoute(d, index, n, tagsInCore) })
   }
   const candidates = conns.filter(([, o]) => rt.mode !== 'fast' || fitsLatency(o))
   const autoList = conns.filter(([n, o]) => str(o.kind) !== 'tgws' && fitsLatency(o) && matchesWords(n, o, rt.tags))
@@ -201,7 +222,7 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
               <div class={`sr-pick-row${on ? ' on' : ''}`}>
                 <button type="button" role="checkbox" aria-checked={on} disabled={!w} onClick={() => toggle(name)}>
                   <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
-                  <span>{outTitle(name, o)}{sub && <span class="sr-muted sr-small sr-any">любой вариант</span>}</span><span class="sr-badge">{kindLabel(o)}</span>
+                  <span>{outTitle(name, o)}{sub && <span class="sr-muted sr-small sr-any">{locsOf(spec, name, rt.members) ? `вариантов отмечено: ${locsOf(spec, name, rt.members)} — ниже` : 'любой вариант · конкретные — ниже'}</span>}</span><span class="sr-badge">{kindLabel(o)}</span>
                   <span class="sr-pick-meta"><State tone={os.tone} text={os.text} /></span>
                 </button>
                 {rt.mode === 'bal' && on && rt.members.length > 1 && (
@@ -212,7 +233,6 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
                   </span>
                 )}
               </div>
-              {sub && <Variants base={name} o={o} members={rt.members} disabled={!w} onToggle={(node) => toggleLoc(name, node)} />}
               </Fragment>
             )
           })}
@@ -237,52 +257,69 @@ function Where({ rule, index }: { rule: Obj; index: number }) {
   )
 }
 
-/** Варианты подписки в «Куда»: отметить конкретные узлы вместо подписки целиком. */
+const locsOf = (spec: Spec | null, base: string, members: string[]) =>
+  members.filter((m) => isLocation(m) && locBase(spec, spec?.outputs?.[m]) === base).length
+
+const VARIANTS_FOLD = 24
+
+/** Варианты подписки — блок во всю ширину под колонками: отметить конкретные узлы вместо подписки целиком. */
 function Variants({ base, o, members, disabled, onToggle }: { base: string; o: Obj; members: string[]; disabled: boolean; onToggle: (node: string | number) => void }) {
   const st = useStore()
-  const picked = members.filter((m) => isLocation(m) && locBase(st.draft, st.draft?.outputs?.[m]) === base)
-  const [open, setOpen] = useState(picked.length > 0)
+  const picked = locsOf(st.draft, base, members)
   const [q, setQ] = useState('')
+  const [cc, setCc] = useState('')
+  const [all, setAll] = useState(false)
   const pending = !!st.files[str(o.subscription) || `sub/${base}`]
-  const list = useNodes(base, open && !pending)
+  const list = useNodes(base, !pending)
   const byName = (st.live?.status?.features ?? []).includes('node_names')
   const n = variantCount(list)
-  const nodes = (list?.nodes ?? []).filter((x) => !x.excluded)
   const label = (x: { name: string; index: number }) => x.name || `Узел ${x.index + 1}`
-  const shown = nodes.filter((x) => !q || (label(x) + ' ' + (x.cc ?? '')).toLowerCase().includes(q.toLowerCase()))
+  const nodes = (list?.nodes ?? []).filter((x) => !x.excluded).map((x) => ({ x, f: splitFlag(label(x), x.cc) }))
+  const countries = [...nodes.reduce((m, { f }) => f.cc ? m.set(f.cc, (m.get(f.cc) ?? 0) + 1) : m, new Map<string, number>())].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  const keyOf = (x: { name: string; index: number }) => byName ? x.name : x.index
+  const isOn = (x: { name: string; index: number }) => members.includes(locName(o, keyOf(x)))
+  const found = nodes.filter(({ x, f }) => (!cc || f.cc === cc) && (!q || (label(x) + ' ' + f.cc).toLowerCase().includes(q.toLowerCase())))
+  const folded = !all && !q && !cc && found.length > VARIANTS_FOLD
+  const shown = folded ? found.filter(({ x }, i) => i < VARIANTS_FOLD || isOn(x)) : found
+  const note = <>{picked ? `Отмечено ${picked}` : 'Можно отметить конкретные'}{n !== null ? ` из ${variantsText(n)}` : ''} · без отметок правило берёт подписку целиком</>
   return (
-    <details class="sr-details sr-variants" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary><Icon name="chevron" size={16} />Варианты<span class="sr-muted sr-small"> — {picked.length ? `выбрано ${picked.length}` : 'выбрать конкретные'}{n !== null ? ` из ${n}` : ''}</span></summary>
-      <div class="sr-variants-body">
-        {pending ? <p class="sr-small sr-muted">Подписка скачается при применении — потом здесь появятся её варианты.</p>
-          : !hasMethod('nodes') ? <p class="sr-small sr-muted">Список вариантов появится с обновлением панели на роутере.</p>
-          : !list ? <p class="sr-small sr-muted">Загружаю варианты…</p>
-          : list.ok === false ? <p class="sr-small sr-muted">{list.code === 'no_subscription' ? 'Подписка ещё не скачана — нажмите «Сохранить и применить».' : list.message}</p>
-          : <>
-            {nodes.length > 8 && <input class="sr-nodes-q" value={q} placeholder="Найти: страна, слово…" onInput={(e) => setQ((e.target as HTMLInputElement).value)} />}
-            {!byName && <p class="sr-small sr-muted" style={{ marginBottom: 8 }}>Ядро роутера помнит узлы по номеру: после обновления подписки выбор может съехать.</p>}
-            <div class="sr-pick sr-nodes">
-              {shown.map((x) => {
-                const key = byName ? x.name : x.index
-                const on = members.includes(locName(o, key))
-                const f = splitFlag(label(x), x.cc)
-                return (
-                  <div key={x.index} class={`sr-pick-row${on ? ' on' : ''}`}>
-                    <button type="button" role="checkbox" aria-checked={on} disabled={disabled} onClick={() => onToggle(key)} title={label(x)}>
-                      <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
-                      <span class="sr-flag" aria-hidden="true">{flagOf(f.cc)}</span>
-                      <span class="sr-cc" title={f.cc ? `Страна ${f.cc}` : undefined}>{f.cc}</span>
-                      <span class={`sr-variant-name${x.name ? '' : ' sr-muted'}`}>{f.name}</span>
-                      {x.type && <span class="sr-pick-meta sr-small sr-muted">{x.type}</span>}
-                    </button>
-                  </div>
-                )
-              })}
-              {!shown.length && <span class="sr-muted sr-small">Ничего не нашлось.</span>}
-            </div>
-          </>}
-      </div>
-    </details>
+    <Block class="sr-variants" title={<>Варианты подписки {outTitle(base, o)}</>} note={note}>
+      {pending ? <p class="sr-small sr-muted">Подписка скачается при применении — потом здесь появятся её варианты.</p>
+        : !hasMethod('nodes') ? <p class="sr-small sr-muted">Список вариантов появится с обновлением панели на роутере.</p>
+        : !list ? <p class="sr-small sr-muted">Загружаю варианты…</p>
+        : list.ok === false ? <p class="sr-small sr-muted">{list.code === 'no_subscription' ? 'Подписка ещё не скачана — нажмите «Сохранить и применить».' : list.message}</p>
+        : <>
+          <div class="sr-variants-tools">
+            <input class="sr-nodes-q" value={q} placeholder="Найти: страна, слово…" onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+            {countries.length > 1 && <div class="sr-cat-bar" role="group" aria-label="Страна">
+              <button type="button" aria-pressed={!cc} onClick={() => setCc('')}>Все</button>
+              {countries.map(([c, k]) => (
+                <button type="button" key={c} aria-pressed={cc === c} onClick={() => setCc(cc === c ? '' : c)}>
+                  <span class="sr-flag" aria-hidden="true">{flagOf(c)}</span>{c}<span class="sr-muted"> {k}</span>
+                </button>
+              ))}
+            </div>}
+          </div>
+          {!byName && <p class="sr-small sr-muted" style={{ marginBottom: 8 }}>Ядро роутера помнит узлы по номеру: после обновления подписки выбор может съехать.</p>}
+          <div class="sr-variants-grid">
+            {shown.map(({ x, f }) => {
+              const on = isOn(x)
+              return (
+                <div key={x.index} class={`sr-pick-row${on ? ' on' : ''}`}>
+                  <button type="button" role="checkbox" aria-checked={on} disabled={disabled} onClick={() => onToggle(keyOf(x))} title={label(x)}>
+                    <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
+                    <span class="sr-flag" aria-hidden="true">{flagOf(f.cc)}</span>
+                    <span class={`sr-variant-name${x.name ? '' : ' sr-muted'}`}>{f.name}</span>
+                    {x.type && <span class="sr-pick-meta sr-small sr-muted">{x.type}</span>}
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+          {!found.length && <p class="sr-muted sr-small">Ничего не нашлось.</p>}
+          {folded && <button type="button" class="sr-more-row" onClick={() => setAll(true)}><Icon name="down" size={14} />Показать все {found.length}</button>}
+        </>}
+    </Block>
   )
 }
 
