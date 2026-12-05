@@ -6,6 +6,7 @@ import { rpc, type Obj } from '../rpc'
 import { Block, Btn, Field, IconBtn, Page, Seg, State, SvcIco, Switch, Group } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Countries } from '../ui/Countries'
+import { removeConnection, rulesUsing } from '../route'
 
 /* Ответ warp-status (docs/warp-owner.md ядра): читаем осторожно — незамеренное приходит null. */
 type Member = {
@@ -125,7 +126,7 @@ function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null })
   const phase = PHASE[s?.phase ?? ''] ?? ['idle', s ? str(s.phase) || 'нет данных' : 'загрузка…']
   const members = (s?.members ?? []).map(norm)
   const allowed = new Set(caps?.actions ?? Object.keys(ACTION))
-  const users = (st.draft?.rules ?? []).filter((r) => str(r.out) === name)
+  const users = rulesUsing(st.draft, name)
   const conns = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x) && str(x.kind) !== 'warp')
   const repair = (o.repair as Obj | undefined) ?? {}
   const repairV = str(repair.mode) === 'scheduled' ? `s${repair.delay_s ?? 1800}` : str(repair.mode) || 'legacy'
@@ -199,6 +200,12 @@ function WarpOut({ name, o, caps }: { name: string; o: Obj; caps: Caps | null })
           </div>
         </Block>
       </div>
+      {w && <Block title="Убрать WARP" note={users.length ? `Правила ${users.map((r) => `«${str(r.name)}»`).join(', ')} пойдут напрямую` : 'Ни одно правило в WARP не ведёт'}>
+        <Btn sm kind="danger" icon="trash" onClick={() => {
+          const note = users.length ? `\n\nПравила ${users.map((r) => `«${str(r.name)}»`).join(', ')} пойдут напрямую — потом их можно переключить.` : ''
+          if (confirm(`Убрать WARP «${outTitle(name, o)}»? Туннели остановятся после «Сохранить и применить».${note}`)) edit((d) => { removeConnection(d, name) })
+        }}>Удалить WARP</Btn>
+      </Block>}
     </>
   )
 }

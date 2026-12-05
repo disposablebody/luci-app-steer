@@ -4,7 +4,7 @@ import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { arr, bytes, isConnection, isGenerated, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
 import { hasMethod, rpc, type Obj, type SubInfo } from '../rpc'
 import { forgetNodes } from '../nodes'
-import { rulesUsing } from '../route'
+import { removeConnection, rulesUsing } from '../route'
 import { VariantsBadge } from './ConnCard'
 import { Block, Btn, Field, Group as Labeled, IconBtn, Page, Row, Seg, Spin, State, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
@@ -137,9 +137,9 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
   const kind = str(o.kind)
   const others = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x) && !isGenerated(n))
   const remove = () => {
-    if (users.length) { alert(`Подключение используют правила: ${users.map((r) => str(r.name)).join(', ')}. Сначала переключите их на другое.`); return }
-    if (!confirm(`Удалить подключение «${name}»?`)) return
-    edit((d) => { delete d.outputs![name] }); onBack()
+    const note = users.length ? `\n\nПравила ${users.map((r) => `«${str(r.name)}»`).join(', ')} пойдут напрямую — потом их можно переключить.` : ''
+    if (!confirm(`Удалить подключение «${name}»?${note}`)) return
+    edit((d) => { removeConnection(d, name) }); onBack()
   }
   const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags', 'ipv6', 'prefix', 'tolerance', 'interval', 'silence', 'insecure', 'url', 'idle_timeout', 'default', 'weights', 'obfs', 'stream', 'stream_port'])
   if (kind === 'recheck') for (const k of ['interface','strict','persist','watch-active','probe-resource','cache-limit','family-limit','predict-limit','queue-len','priors','ca']) known.add(k)
