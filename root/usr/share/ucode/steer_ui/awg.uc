@@ -51,7 +51,8 @@ function availability(p,c) {
     if (!p.hasDownloader()) return {available:null,reason:noDownloader};
     const asset=url(c,kmod), dir=private_dir(p,p.runtime) ? p.runtime : null;
     const file=dir+'/awg-availability', cached=dir ? decode(local_text(file,2048)) : null, now=time();
-    if (cached?.asset===asset && now>=cached.at && now-cached.at<3600) return cached.result;
+    // Неизвестный исход (сеть моргнула) держим минуту, а не час: иначе кнопка установки молчит весь час.
+    if (cached?.asset===asset && now>=cached.at && now-cached.at<(cached.result?.available==null ? 60 : 3600)) return cached.result;
     const r=p.head(asset), code=r.code===0 ? int(r.text) : 0;
     const result=code>=200 && code<300 ? {available:true} : code==404 || code==410 ? {available:false,reason:'В релизе для этой версии OpenWrt и платы нет пакета AmneziaWG.'} : {available:null,reason:'Не удалось проверить релиз GitHub. Проверьте доступ роутера к сети.'};
     const tmp=dir ? p.temp(dir) : null;
