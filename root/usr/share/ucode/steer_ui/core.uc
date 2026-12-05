@@ -1,0 +1,106 @@
+'use strict';
+import * as fs from 'fs';
+import {decode,fail,local_text} from 'steer_ui.platform';
+import {private_dir,trusted_dir} from 'steer_ui.plugin_catalog';
+import {active_job,last_job,launch_core_job,plugin_job} from 'steer_ui.plugin_jobs';
+import {coexist} from 'steer_ui.read';
+
+const mirrors=['https://raw.githubusercontent.com/splify2/steer/dist/','https://gitlab.com/xyzmean/steer/-/raw/dist/'];
+function arch(p) {
+    return match(fs.readfile(p.releaseFile,8192) ?? '',/(^|\n)DISTRIB_ARCH=['"]?([A-Za-z0-9_-]{1,96})['"]?(\r?\n|$)/)?.[2];
+}
+function has_core(p) { return fs.stat(p.cli)?.type=='file' && fs.access(p.cli,'x'); }
+function fetch(p,name,file,version) {
+    let missing=true;
+    for (let base in mirrors) {
+        const status=p.coreFetch(base+name,file,version);
+        if (status==200) return status;
+        if (status!=404) missing=false;
+    }
+    return missing ? 404 : 0;
+}
+function release(p,tmp) {
+    const status=fetch(p,'VERSION',tmp,true), raw=local_text(tmp,128);
+    fs.unlink(tmp);
+    if (status!=200) return fail('download','Не удалось скачать версию steer-core. Проверьте подключение к сети.');
+    const m=raw && index(raw,chr(0))<0 && match(raw,/^([0-9]+\.[0-9]+\.[0-9]+)(\r?\n)?$/);
+    return m && m[0]===raw ? {ok:true,version:m[1]} : fail('version','Некорректный номер версии steer-core в репозитории.');
+}
+function latest(p) {
+    if (!private_dir(p,p.runtime)) return null;
+    const path=p.runtime+'/core-latest', cache=decode(local_text(path,512)), now=time();
+    if (cache && now>=cache.at && now-cache.at<3600) return cache.version;
+    const tmp=p.temp(p.runtime); if (!tmp) return null;
+    const v=release(p,tmp).version;
+    // Use a fresh private tempfile for atomic publication, including a negative result.
+    const next=p.temp(p.runtime);
+    if (next && !(fs.writefile(next,sprintf('%J',{at:now,version:v})) && fs.rename(next,path))) fs.unlink(next);
+    return v;
+}
+export function core_status(p) {
+    const installed=has_core(p), version=installed ? decode(p.command([p.cli,'version','--json']).text)?.core : null;
+    const v=latest(p), id=last_job(p,'core_install'), r=id ? plugin_job(p,{job:id}) : null;
+    return {ok:true,installed,arch:arch(p),mgr:fs.stat(p.apk) ? 'apk' : 'opkg',...(version ? {version} : {}),...(v ? {latest:v} : {}),
+        ...(r?.state ? {job:{id,state:r.state,phase:r.phase ?? r.state,message:r.message}} : {})};
+};
+function begin(p) {
+    const active=active_job(p);
+    if (active?.op=='core_install') return {ok:true,job:active.job};
+    if (has_core(p)) return fail('installed','Ядро steer уже установлено.');
+    if (active) return active.error ?? fail('busy','Другая запись ещё выполняется.');
+    const shared=coexist(p); if (shared) return fail('readonly',shared[1]);
+    return launch_core_job(p);
+}
+export function core_install(p) {
+    // /etc/steer need not exist yet. Serialize publication outside the package's tree.
+    if (!private_dir(p,p.runtime)) return fail('jobs_io','Недоступен закрытый каталог заданий.');
+    const lock=fs.open(p.runtime+'/core.lock','ae',384);
+    if (!lock?.lock('x')) { lock?.close(); return fail('jobs_io','Не удалось заблокировать запуск задания.'); }
+    let r; try { r=begin(p); } catch (_) { r=fail('jobs_io','Не удалось запустить задание.'); }
+    lock.close(); return r;
+};
+function valid_package(p,file,apk) {
+    if (apk) return fs.readfile(file,3)=='ADB';
+    const r=p.command(['/bin/tar','-tzf',file],30);
+    const files=map(split(r.text ?? '','\n'),name=>replace(name,/^\.\//,''));
+    return r.code===0 && index(files,'control.tar.gz')>=0 && index(files,'data.tar.gz')>=0;
+}
+export function install_worker(p,dir) {
+    if (!trusted_dir(p,dir)) return fail('jobs_io','Недоступен закрытый каталог задания.');
+    if (has_core(p)) return fail('installed','Ядро steer уже установлено.');
+    const a=arch(p), apk=!!fs.stat(p.apk), mgr=apk ? p.apk : p.opkg;
+    if (!fs.access(mgr,'x')) return fail('manager','Не найден пакетный менеджер OpenWrt.');
+    if (!a) return fail('arch','Не удалось определить архитектуру OpenWrt.');
+    const step=(phase,message)=>fs.writefile(dir+'/step',sprintf('%J',{phase,message}));
+    step('download','Скачивание steer-core…');
+    const v=release(p,dir+'/VERSION'); if (!v.ok) return v;
+    const name='steer-core-'+v.version+'-1_'+a+(apk ? '.apk' : '.ipk'), file=dir+'/'+name;
+    const status=fetch(p,name,file,false);
+    if (status==404) return fail('unavailable','Для архитектуры '+a+' готового пакета нет.');
+    if (status!=200) return fail('download','Не удалось скачать steer-core. Проверьте сеть и свободное место.');
+    if (!valid_package(p,file,apk)) return fail('package','Скачанный файл не является пакетом steer-core нужного формата.');
+    step('install','Установка пакета steer-core…');
+    const args=[mgr,...(apk ? ['add','--allow-untrusted'] : ['install']),file];
+    let r=p.packageInstall(args);
+    if (r.code!==0 && match(lc(r.text ?? ''),/cannot satisfy|unresolved dependenc|cannot find dependency|no such package|required by:|unsatisfiable constraints/)) {
+        step('install','Обновление индекса для установки зависимостей…');
+        if (p.command([mgr,'update'],90,true).code!==0) return fail('index','Не удалось обновить индекс пакетов для установки зависимостей.');
+        r=p.packageInstall(args);
+    }
+    if (r.code!==0) return fail('install','Пакетный менеджер отклонил steer-core. Проверьте зависимости и свободное место.');
+    fs.unlink(file); // The supervisor also removes partial downloads and failed installs.
+    let note='';
+    for (let path in [p.base,p.coreLib]) {
+        const st=fs.lstat(path); if (!st) continue;
+        if (st.type!='directory' || fs.realpath(path)!=path) return fail('owner','Небезопасный путь к каталогу установленного ядра.');
+        if (st.uid!==0 || st.gid!==0) {
+            if (p.command(['/bin/chown','-Rh','root:root',path],30,true).code!==0) return fail('owner','Не удалось исправить владельца файлов steer-core.');
+            note+=' Исправлен владелец '+path+' (root:root).';
+        }
+    }
+    step('start','Включение автозапуска steer без запуска службы.'+note);
+    if (p.engine('enable')!==0) return fail('enable','Не удалось включить автозапуск steer.'+note);
+    const check=has_core(p) ? p.exec(['--version']) : null;
+    if (check?.code!==0 || !trim(check.text ?? '')) return fail('verify','Установленное ядро steer не отвечает на проверку версии.'+note);
+    return {ok:true,message:'Ядро steer установлено.'+note};
+};

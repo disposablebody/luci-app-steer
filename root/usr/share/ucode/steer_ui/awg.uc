@@ -2,7 +2,7 @@
 import * as fs from 'fs';
 import {decode,fail,local_text} from 'steer_ui.platform';
 import {private_dir,trusted_dir} from 'steer_ui.plugin_catalog';
-import {last_awg_job,start_awg_job} from 'steer_ui.plugin_jobs';
+import {last_job,start_awg_job} from 'steer_ui.plugin_jobs';
 
 const repo='https://github.com/Slava-Shchipunov/awg-openwrt/releases/download/v';
 const kmod='kmod-amneziawg', tools='amneziawg-tools', luci='luci-proto-amneziawg';
@@ -58,7 +58,7 @@ function availability(p,c) {
 }
 export function awg_status(p) {
     const c=plan(p);
-    return {ok:true,loaded:p.awgLoaded(),installed:{kmod:installed(p,c,kmod),tools:installed(p,c,tools),luci:installed(p,c,luci)},board:c.board,url_host:'github.com',job:last_awg_job(p),...availability(p,c)};
+    return {ok:true,loaded:p.awgLoaded(),installed:{kmod:installed(p,c,kmod),tools:installed(p,c,tools),luci:installed(p,c,luci)},board:c.board,url_host:'github.com',job:last_job(p,'awg_install'),...availability(p,c)};
 };
 export function awg_install(p) {
     if (p.awgLoaded()) return {ok:true,unchanged:true};

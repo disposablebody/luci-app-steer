@@ -21,6 +21,11 @@ export interface Live {
   hosts: { mac: string; ip: string; name: string }[]
   ifaces: { name: string; up: boolean; kind?: string }[]
 }
+export type CorePhase = 'download' | 'install' | 'start' | 'done' | 'failed'
+export interface CoreStatus {
+  ok: true; installed: boolean; version?: string; arch: string | null; mgr: 'apk' | 'opkg'; latest?: string
+  job?: { id: string; state: 'running' | 'done' | 'failed'; phase: CorePhase; message: string }
+}
 export interface AwgStatus {
   loaded: boolean; installed: { kmod: boolean; tools: boolean; luci: boolean }
   board: { version: string | null; arch: string | null; target: string | null }
@@ -68,6 +73,9 @@ export const rpc = {
   recheckAccess: (method: 'apply' | 'recheck_set' | 'recheck_forget') => call<{ access: boolean }>('write_access', { method }),
   dnsLog: () => call<{ upstreams?: DnsUp[]; names?: { name: string; dns?: string; rule?: string; at?: number }[] }>('dns_log'),
   catalog: () => call<Catalog>('catalog'),
+  coreStatus: () => call<CoreStatus>('core_status'),
+  coreInstall: () => call<{ job: string }>('core_install'),
+  coreAccess: () => call<{ access: boolean }>('write_access', { method: 'core_install' }),
   awgStatus: () => call<AwgStatus>('awg_status'),
   awgInstall: () => call<{ job: string } | { unchanged: true }>('awg_install'),
   awgAccess: () => call<{ access: boolean }>('write_access', { method: 'awg_install' }),
@@ -88,7 +96,7 @@ export const rpc = {
   pluginInstall: (id: string) => call<{ job: string }>('plugin_install', { id }),
   pluginRemove: (id: string) => call<{ job?: string }>('plugin_remove', { id }),
   /* Провал задания приходит как {ok:false, state:"failed", code, message, log_tail} — это ответ, а не исключение: журнал нужен человеку. */
-  pluginJob: (job: string) => call<{ state: 'running' | 'done' | 'failed'; log_tail?: string; version?: string; code?: string; message?: string; detail?: string }>('plugin_job', { job }, (r) => r.state === 'failed'),
+  pluginJob: (job: string) => call<{ state: 'running' | 'done' | 'failed'; phase?: CorePhase; log_tail?: string; version?: string; code?: string; message?: string; detail?: string }>('plugin_job', { job }, (r) => r.state === 'failed'),
 }
 
 export type RecheckScope = 'TCP' | 'GV' | 'UDP' | 'RKN'

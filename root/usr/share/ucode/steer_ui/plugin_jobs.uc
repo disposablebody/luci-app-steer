@@ -30,17 +30,27 @@ function receipt(p,job) {
     if (!token(job)) return fail('invalid_args','Некорректный номер задания.');
     const dir=p.runtime+'/'+job, meta=trusted_dir(p,p.runtime) && trusted_dir(p,dir) ? decode(local_text(dir+'/request',256)) : null;
     if (!meta || !plugin_id(meta.id)) return fail('job_not_found','Задание не найдено или срок его хранения истёк.');
+    const lost=message=>({...err('job_lost',message),...(meta.op=='core_install' ? {phase:'failed'} : {})});
     const readrc=()=>local_text(dir+'/rc',8);
     let rc=readrc();
     if (rc==null) {
-        const fp=fs.open(dir+'/lease','re'); if (!fp) return err('job_lost','Не удалось прочитать замок задания.');
+        const fp=fs.open(dir+'/lease','re'); if (!fp) return lost('Не удалось прочитать замок задания.');
         const ended=fp.lock('xn'); fp.close();
+        if (!ended && meta.op=='core_install') {
+            const step=decode(local_text(dir+'/step',1024));
+            const message=step?.message || 'Подготовка установки steer-core.';
+            return {ok:true,state:'running',phase:step?.phase || 'download',message,log_tail:message};
+        }
         if (!ended && meta.op=='awg_install') return {ok:true,state:'running',log_tail:local_text(dir+'/step',256) || 'Подготовка установки AmneziaWG.'};
         if (!ended) return {ok:true,state:'running',log_tail:clean(local_text(dir+'/log',4096)) || (meta.op=='install' ? 'Установка: ' : 'Удаление: ')+meta.id};
-        rc=readrc(); if (rc==null) return err('job_lost','Задание прервано. Проверьте состояние плагинов.');
+        rc=readrc(); if (rc==null) return lost('Задание прервано. Обновите состояние панели.');
     }
     const v=decode(local_text(dir+'/out',32768)), log=clean(local_text(dir+'/log',4096));
     // Never return package-manager output, redirect URLs, or worker diagnostics.
+    if (meta.op=='core_install') {
+        if (rc=='0\n' && v?.ok===true) return {ok:true,state:'done',phase:'done',message:v.message,log_tail:v.message};
+        return {...(v?.ok===false ? err(v.code,v.message) : err('core_interrupted','Установка steer-core прервана.')),phase:'failed'};
+    }
     if (meta.op=='awg_install') {
         if (rc=='0\n' && v?.ok===true) return {ok:true,state:'done',log_tail:'Модуль AmneziaWG загружен.'};
         if (v?.ok===false && type(v.message)=='string') return err(v.code,v.message);
@@ -82,7 +92,7 @@ function prune(p) {
     sort(dirs,(a,b)=>fs.stat(p.runtime+'/'+a).mtime-fs.stat(p.runtime+'/'+b).mtime);
     for (let id in slice(dirs,0,length(dirs)-14)) {
         const dir=p.runtime+'/'+id;
-        for (let f in ['rc','pending','out','log','lease','request','part','nextlog','step']) fs.unlink(dir+'/'+f);
+        for (let f in ['rc','pending','out','log','lease','request','part','nextlog','step','VERSION']) fs.unlink(dir+'/'+f);
         fs.rmdir(dir);
     }
 }
@@ -109,7 +119,7 @@ function launch(p,op,id,argv) {
     const lease=fs.open(dir+'/lease','a',384); let ok=false;
     try {
         if (lease?.lock('xn') && fs.writefile(dir+'/request',sprintf('%J',{op,id})) && fs.writefile(p.runtime+'/next',job)==36 && fs.rename(p.runtime+'/next',p.runtime+'/active')) {
-            if (op=='awg_install') push(argv,dir);
+            if (op=='awg_install' || op=='core_install') push(argv,dir);
             ok=system(['/bin/sh','-c',supervise,'steer-ui',dir,''+p.jobSeconds,...argv])===0;
         }
     } catch (_) { ok=false; }
@@ -138,8 +148,9 @@ export function start_awg_job(p) {
     if (active) return active.error ?? (active.op=='awg_install' ? {ok:true,job:active.job} : fail('busy','Другая запись уже выполняется.'));
     return launch(p,'awg_install','amneziawg',[p.awgWorker]);
 };
-export function last_awg_job(p) {
+export function launch_core_job(p) { return launch(p,'core_install','steer-core',[p.coreWorker]); };
+export function last_job(p,op) {
     if (!trusted_dir(p,p.runtime)) return null;
     const job=local_text(p.runtime+'/active',36), dir=p.runtime+'/'+job;
-    return token(job) && trusted_dir(p,dir) && decode(local_text(dir+'/request',256))?.op=='awg_install' ? job : null;
+    return token(job) && trusted_dir(p,dir) && decode(local_text(dir+'/request',256))?.op==op ? job : null;
 };

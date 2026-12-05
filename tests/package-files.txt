@@ -2,6 +2,7 @@ etc/hotplug.d/net/95-steer-ui
 etc/init.d/steer-ui-firewall
 etc/rc.d/S99steer-ui-firewall
 usr/libexec/steer-ui-awg-install
+usr/libexec/steer-ui-core-install
 usr/libexec/steer-ui-fw-sync
 usr/libexec/steer-ui-fw-zone
 usr/libexec/steer-ui-sub-cron
@@ -18,6 +19,7 @@ usr/share/ucode/steer_ui/api.uc
 usr/share/ucode/steer_ui/apply.uc
 usr/share/ucode/steer_ui/awg.uc
 usr/share/ucode/steer_ui/catalog.uc
+usr/share/ucode/steer_ui/core.uc
 usr/share/ucode/steer_ui/files.uc
 usr/share/ucode/steer_ui/platform.uc
 usr/share/ucode/steer_ui/plugin_catalog.uc

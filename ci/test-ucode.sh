@@ -6,12 +6,18 @@ args=(-L "$repo/root/usr/share/ucode")
 if [[ -n ${UCODE_MODULES:-} ]]; then args+=(-L "$UCODE_MODULES"); fi
 work=$(mktemp -d); trap 'rm -rf -- "$work"' EXIT
 export FAKE_STEER="$repo/tests/ucode/fake-steer" FAKE_CURL="$repo/tests/ucode/fake-curl"
-for suite in read apply bootstrap plugins select nodes recheck subs awg; do
+for suite in read apply bootstrap plugins select nodes recheck subs awg core; do
     export FIX="$work/$suite"; mkdir -m700 "$FIX"
-    if [[ $suite == awg ]]; then
-        for cmd in apk opkg curl modprobe init; do ln -s "$repo/tests/ucode/fake-awg" "$FIX/$cmd"; done
+    if [[ $suite == awg || $suite == core ]]; then
+        cmds=(apk opkg curl modprobe init)
+        if [[ $suite == core ]]; then
+            cmds=(apk opkg fetch init)
+            touch "$FIX/control.tar.gz" "$FIX/data.tar.gz"
+            tar czf "$FIX/fixture.ipk" -C "$FIX" ./control.tar.gz ./data.tar.gz
+        fi
+        for cmd in "${cmds[@]}"; do ln -s "$repo/tests/ucode/fake-$suite" "$FIX/$cmd"; done
         printf '#!/bin/sh\nexec %q ' "$UCODE" > "$FIX/worker"
-        printf '%q ' "${args[@]}" "$repo/tests/ucode/awg-worker.uc" >> "$FIX/worker"
+        printf '%q ' "${args[@]}" "$repo/tests/ucode/$suite-worker.uc" >> "$FIX/worker"
         echo '"$@"' >> "$FIX/worker"; chmod +x "$FIX/worker"
     fi
     if [[ $suite == subs ]]; then
@@ -25,7 +31,7 @@ done
 if [[ ${UCODE_CHECK_ENTRY:-0} == 1 ]]; then
     tmp="$work/entry"
     "$UCODE" "${args[@]}" -c -o "$tmp" "$repo/root/usr/share/rpcd/ucode/steer-ui.uc"
-    "$UCODE" "${args[@]}" -c -o "$tmp" "$repo/root/usr/libexec/steer-ui-awg-install"
+    for installer in awg core; do "$UCODE" "${args[@]}" -c -o "$tmp" "$repo/root/usr/libexec/steer-ui-$installer-install"; done
     "$UCODE" "${args[@]}" -c -o "$tmp" "$repo/root/usr/libexec/steer-ui-fw-sync"
     "$UCODE" "${args[@]}" -c -o "$tmp" "$repo/root/usr/libexec/steer-ui-sub-refresh"
 fi

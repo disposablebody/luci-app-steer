@@ -7,6 +7,7 @@ import {transaction,put} from 'steer_ui.files';
 import {subs,sub_set,refresh} from 'steer_ui.subs';
 import {catalog,fetch_lists} from 'steer_ui.catalog';
 import {start_job,plugin_job} from 'steer_ui.plugin_jobs';
+import {core_status,core_install} from 'steer_ui.core';
 import {awg_status,awg_install} from 'steer_ui.awg';
 function bad() { return fail('invalid_args','Проверьте параметры запроса.'); }
 function id(s) { return type(s)=='string' && length(s)<=63 && index(s,chr(0))<0 && !!match(s,/^[a-zA-Z0-9_]/) && !match(s,/[^a-zA-Z0-9_.-]/); }
@@ -105,7 +106,7 @@ export function api(p) {
     function write(fn,pluginStart) { return locked(p,()=>{
         const s=source(p); return mode(p,s)[0]=='write' ? fn(s.spec,s.rev) : error('readonly');
     },pluginStart); }
-    return {...r,awg_status:()=>awg_status(p),
+    return {...r,core_status:()=>core_status(p),core_install:()=>core_install(p),awg_status:()=>awg_status(p),
         awg_install:()=>!p.trustedBase() ? error('readonly') : locked(p,()=>panel_mode(p,source(p))[0]=='write' ? awg_install(p) : error('readonly'),true),
         select:a=>write(spec=>select_member(p,spec,a)),plugin_job:a=>plugin_job(p,a),
         plugin_install:a=>write(spec=>start_job(p,spec,'install',a.id),true),

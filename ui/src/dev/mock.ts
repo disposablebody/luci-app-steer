@@ -1,6 +1,6 @@
 /* Подставной роутер для превью: контракт docs/rpc-v2.md на данных в памяти. Только для разработки. */
 import catalogJson from '../../../assets/catalog/index.json'
-import type { Bridge, Json, PatchOp, RecheckStandalone, RecheckOutput, Spec } from '../rpc'
+import type { Bridge, CoreStatus, Json, PatchOp, RecheckStandalone, RecheckOutput, Spec } from '../rpc'
 
 const spec: Spec = {
   version: 2,
@@ -29,6 +29,12 @@ const spec: Spec = {
 }
 let rev = 1
 const plugins: Record<string, string> = { warpbox: '1.6.0', tgws: '2.3.0', vless: '2.3.0', awg: '2.3.0', net1: '1.5.0' }
+const fresh = new URLSearchParams(location.search).get('core') === 'absent'
+let coreInstalled = !fresh
+const coreVersion = fresh ? '2.4.1' : '2.3.1'
+let coreJob: CoreStatus['job']
+let firstApply = fresh
+const freshSpec: Spec = { version: 2 }
 const rcMode = new URLSearchParams(location.search).get('recheck') ?? 'plugin'
 if (rcMode === 'unconnected' || rcMode === 'plugin') plugins.recheck = '0.2.1'
 if (rcMode === 'plugin') spec.outputs!.adaptive = { kind: 'recheck', on_fail: 'direct' }
@@ -112,6 +118,20 @@ const rcUnsupported = {ok:false,code:'unsupported',message:'В режиме пл
 const rcMissing = { ok: false, code: 'not_installed', message: 'ReCheck не установлен. Он ставится плагином steer' }
 let subEvery = 86400
 export const bridge: Bridge = {
+  core_status: async () => ({ ok: true, installed: coreInstalled, ...(coreInstalled ? {version: coreVersion} : {}), arch: 'x86_64', mgr: 'apk', latest: '2.4.1', ...(coreJob ? {job: {...coreJob}} : {}) }),
+  core_install: async () => {
+    if (coreInstalled) return { ok:false, code:'installed', message:'Ядро steer уже установлено.' }
+    if (!coreJob) {
+      const job: NonNullable<CoreStatus['job']> = {id:'core-1', state:'running', phase:'download', message:'Скачивание steer-core…'}
+      coreJob = job
+      void (async () => {
+        await wait(800); Object.assign(job, {phase:'install', message:'Установка steer-core…'})
+        await wait(800); Object.assign(job, {phase:'start', message:'Включение автозапуска steer…'})
+        await wait(800); Object.assign(job, {state:'done', phase:'done', message:'Ядро steer установлено.'}); coreInstalled = true
+      })()
+    }
+    return { ok:true, job:coreJob.id }
+  },
   awg_status: async () => ({ ok: true, loaded: true, available: true, installed: { kmod: true, tools: true, luci: true }, board: { version: '25.12.6', arch: 'x86_64', target: 'x86/64' }, url_host: 'github.com' }),
   awg_install: async () => ({ ok: true, unchanged: true }),
   write_access: async () => ({ access: true }),
@@ -133,10 +153,14 @@ export const bridge: Bridge = {
   },
   recheck_catalog: async (a) => rcAbsent() ? rcMissing : plugins.recheck ? rcUnsupported : { ok: true, scope: a?.scope, provider_hint: a?.label === 'Демо',
     families: a?.scope === 'UDP' ? ['quic-fake'] : ['split', 'disorder'], first_base_recipe: 1, first_base_source: a?.label === 'Демо' ? 'provider' : 'global', revision: 'd2bdf67fec93b57bd726c77da4d6bb64c654ffca' },
-  state: async () => ({ ok: true, mode: 'write', reasons: [], rev: `sha256:${rev}`, spec: JSON.parse(JSON.stringify(spec)), core: { version: '2.3.1', running: true, enabled: true },
+  state: async () => fresh ? {
+    ok:true, mode:coreInstalled ? 'write' : 'no_core', reasons:coreInstalled ? [] : ['Клиент Steer не установлен.'],
+    rev:coreInstalled ? (firstApply ? 'absent' : `sha256:${rev}`) : null, spec:coreInstalled ? structuredClone(freshSpec) : null,
+    core:{ version:coreInstalled ? coreVersion : null, running:coreInstalled && !firstApply, enabled:coreInstalled }, plugins:{}, plugins_available:[], kinds:coreInstalled ? ['direct','block','interface','group'] : [],
+  } : ({ ok: true, mode: 'write', reasons: [], rev: `sha256:${rev}`, spec: JSON.parse(JSON.stringify(spec)), core: { version: '2.3.1', running: true, enabled: true },
     plugins: { ...plugins },
     plugins_available: ['vless', 'warpbox', 'tgws', 'awg', 'hysteria2', 'proxy', 'xsteer', 'obfs', 'net1'].map((id) => ({ id, version: '2.3.0', source: id === 'tgws' ? 'repo' : 'seed', needs_network: id === 'awg' || id === 'tgws', installed: id in plugins })), kinds: [...(plugins.recheck ? ['recheck'] : []), 'direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'warp', 'tgws', 'xsteer'] }),
-  live: async () => live(),
+  live: async () => fresh && firstApply ? {ok:false, code:'status', message:'Служба steer не запущена.'} : live(),
   catalog: async () => catalog,
   diag: async () => ({ ok: true, warn: 1, fail: 1, checks: [
     { id: 'output', verdict: 'fail', what: 'выход home: awg0 не отвечает, трафик канала остановлен', why: 'выход вернётся сам, как только устройство ответит; проверьте туннель и его сервер' },
@@ -159,8 +183,8 @@ export const bridge: Bridge = {
   },
   apply: async (a) => {
     await wait(900)
-    if (a?.rev !== `sha256:${rev}`) return { ok: false, code: 'conflict', message: 'conflict', rev: `sha256:${rev}` }
-    applyPatch(spec as Json, a.patch as PatchOp[]); rev++
+    if (!coreInstalled || a?.rev !== (firstApply ? 'absent' : `sha256:${rev}`)) return { ok: false, code: 'conflict', message: 'conflict', rev: `sha256:${rev}` }
+    applyPatch((fresh ? freshSpec : spec) as Json, a.patch as PatchOp[]); rev++; firstApply = false
     console.info('[mock apply]', a.patch, a.files)
     return { ok: true, rev: `sha256:${rev}` }
   },
@@ -173,7 +197,8 @@ export const bridge: Bridge = {
   select: async (a) => { const g = String(a?.group); if (a?.auto) delete pins[g]; else pins[g] = String(a?.member); return { ok: true } },
   plugin_install: async (a) => { pjob = { id: 'j' + Date.now(), plugin: String(a?.id), verb: 'install', polls: 0 }; return { ok: true, job: pjob.id } },
   plugin_remove: async (a) => { const id = String(a?.id); if (id === 'warpbox' || id === 'tgws') return { ok: false, code: 'in_use', message: 'Плагин нужен выходам текущей спеки.', detail: id === 'warpbox' ? 'warp' : 'telegram' }; pjob = { id: 'j' + Date.now(), plugin: id, verb: 'remove', polls: 0 }; return { ok: true, job: pjob.id } },
-  plugin_job: async () => {
+  plugin_job: async (a) => {
+    if (coreJob && a?.job === coreJob.id) return {ok:true,...coreJob,log_tail:coreJob.message}
     pjob.polls++
     const log = ['распаковываю из пакета ядра…', 'проверяю подпись…', pjob.verb === 'install' ? `ставлю ${pjob.plugin} 2.3.0` : `удаляю ${pjob.plugin}`, 'перечитываю схему видов'].slice(0, pjob.polls).join('\n')
     if (pjob.polls < 4) return { ok: true, state: 'running', log_tail: log }

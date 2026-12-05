@@ -15,7 +15,7 @@ function quote(s) {
 // a subscription URL, is independently quoted; no shell source comes from ubus.
 function run(argv, input, seconds, fileLimit, output, privateFiles) {
     let cmd = join(' ', map(argv, quote));
-    if (fileLimit) cmd = 'ulimit -f 16384 || exit 1; exec ' + cmd;
+    if (fileLimit) cmd = 'ulimit -f ' + (fileLimit===true ? 16384 : fileLimit) + ' || exit 1; exec ' + cmd;
     if (privateFiles) cmd = 'umask 077; exec ' + cmd;
     const redirect=output==='discard' ? ' >/dev/null 2>&1' : output==='stderr' ? ' 2>&1 >/dev/null' : output==='stdout' ? ' 2>/dev/null' : ' 2>&1';
     const proc = fs.popen('exec /usr/bin/timeout -k 1 ' + (seconds ?? 5) + ' /bin/sh -c ' + quote(cmd) + ' <' + quote(input ?? '/dev/null') + redirect, 'r');
@@ -161,6 +161,16 @@ export function adapter(opts) {
         apk:opts?.apk ?? '/usr/bin/apk', opkg:opts?.opkg ?? '/bin/opkg',
         modprobe:opts?.modprobe ?? '/sbin/modprobe',
         awgLoaded:()=>fs.stat(opts?.awgModule ?? '/sys/module/amneziawg')?.type=='directory',
+        coreWorker:opts?.coreWorker ?? '/usr/libexec/steer-ui-core-install',
+        coreLib:opts?.coreLib ?? '/usr/lib/steer',
+        coreFetch:(url,file,version)=>{
+            const bin=opts?.fetch ?? (fs.access('/bin/uclient-fetch','x') ? '/bin/uclient-fetch' : '/usr/bin/wget');
+            // Keep diagnostics private; only distinguish a confirmed HTTP 404 from other failures.
+            const r=run([bin,'-O',file,url],null,version ? 4 : 60,version ? 2 : 131072);
+            if (r.code===0 && fs.stat(file)?.size>0) return 200;
+            return r.code!==0 && match(r.text ?? '',/(HTTP error |HTTP\/[0-9.]+ |ERROR )404([^0-9]|$)/) ? 404 : 0;
+        },
+        packageInstall:argv=>run(argv,null,180),
         awgWorker:opts?.awgWorker ?? '/usr/libexec/steer-ui-awg-install',
         command:(argv,seconds,quiet)=>run(argv,null,seconds,false,quiet ? 'discard' : 'stdout'),
         head:url=>run([opts?.curl ?? '/usr/bin/curl','-q','--globoff','-sSIL','--proto','=https','--proto-redir','=https','--max-redirs','4','--max-time','5','-o','/dev/null','-w','%{http_code}','--',url],null,6,false,'stdout'),

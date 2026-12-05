@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+cmd=${0##*/}; echo "$cmd $*" >> "$FIX/trace"
+echo 'https://private.example/?key=SECRET' >&2
+case "$cmd" in
+fetch)
+    test "$1" = -O
+    case "$3" in
+        https://raw.githubusercontent.com/splify2/steer/dist/*) mirror=primary;;
+        https://gitlab.com/xyzmean/steer/-/raw/dist/*) mirror=backup;;
+        *) exit 91;;
+    esac
+    test ! -f "$FIX/offline"
+    if [ "$mirror" = primary ] && [ -f "$FIX/mirror" ]; then exit 1; fi
+    case "${3##*/}" in
+        VERSION) cat "$FIX/version" > "$2";;
+        steer-core-2.4.1-1_x86_64.apk|steer-core-2.4.1-1_x86_64.ipk)
+            if [ -f "$FIX/404" ]; then echo 'HTTP error 404' >&2; exit 8; fi
+            if [ -f "$FIX/html" ]; then echo '<html>' > "$2"; exit 0; fi
+            case "$3" in *.apk) printf 'ADB.fake' > "$2";; *.ipk) cp "$FIX/fixture.ipk" "$2";; esac;;
+        *) exit 92;;
+    esac;;
+apk|opkg)
+    case "$*" in
+        'add --allow-untrusted '*) test "$cmd" = apk && test "$#" = 3;;
+        'install '*) test "$cmd" = opkg && test "$#" = 2;;
+        update) touch "$FIX/updated"; exit 0;; *) exit 93;;
+    esac
+    if [ -f "$FIX/reject" ]; then echo 'out of space' >&2; exit 1; fi
+    if [ -f "$FIX/deps" ] && [ ! -f "$FIX/updated" ]; then echo 'cannot satisfy dependencies' >&2; exit 1; fi
+    while [ -e "$FIX/hold-install" ]; do sleep 0.02; done
+    cp "$0" "$FIX/steer"; chmod +x "$FIX/steer"
+    if [ -f "$FIX/old-owner" ]; then mkdir -p "$FIX/etc-steer" "$FIX/lib-steer"; chown 65534:65534 "$FIX/etc-steer" "$FIX/lib-steer"; fi;;
+init) test "$*" = enable; while [ -e "$FIX/hold-enable" ]; do sleep 0.02; done;;
+steer) case "$*" in --version) echo 'steer 2.4.1';; 'version --json') echo '{"core":"2.4.1"}';; *) exit 94;; esac;;
+*) exit 95;;
+esac
