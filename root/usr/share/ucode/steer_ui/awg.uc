@@ -1,0 +1,98 @@
+'use strict';
+import * as fs from 'fs';
+import {decode,fail,local_text} from 'steer_ui.platform';
+import {private_dir,trusted_dir} from 'steer_ui.plugin_catalog';
+import {last_awg_job,start_awg_job} from 'steer_ui.plugin_jobs';
+
+const repo='https://github.com/Slava-Shchipunov/awg-openwrt/releases/download/v';
+const kmod='kmod-amneziawg', tools='amneziawg-tools', luci='luci-proto-amneziawg';
+function component(v) {
+    return type(v)=='string' && length(v)>0 && length(v)<=96 && index(v,chr(0))<0 && !match(v,/[^A-Za-z0-9_-]/);
+}
+function architecture(p,apk,manager) {
+    const m=match(fs.readfile(p.releaseFile,8192) ?? '',/(^|\n)DISTRIB_ARCH=['"]?([A-Za-z0-9_-]+)['"]?(\n|$)/);
+    if (m) return m[2];
+    if (!manager) return null;
+    const r=p.command([manager,apk ? '--print-arch' : 'print-architecture']);
+    if (r.code!==0) return null;
+    if (apk) return trim(r.text ?? '');
+    let best=-1, arch=null;
+    for (let line in split(r.text ?? '','\n')) {
+        const row=match(trim(line),/^arch[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+([0-9]+)$/);
+        if (row && int(row[2])>best) { best=int(row[2]); arch=row[1]; }
+    }
+    return arch;
+}
+function plan(p) {
+    const r=p.board(), version=type(r?.version)=='string' ? r.version : null, target=type(r?.target)=='string' ? r.target : null;
+    const stable=version && length(version)<=32 && index(version,chr(0))<0 && !match(version,/[^0-9.]/) && match(version,/^[0-9]+\.[0-9]+\.[0-9]+$/);
+    // Do not guess a different asset format just because a second manager exists.
+    const apk=stable ? int(split(version,'.')[0])>=25 : !!fs.stat(p.apk);
+    const bin=apk ? p.apk : p.opkg, manager=fs.stat(bin)?.type=='file' ? bin : null;
+    const arch=architecture(p,apk,manager), parts=split(target ?? '','/');
+    const board={version,arch,target};
+    let reason;
+    if (type(version)=='string' && index(uc(version),'SNAPSHOT')>=0) reason='Для прошивок SNAPSHOT пакеты AmneziaWG не поддерживаются.';
+    else if (!stable) reason='Не удалось определить стабильную версию OpenWrt.';
+    else if (!manager) reason='Не найден пакетный менеджер '+(apk ? 'apk' : 'opkg')+' для этой версии OpenWrt.';
+    else if (length(parts)!=2 || !component(parts[0]) || !component(parts[1]) || !component(arch)) reason='Не удалось определить архитектуру и платформу платы.';
+    const ext=apk ? 'apk' : 'ipk';
+    return {board,apk,manager,ext,reason,suffix:reason ? null : '_v'+version+'_'+arch+'_'+join('_',parts)+'.'+ext};
+}
+function url(c,pkg) { return repo+c.board.version+'/'+pkg+c.suffix; }
+function installed(p,c,pkg) {
+    if (!c.manager) return false;
+    const r=p.command(c.apk ? [c.manager,'--no-network','--repositories-file','/dev/null','info','--installed',pkg] : [c.manager,'status',pkg]);
+    return r.code===0 && (c.apk || !!match(r.text ?? '',/(^|\n)Status: [^\n]+ installed(\n|$)/));
+}
+function availability(p,c) {
+    if (c.reason) return {available:false,reason:c.reason};
+    const asset=url(c,kmod), dir=private_dir(p,p.runtime) ? p.runtime : null;
+    const file=dir+'/awg-availability', cached=dir ? decode(local_text(file,2048)) : null, now=time();
+    if (cached?.asset===asset && now>=cached.at && now-cached.at<3600) return cached.result;
+    const r=p.head(asset), code=r.code===0 ? int(r.text) : 0;
+    const result=code>=200 && code<300 ? {available:true} : code==404 || code==410 ? {available:false,reason:'В релизе для этой версии OpenWrt и платы нет пакета AmneziaWG.'} : {available:null,reason:'Не удалось проверить релиз GitHub. Проверьте доступ роутера к сети.'};
+    const tmp=dir ? p.temp(dir) : null;
+    if (tmp && !(fs.writefile(tmp,sprintf('%J',{asset,at:now,result})) && fs.rename(tmp,file))) fs.unlink(tmp);
+    return result;
+}
+export function awg_status(p) {
+    const c=plan(p);
+    return {ok:true,loaded:p.awgLoaded(),installed:{kmod:installed(p,c,kmod),tools:installed(p,c,tools),luci:installed(p,c,luci)},board:c.board,url_host:'github.com',job:last_awg_job(p),...availability(p,c)};
+};
+export function awg_install(p) {
+    if (p.awgLoaded()) return {ok:true,unchanged:true};
+    const c=plan(p); if (c.reason) return fail('unsupported',c.reason);
+    return start_awg_job(p);
+};
+// Only invoked by the detached supervisor. No RPC-supplied path, URL or package name.
+export function install_worker(p,dir) {
+    const c=plan(p);
+    if (c.reason) return fail('unsupported',c.reason);
+    if (!trusted_dir(p,dir)) return fail('jobs_io','Недоступен закрытый каталог задания.');
+    const step=text=>fs.writefile(dir+'/step',text);
+    step('Проверка релиза AmneziaWG…');
+    const check=availability(p,c);
+    if (check.available===false) return fail('unavailable',check.reason);
+    // An inconclusive HEAD is not proof of absence. Try the bounded GET below.
+    step('Обновление индекса пакетов…');
+    if (p.command([c.manager,'update'],90,true).code!==0) return fail('index','Не удалось обновить индекс пакетов OpenWrt. Проверьте сеть и репозитории.');
+    const names=[kmod,tools], files=[];
+    if (installed(p,c,'luci-base')) push(names,luci,'luci-i18n-amneziawg-ru');
+    for (let pkg in names) {
+        step('Скачивание '+pkg+'…');
+        const file=dir+'/'+pkg+'.'+c.ext; push(files,file);
+        if (!p.download(url(c,pkg),file,45)) return fail('download','Не удалось скачать '+pkg+'. Проверьте сеть и наличие пакета в релизе для платы.');
+    }
+    step('Установка пакетов…');
+    if (p.command([c.manager,...(c.apk ? ['add','--allow-untrusted'] : ['install']),...files],180,true).code!==0) return fail('install','Пакетный менеджер отклонил установку. Проверьте совместимость ядра, свободное место и зависимости.');
+    step('Загрузка модуля ядра…');
+    if (p.command([p.modprobe,'amneziawg'],10,true).code!==0 || !p.awgLoaded()) return fail('modprobe','Не удалось загрузить модуль AmneziaWG. Проверьте совместимость с ядром прошивки.');
+    const running=p.engine('running');
+    if (running!==0 && running!==1 && running!==3) return fail('service','Модуль загружен, но не удалось проверить состояние службы Steer.');
+    if (running===0) {
+        step('Перезагрузка настроек Steer…');
+        if (p.engine('reload')!==0) return fail('reload','Модуль загружен, но служба Steer не смогла перечитать настройки.');
+    }
+    return {ok:true};
+};

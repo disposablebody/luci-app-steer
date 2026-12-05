@@ -90,3 +90,15 @@ test('Удаление подключения: правила — напряму
   expect(d.outputs.x.over).toBeUndefined()
   expect(d.rules.map((r: any) => d.outputs[r.out].kind)).toEqual(['direct', 'direct', 'awg'])
 })
+
+import { removalNote } from '../src/route'
+test('Подтверждение удаления: группа остаётся на других, активное — предупреждение, единственное — напрямую', () => {
+  const d: any = { version: 2, outputs: { warp: { kind: 'warp' }, wg: { kind: 'awg' }, fast_abcdef: { kind: 'group', pick: 'fastest', members: ['warp', 'wg'] } },
+    rules: [{ name: 'A', out: 'warp' }, { name: 'B', out: 'fast_abcdef' }] }
+  const live = { status: { outputs: { fast_abcdef: { group: { selected: 'warp' } } } } }
+  const n = removalNote(d, live, 'warp')
+  expect(n).toContain('Сейчас трафик правила «B»')
+  expect(n).toContain('Правило «B» продолжит')
+  expect(n).toContain('Правило «A» пойдёт напрямую')
+  expect(removalNote(d, null, 'warp')).not.toContain('Сейчас')
+})

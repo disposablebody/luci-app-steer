@@ -58,6 +58,12 @@ export function mode(p,s) {
         return ['readonly_unverified','Источник демона неоднозначен либо предыдущая запись не завершена.'];
     return ['write'];
 };
+// Mode advertised to the UI, including a verified clean router before first apply.
+export function panel_mode(p,s) {
+    if (s.rev || fs.lstat(p.base+'/spec.yaml')) return mode(p,s);
+    const m=bootstrap_mode(p);
+    return m[0]=='conflict' ? ['no_source',s.spec_error] : m;
+};
 export function plugins(p) {
     const rows=installed(p), result={}; if (!rows) return null;
     for (let row in rows) if (type(row.id)=='string') result[row.id]=row.version;
@@ -151,12 +157,8 @@ export function reads(p) {
     }
     return {
         state:()=>{
-            let s=source(p), m;
-            if (!s.rev && !fs.lstat(p.base+'/spec.yaml')) {
-                m=bootstrap_mode(p);
-                if (m[0]=='write') s={rev:absent,spec:emptySpec};
-                else if (m[0]=='conflict') m=['no_source',s.spec_error];
-            } else m=mode(p,s);
+            let s=source(p); const m=panel_mode(p,s);
+            if (!s.rev && m[0]=='write') s={rev:absent,spec:emptySpec};
             const ver=p.exec(['version','--json']), schema=decode(p.exec(['spec-schema','--json']).text);
             const variants=schema?.properties?.outputs?.additionalProperties?.['x-variants'] ?? {}, kinds=[];
             for (let key in keys(variants)) {

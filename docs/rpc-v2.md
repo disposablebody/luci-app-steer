@@ -3,7 +3,7 @@
 Объект ubus `steer-ui` (rpcd, ucode). Все ответы — объект с `ok: true|false`. При отказе:
 `{ ok: false, code: "<машинный код>", message: "<по-русски, для человека>", detail?: "<текст ядра>" }`.
 Никаких произвольных путей и shell-команд из параметров. ACL: `luci-app-steer` read — все методы
-чтения; write — `apply`, `warp` с `cmd: "action"`, `plugin_set`, `plugin_install`, `plugin_remove`, `fetch_lists`, `sub_set`, `sub_refresh`, `engine`, `select`, `recheck_set`, `recheck_forget`.
+чтения; write — `apply`, `awg_install`, `warp` с `cmd: "action"`, `plugin_set`, `plugin_install`, `plugin_remove`, `fetch_lists`, `sub_set`, `sub_refresh`, `engine`, `select`, `recheck_set`, `recheck_forget`.
 
 Модель: панель держит **исходное дерево спеки** (то, что лежит в `/etc/steer/spec.yaml`, через
 `steer spec source --json`) и правит его точечно. Неизвестные ключи никогда не теряются: бэкенд
@@ -246,6 +246,14 @@ files: [                                  // необязательно; пут�
 
 ### `fetch_lists` → обновить `lists.json` и уже используемые файлы каталога; `{ ok, updated, failed[] }`.
 ### `engine` `{ action: "start"|"stop"|"restart" }` → `/etc/init.d/steer …`; `{ ok, running }`.
+
+### `awg_status {}` (read) и `awg_install {}` (write)
+
+`awg_status` возвращает `{ok, loaded, installed:{kmod,tools,luci}, board:{version,arch,target}, available, url_host:"github.com", reason?, job}`. `loaded` проверяет `/sys/module/amneziawg`; `installed.luci` означает `luci-proto-amneziawg`. `target` сохраняет вид `mediatek/filogic`. Проверка наличия kmod — HTTPS HEAD с таймаутом 5 с, результат кэшируется на час в закрытом каталоге заданий в `/tmp`, только для того же ассета. `false` означает отсутствие сборки или неподдерживаемую прошивку (включая SNAPSHOT); `null` — не удалось проверить GitHub. Чтение не запускает установку.
+
+`awg_install` не принимает URL, имён пакетов и параметров платы. При загруженном модуле — `{ok:true,unchanged:true}`, иначе — `{ok:true,job}`. Вне режима записи — `readonly`. На подтверждённо чистой установке (`state.rev:"absent"`) можно подготовить модуль до первого применения; спеку и состояние запуска службы это не меняет. Опрос через `plugin_job {job}`: `running` с текущим шагом, `done` либо `failed` с русской причиной. `awg_status.job` позволяет восстановить опрос при возврате на страницу, пока последняя операция в очереди — установка AmneziaWG. Блокировка общая с `apply` и заданиями плагинов.
+
+По явному запросу панель обновляет индекс apk/opkg, скачивает **не подписанные OpenWrt** пакеты только из `Slava-Shchipunov/awg-openwrt` (релиз `v<version>`, точное совпадение архитектуры, target и subtarget). HTTPS обязателен и для редиректов; до 8 МиБ и 45 с на пакет. При наличии `luci-base` дополнительно ставятся протокол LuCI и русский перевод. Для APK используется `add --allow-untrusted` с локальными файлами, для IPK — `opkg install`; проверка зависимостей ядра не отключается. После `modprobe` проверяется наличие модуля; только работающая служба Steer получает `reload`. Первый выбор транспорта в «Включить WARP» также считается запросом установки; открытие раздела или редактирование конфига — нет.
 
 ## Отличия реализации
 
