@@ -63,7 +63,10 @@ function Enable() {
   const goPublic = async () => {
     setBusy(true); setErr('')
     try {
-      const cur = (await rpc.pluginGet('tgws')).settings ?? {}
+      const got = await rpc.pluginGet('tgws')
+      // Ключи, которых нет в схеме плагина (остались от старой версии), бэкенд отвергнет — их не отправляем.
+      const props = (got.schema?.properties ?? {}) as Obj
+      const cur = Object.fromEntries(Object.entries(got.settings ?? {}).filter(([k]) => k in props))
       if (!cur.default_domains) await rpc.pluginSet('tgws', { ...cur, default_domains: true })
       edit((d) => { d.outputs ??= {}; d.outputs.telegram = { kind: 'tgws' } })
       ensureRule('telegram')
