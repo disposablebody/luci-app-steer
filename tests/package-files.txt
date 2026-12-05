@@ -24,3 +24,4 @@ usr/share/ucode/steer_ui/subs.uc
 www/luci-static/resources/steer-ui/app.css
 www/luci-static/resources/steer-ui/app.js
 www/luci-static/resources/view/steer/index.js
+usr/share/steer-ui/TwemojiCountryFlags-LICENSE.md
