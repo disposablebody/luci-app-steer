@@ -13,11 +13,12 @@ function quote(s) {
 };
 // All executable names/options are chosen by the adapter. Every word, including
 // a subscription URL, is independently quoted; no shell source comes from ubus.
-function run(argv, input, seconds, fileLimit, stdoutOnly, privateFiles) {
+function run(argv, input, seconds, fileLimit, output, privateFiles) {
     let cmd = join(' ', map(argv, quote));
     if (fileLimit) cmd = 'ulimit -f 16384 || exit 1; exec ' + cmd;
     if (privateFiles) cmd = 'umask 077; exec ' + cmd;
-    const proc = fs.popen('exec /usr/bin/timeout -k 1 ' + (seconds ?? 5) + ' /bin/sh -c ' + quote(cmd) + ' <' + quote(input ?? '/dev/null') + (stdoutOnly ? ' 2>/dev/null' : ' 2>&1'), 'r');
+    const redirect=output==='stderr' ? ' 2>&1 >/dev/null' : output==='stdout' ? ' 2>/dev/null' : ' 2>&1';
+    const proc = fs.popen('exec /usr/bin/timeout -k 1 ' + (seconds ?? 5) + ' /bin/sh -c ' + quote(cmd) + ' <' + quote(input ?? '/dev/null') + redirect, 'r');
     if (!proc) return {code:-1};
     const text = proc.read(MiB+1), code = proc.close();
     return {code, text:length(text)<=MiB ? text : null};
@@ -89,8 +90,8 @@ export function adapter(opts) {
         const r=run([opts?.sha ?? '/bin/busybox', ...(opts?.sha ? [] : ['sha256sum']),path]);
         return r.code===0 ? 'sha256:'+split(r.text,' ')[0] : null;
     }
-    function ctl(cmd, args, stdin) {
-        const r=run([cli,'ctl','--socket',base+'/steer.sock',cmd,...(args ?? [])],stdin,cmd=='apply' || cmd=='reload' ? 20 : 10);
+    function ctl(cmd, args, stdin, seconds) {
+        const r=run([cli,'ctl','--socket',base+'/steer.sock',cmd,...(args ?? [])],stdin,seconds ?? (cmd=='apply' || cmd=='reload' ? 20 : 10));
         const v=decode(r.text);
         if (v?.v===1 && type(v.error)=='string' && !v.cmd) return v;
         // steer ctl maps remote nonzero statuses (e.g. validation code 2) to exit 1.
@@ -103,14 +104,26 @@ export function adapter(opts) {
         const st=fs.lstat(tmp);
         return r.code===0 && st?.type=='file' && st.size>0 && st.size<=8*MiB;
     }
-    return {base,cli,target,temp,sha,ctl,owner,seed:opts?.seed ?? '/usr/share/steer/seed',
+    return {base,cli,target,temp,sha,ctl,owner,trustedBase:()=>trusted(base),
+        offline:()=>{
+            // Exit 2 alone can also mean a bad command. Never bootstrap on a timeout,
+            // malformed reply, permission error, or merely a failed init status call.
+            const sock=base+'/steer.sock', r=run([cli,'ctl','--socket',sock,'version']);
+            const prefix='steer: ctl: нет соединения с '+sock+': ';
+            return r.code===2 && index([prefix+'No such file or directory',prefix+'Connection refused'],trim(r.text ?? ''))>=0;
+        },
+        // dry-run prints the entire nft ruleset to stdout; only keep diagnostics.
+        checkOffline:path=>run([cli,'apply','--dry-run','--spec',path],null,15,false,'stderr'),
+        sync:()=>run(['/bin/sync'],null,15).code===0,
+        createLink:(src,dst)=>run(['/bin/ln','-T',src,dst]).code===0,
+        seed:opts?.seed ?? '/usr/share/steer/seed',
         runtime:opts?.runtime ?? '/tmp/steer-ui-plugins', jobSeconds:opts?.jobSeconds ?? 600,
         searchView:dir=>run(['/usr/bin/env','STEER_PLUGIN_ETC='+dir,'STEER_PLUGIN_RUN='+dir+'/cache',cli,'plugin','search','--json']),
         idn:t=>{ const r=run(['/usr/bin/idn2','--',t]); return r.code===0 ? trim(r.text) : null; },
         rev:()=>target('spec.yaml') ? sha(base+'/spec.yaml') : null,
         source:()=>run([cli,'spec','source','--json','--spec',base+'/spec.yaml']),
-        recheckCli:(cmd,out)=>run([cli,cmd,out],null,5,false,true),
-        nodeList:(cmd,out)=>run([cli,cmd,out,'--spec',base+'/spec.yaml'],null,5,false,true),
+        recheckCli:(cmd,out)=>run([cli,cmd,out],null,5,false,'stdout'),
+        nodeList:(cmd,out)=>run([cli,cmd,out,'--spec',base+'/spec.yaml'],null,5,false,'stdout'),
         exec:args=>run([cli,...args]), engine:act=>run([init,act],null,30).code,
         objects:()=>bus(), devices:()=>{
             const devices=bus('network.device','status');
@@ -138,11 +151,11 @@ export function adapter(opts) {
             const deadline=time()+seconds;
             // Unknown command/help on older cores exits 2. A failed transfer must
             // never be retried with curl: the plugin may have rejected an empty list.
-            const help=run([cli,'help','sub-fetch'],null,min(5,seconds),false,true);
+            const help=run([cli,'help','sub-fetch'],null,min(5,seconds),false,'stdout');
             seconds=deadline-time();
             if (help.code===2) return download(url,tmp,seconds) ? {nodes:null} : null;
             if (help.code!==0 || seconds<1) return null;
-            const r=run([cli,'sub-fetch',url,'--out',tmp,'--info',tmp+'.info'],null,seconds,false,true,true);
+            const r=run([cli,'sub-fetch',url,'--out',tmp,'--info',tmp+'.info'],null,seconds,false,'stdout',true);
             // A timeout can kill the plugin before it removes its private scratch files.
             for (let ext in ['.tmp','.tmp.gz','.hdr','.json.tmp','.json.tmp.gz','.json.hdr','.info','.info.tmp']) fs.unlink(tmp+ext);
             const v=decode(r.text), st=fs.lstat(tmp);

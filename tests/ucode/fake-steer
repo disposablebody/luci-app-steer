@@ -11,6 +11,9 @@ case "$1" in
     cp "$FIX/body" "$4.tmp"; mv "$4.tmp" "$4"
     if [ -f "$FIX/bad-sub" ] || { [ -f "$FIX/bad-second" ] && [ "${2%2}" != "$2" ]; }; then printf '{"ok":false,"url":"%s"}\n' "$2"; exit 1; fi
     printf '{"ok":true,"url":"%s","usable":3,"hwid":"private"}\n' "$2";;
+ apply) test "$#" = 4 && test "$2 $3" = '--dry-run --spec' || exit 2
+    cat "$4" >"$FIX/last-dry-run"
+    if [ -f "$FIX/reject-check" ]; then echo refused >&2; exit 2; fi;;
  spec) test "$2 $3 $4 $5" = "source --json --spec $FIX/spec.yaml"; cat "$5";;
  recheck-info|recheck-forget)
     test "$#" = 2 || exit 3
@@ -27,8 +30,11 @@ case "$1" in
  version) echo '{"core":"2.3.0"}';;
  plugin) if [ -f "$FIX/rc-installed" ]; then test "$2 $3" = 'list --json'; echo '{"ok":true,"plugins":[{"id":"recheck","version":"0.2.1"}]}'; exit; fi; if [ -e "$FIX/plugin-suite" ]; then shift; exec python3 "${FAKE_STEER%/*}/fake-plugins.py" "$@"; fi; echo '{"ok":true,"plugins":[{"id":"tgws","version":"1.0"}]}';;
  ctl) test "$2 $3" = "--socket $FIX/steer.sock"; shift 3; cmd=$1; shift; code=0; extra=; stderr=; out='{}'
+ if [ -f "$FIX/broken-ctl" ]; then echo 'invalid request' >&2; exit 2; fi
+ if [ -f "$FIX/stopped" ]; then echo "steer: ctl: нет соединения с $FIX/steer.sock: No such file or directory" >&2; exit 2; fi
  case "$cmd" in
- version) extra=",\"spec_path\":\"$FIX/spec.yaml\"";;
+ version) path=$FIX/spec.yaml; [ ! -f "$FIX/wrong-source" ] || path=$FIX/other
+    extra=",\"spec_path\":\"$path\"";;
  check|apply) cat >"$FIX/last-$cmd"; if [ -e "$FIX/reject-$cmd" ]; then code=2; extra=',"applied":false,"saved":false'; stderr=refused; else extra=',"applied":true,"saved":true'; fi; [ ! -e "$FIX/lost-$cmd" ] || exit 1;;
  status) if [ -f "$FIX/rc-status" ]; then cat "$FIX/rc-status"; exit; fi; out='{\"outputs\":{},\"channels\":[{\"bytes\":72}]}';;
  diag) echo hit >>"$FIX/diags"; code=1; out='{\"warn\":1,\"fail\":1,\"checks\":[]}';;
@@ -41,5 +47,8 @@ case "$1" in
  warp-job) test $# = 2; out='{\"ok\":true,\"phase\":\"done\"}';;
  reload) echo hit >>"$FIX/reloads"; [ ! -f "$FIX/lost-reload" ] || exit 1; if [ -f "$FIX/reject-reload" ]; then code=2; stderr=rejected; fi;; *) exit 2;; esac
  printf '{"v":1,"cmd":"%s","code":%s,"stdout":"%s","stderr":"%s"%s}\n' "$cmd" "$code" "$out" "$stderr" "$extra"; [ "$code" = 0 ];;
- enabled) exit 0;; running) test ! -f "$FIX/stopped";;
- start|stop|restart) if [ "$1" = stop ]; then touch "$FIX/stopped"; else rm -f "$FIX/stopped"; fi; echo "$1" >"$FIX/engine";; *) exit 2;; esac
+ enabled) test ! -f "$FIX/disabled";;
+ enable) echo enable >>"$FIX/service-log"; rm -f "$FIX/disabled";;
+ disable) echo disable >>"$FIX/service-log"; test ! -f "$FIX/reject-disable" && touch "$FIX/disabled";; running) test ! -f "$FIX/stopped";;
+ start|stop|restart) echo "$1" >>"$FIX/service-log"; if [ "$1" = start ] && [ -f "$FIX/reject-start" ]; then exit 1; fi
+    if [ "$1" = stop ]; then touch "$FIX/stopped"; else rm -f "$FIX/stopped"; fi; echo "$1" >"$FIX/engine";; *) exit 2;; esac

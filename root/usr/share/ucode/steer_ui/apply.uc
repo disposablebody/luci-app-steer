@@ -4,7 +4,7 @@ import {MiB,decode,fail,safe_rel,https} from 'steer_ui.platform';
 import {transaction,put} from 'steer_ui.files';
 import {sub_store,sub_refs,record,stage_store} from 'steer_ui.subs';
 import {active_job} from 'steer_ui.plugin_jobs';
-import {coexist,mode,source} from 'steer_ui.read';
+import {absent,emptySpec,bootstrap_mode,coexist,mode,source} from 'steer_ui.read';
 
 // Preserve original numeric tokens, including uint64/decimals outside VM precision.
 const token = /"([^"\\]|\\.)*"|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/g;
@@ -71,22 +71,90 @@ function staged_refs(x,paths) {
     return x;
 };
 function reason(v) { return v?.stderr || v?.message || (type(v?.error)=='string' ? v.error : null) || v?.stdout; }
+function conflict(p) { return {...error('conflict'),rev:p.rev()}; }
+function bootstrap_gate(p) {
+    const m=bootstrap_mode(p);
+    return m[0]=='write' ? null : m[0]=='conflict' ? conflict(p) : error('readonly',m[1]);
+}
+function start_bootstrap(p,dst) {
+    for (let action in ['enable','start'])
+        if (p.engine(action)!==0) return error('apply','Не выполнена команда службы steer '+action+'.');
+    const until=time()+15;
+    while (time()<until) {
+        const v=p.ctl('version',[],null,1);
+        if (v) return v.code===0 && !v.error && v.spec_path===dst ? null : error('apply','Демон не подтвердил путь '+dst+'.');
+        sleep(250);
+    }
+    return error('apply','Сокет Steer не ответил за 15 секунд.');
+}
+// Caller holds the regular apply lock. Keep the staging hard link as evidence of
+// ownership: a journal written before publication is NOT proof we created dst.
+function bootstrap(p,tx,s,checkFile) {
+    const check=p.checkOffline(checkFile), denied=bootstrap_gate(p);
+    if (denied) return denied;
+    let result=check.code===0 ? null : error('check',check.text || 'Не выполнена автономная проверка.');
+    if (result && p.engine('enabled')===1) return result; // already stopped and disabled
+    const rev=p.sha(s.tmp), marker=p.base+'/.steer-ui-pending', journal=tx.scratch(p.base);
+    s.bootstrap=true;
+    if (!rev || !put(journal,sprintf('%J',tx.rows)) || !p.createLink(journal,marker)) die('io');
+    // Persist the marker, candidate and old inodes before any visible change.
+    if (!p.sync()) return error('unknown');
+    let starting=false;
+    try {
+        if (fs.lstat(s.dst)) result=conflict(p);
+        else if (!result) {
+            if (!p.createLink(s.tmp,s.dst)) {
+                if (!fs.lstat(s.dst)) die('io');
+                result=conflict(p);
+            } else {
+                s.installed=true;
+                for (let row in tx.rows) if (row!==s) tx.install(row);
+                starting=true;
+                result=start_bootstrap(p,s.dst) ?? {ok:true,rev};
+            }
+        }
+    } catch (e) { result=error('io'); }
+    const ours=()=>fs.lstat(s.dst)?.inode===fs.lstat(s.tmp)?.inode && p.rev()===rev;
+    if (s.installed && !ours()) return error('unknown');
+    if (!result.ok) {
+        // A conflict belongs to another writer: never stop/disable their service.
+        if (starting || result.code=='check') {
+            if (starting) p.engine('stop');
+            p.engine('disable');
+            if (p.engine('running')!==1 || p.engine('enabled')!==1) return error('unknown');
+        }
+        if ((s.installed && !ours()) || !tx.undo()) return error('unknown');
+    }
+    // Persist the terminal state (including rc.d links) before retiring the journal.
+    return p.sync() && fs.unlink(marker) ? result : error('unknown');
+}
 export function apply(p,a) {
     // Mode takes precedence even if no base directory exists to lock.
-    if (!permitted(p)) return error('readonly');
+    const boot=a.rev===absent;
+    function gate() {
+        if (boot) return bootstrap_gate(p);
+        if (permitted(p)) return null;
+        if (!fs.lstat(p.base+'/spec.yaml') && bootstrap_mode(p)[0]=='write') return {...error('conflict'),rev:absent};
+        return error('readonly');
+    }
+    const denied=gate(); if (denied) return denied;
     return locked(p,()=>{
-        if (!permitted(p)) return error('readonly');
-        const rev=p.rev(), conflict=()=>({...error('conflict'),rev:p.rev()});
-        if (rev!==a.rev) return mode(p,source(p))[0]=='write' ? conflict() : error('readonly');
-        const src=p.source();
-        if (src.code!==0 || type(decode(src.text))!='object' || mode(p,{spec:true})[0]!='write' || p.ctl('version')?.spec_path!=p.base+'/spec.yaml') return error('readonly');
-        if (p.rev()!==rev) return conflict();
-        const tree=patch_tree(src.text,a.patch), body=tree.encode(tree.data), files=a.files ?? [];
+        const denied=gate(); if (denied) return denied;
+        const rev=boot ? absent : p.rev();
+        let raw=sprintf('%J',emptySpec);
+        if (!boot) {
+            if (rev!==a.rev) return mode(p,source(p))[0]=='write' ? conflict(p) : error('readonly');
+            const src=p.source();
+            if (src.code!==0 || type(decode(src.text))!='object' || mode(p,{spec:true})[0]!='write' || p.ctl('version')?.spec_path!=p.base+'/spec.yaml') return error('readonly');
+            if (p.rev()!==rev) return conflict(p);
+            raw=src.text;
+        }
+        const tree=patch_tree(raw,a.patch), body=tree.encode(tree.data), files=a.files ?? [];
         if (length(body)>MiB || type(files)!='array' || length(files)>32) return error('file');
         const db=sub_store(p), refs=sub_refs(tree.data);
         let dirty=false;
         for (let path in keys(db)) if (!(path in refs)) { delete db[path]; dirty=true; }
-        if (!length(a.patch) && !length(files) && !dirty) return {ok:true,rev};
+        if (!boot && !length(a.patch) && !length(files) && !dirty) return {ok:true,rev};
         const tx=transaction(p), paths={}, seen={}, deadline=time()+20, marker=p.base+'/.steer-ui-pending';
         let marked=false, uncertain=false, result;
         try {
@@ -109,17 +177,20 @@ export function apply(p,a) {
             }
             if (dirty) {
                 const metadata=stage_store(tx,db);
-                if (!length(a.patch) && !length(files)) {
+                if (!boot && !length(a.patch) && !length(files)) {
                     if (p.rev()!==rev) die('conflict');
                     tx.install(metadata); tx.clean(); return {ok:true,rev};
                 }
             }
-            const s=tx.stage('spec.yaml'); if (!s.old || !put(s.tmp,body)) die('io');
+            const s=tx.stage('spec.yaml',boot); if ((!boot && !s.old) || !put(s.tmp,body)) die('io');
             let checkFile=s.tmp;
             if (length(keys(paths))) { checkFile=tx.scratch(p.base); if (!put(checkFile,tree.encode(staged_refs(tree.data,paths)))) die('io'); }
-            const check=p.ctl('check',[],checkFile);
-            if (check?.code!==0 || check.error) result=error('check',reason(check));
-            else if (p.rev()!==rev) result=conflict();
+            const check=boot ? null : p.ctl('check',[],checkFile);
+            if (boot) {
+                result=bootstrap(p,tx,s,checkFile);
+                uncertain=result.code=='unknown';
+            } else if (check?.code!==0 || check.error) result=error('check',reason(check));
+            else if (p.rev()!==rev) result=conflict(p);
             else if (!permitted(p) || p.ctl('version')?.spec_path!=s.dst) result=error('readonly');
             else {
                 const candidate=tx.scratch(p.base);
@@ -141,7 +212,10 @@ export function apply(p,a) {
                     uncertain=false; result=error('apply',reason(v));
                 }
             }
-        } catch(e) { result=error(e.message in messages ? e.message : 'io'); }
+        } catch(e) {
+            if (boot && fs.lstat(marker)) uncertain=true; // never discard journal witnesses on an unexpected exception
+            result=e.message=='conflict' ? conflict(p) : error(e.message in messages ? e.message : 'io');
+        }
         if (marked && !uncertain) {
             if (!result?.ok && !tx.undo()) uncertain=true;
             if (!uncertain && !fs.unlink(marker)) uncertain=true;

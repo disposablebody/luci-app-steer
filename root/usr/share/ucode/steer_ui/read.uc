@@ -29,7 +29,22 @@ export function coexist(p) {
         return ['readonly_unverified','Не удалось подтвердить отсутствие splify2.'];
     return null;
 };
+const untrusted='Каталог /etc/steer принадлежит не root или открыт на запись другим — панель в него не пишет. Так бывает после пакетов steer 2.3.0–2.4.0 для apk: chown root:root /etc/steer и файлы в нём.';
+// Only first apply may write without a real source; other RPC mutations still use mode().
+export const absent='absent', emptySpec={version:2};
+export function bootstrap_mode(p) {
+    if (fs.stat(p.cli)?.type!='file' || !fs.access(p.cli,'x')) return ['no_core','Клиент Steer не установлен или не исполняется.'];
+    const entries=p.trustedBase() ? fs.lsdir(p.base) : null;
+    if (!entries) return ['readonly_unverified',untrusted];
+    if (index(entries,'spec.json')>=0) return ['no_source','Для записи нужен spec.yaml; миграция spec.json не выполняется.'];
+    if (index(entries,'.steer-ui-pending')>=0) return ['readonly_unverified','Предыдущая запись не завершена. Проверьте .steer-ui-pending.'];
+    const shared=coexist(p); if (shared) return shared;
+    if (index(entries,'spec.yaml')>=0) return ['conflict','Файл spec.yaml уже существует.'];
+    if (p.engine('running')!==1 || !p.offline()) return ['no_source','Для создания spec.yaml служба Steer должна быть остановлена, а сокет недоступен.'];
+    return ['write'];
+};
 export function source(p) {
+    if (!p.trustedBase()) return {rev:null,spec:null,spec_error:untrusted};
     const before=p.rev(), result=before ? p.source() : null, spec=result?.code===0 ? decode(result.text) : null;
     if (!before || type(spec)!='object' || before!==p.rev()) return {rev:before===p.rev() ? before : null,spec:null,spec_error:'Не удалось прочитать стабильное исходное дерево spec.yaml.'};
     return {rev:before,spec};
@@ -136,7 +151,13 @@ export function reads(p) {
     }
     return {
         state:()=>{
-            const s=source(p), m=mode(p,s), ver=p.exec(['version','--json']), schema=decode(p.exec(['spec-schema','--json']).text);
+            let s=source(p), m;
+            if (!s.rev && !fs.lstat(p.base+'/spec.yaml')) {
+                m=bootstrap_mode(p);
+                if (m[0]=='write') s={rev:absent,spec:emptySpec};
+                else if (m[0]=='conflict') m=['no_source',s.spec_error];
+            } else m=mode(p,s);
+            const ver=p.exec(['version','--json']), schema=decode(p.exec(['spec-schema','--json']).text);
             const variants=schema?.properties?.outputs?.additionalProperties?.['x-variants'] ?? {}, kinds=[];
             for (let key in keys(variants)) {
                 const k=split(key,':')[0]; if (!variants[key]['x-absent'] && index(kinds,k)<0) push(kinds,k);
