@@ -636,7 +636,7 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-variants-tools .sr-nodes-q { width: 280px; max-width: 100%; margin: 0; }
 .sr .sr-variants-tools .sr-cat-bar button { display: inline-flex; align-items: center; gap: 4px; }
 .sr .sr-variants-tools .sr-cat-bar .sr-flag { flex: none; font-size: 14px; }
-.sr .sr-variants-grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.sr .sr-pick.sr-variants-grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .sr .sr-variants-grid .sr-pick-row > button { gap: 10px; }
 .sr .sr-variants .sr-more-row { margin-top: 8px; }
 .sr .sr-any { display: block; }
