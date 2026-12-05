@@ -47,3 +47,6 @@ export function splitFlag(name: string, cc?: string): { name: string; cc: string
   const fromFlag = m ? [...m[1]].map((c) => String.fromCharCode((c.codePointAt(0) ?? 0) - 0x1F1E6 + 65)).join('') : ''
   return { name: m ? name.slice(m[0].length) : name, cc: (cc || fromFlag).toUpperCase() }
 }
+
+/** Флаг-эмодзи страны по коду (PL → 🇵🇱); не код из двух латинских букв — пусто. */
+export const flagOf = (cc: string) => /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 0x1F1E6 + c.charCodeAt(0) - 65)) : ''

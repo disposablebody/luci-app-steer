@@ -74,3 +74,8 @@ test('Флаг в имени узла: страна кодом, имя без ф
   expect(splitFlag('Россия, Москва', 'ru')).toEqual({ name: 'Россия, Москва', cc: 'RU' })
   expect(splitFlag('Без страны')).toEqual({ name: 'Без страны', cc: '' })
 })
+
+import { flagOf } from '../src/nodes'
+test('Флаг по коду страны', () => {
+  expect(flagOf('PL')).toBe('🇵🇱'); expect(flagOf('EU')).toBe('🇪🇺'); expect(flagOf('')).toBe(''); expect(flagOf('pl')).toBe('')
+})

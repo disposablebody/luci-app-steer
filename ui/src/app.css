@@ -1,3 +1,11 @@
+/* Флаги-эмодзи: Windows их не рисует. Шрифт берёт только символы флагов (unicode-range), прочее — дальше по стеку.
+   Графика — Twemoji, CC BY 4.0; см. assets/flags/README.md. */
+@font-face {
+  font-family: "Twemoji Country Flags";
+  unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F;
+  src: url("./assets/flags/TwemojiCountryFlags.woff2") format("woff2");
+  font-display: swap;
+}
 @import '../vendor/andromeda/tokens/fonts.css';
 @import '../vendor/andromeda/tokens/colors.css';
 @import '../vendor/andromeda/tokens/accents.css';
@@ -16,8 +24,8 @@
 .sr {
   /* Переменные шрифтов Andromeda: :root из tokens/fonts.css вырезается сборкой (postcss.config.cjs), чтобы не
      трогать LuCI, поэтому объявляем их здесь, в корне панели. */
-  --an-font-sans: "Onest", "Google Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --an-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --an-font-sans: "Twemoji Country Flags", "Onest", "Google Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --an-font-mono: "Twemoji Country Flags", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --an-font-host: var(--an-font-sans);
   font-family: var(--an-font-sans);
   font-size: 14px; line-height: 1.45; color: var(--an-text);
@@ -625,7 +633,8 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-variants { margin: 4px 0 8px; padding-left: 12px; border-left: 2px solid var(--an-border, rgba(127,127,127,.25)); }
 .sr .sr-variants .sr-pick-row > button { gap: 10px; }
 .sr .sr-any { display: block; }
-.sr .sr-cc { flex: 0 0 26px; font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em; color: var(--an-text-secondary); text-align: center; padding: 3px 0; border-radius: 4px; background: var(--an-glass-hover); }
+.sr .sr-flag { flex: 0 0 20px; font-family: "Twemoji Country Flags", sans-serif; font-size: 17px; line-height: 1; text-align: center; }
+.sr .sr-cc { flex: 0 0 22px; font: 600 10.5px/1 var(--an-font-mono); letter-spacing: .02em; color: var(--an-text-muted); }
 .sr .sr-variant-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .sr .sr-variants > summary { font-size: 13px; }
 .sr .sr-variants-body { margin-top: 8px; }
