@@ -710,3 +710,9 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-update-btn:disabled { opacity: .55; cursor: not-allowed; }
 .sr .sr-update-btn:focus-visible { outline: 2px solid var(--an-accent); outline-offset: 2px; }
 .sr .sr-update-btn:hover:not(:disabled) { background: var(--an-accent-press); }
+
+/* Тройной клик по значку — проверка обновлений: значок коротко поворачивается, больше ничего. */
+.sr-logo-hit { display: inline-flex; cursor: default; user-select: none; }
+.sr-logo-hit.is-checking { animation: sr-logo-turn 0.9s ease-in-out; }
+@keyframes sr-logo-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sr-logo-hit.is-checking { animation: none; } }

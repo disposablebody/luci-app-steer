@@ -25,3 +25,11 @@ test('Ничего не доступно — блока нет', async () => {
   await waitFor(() => expect(rpc.updateStatus).toHaveBeenCalled())
   expect(container.querySelector('.sr-updates')).toBeNull()
 })
+
+test('Тройной клик по значку: проверка обновлений мимо кэша', async () => {
+  const status = vi.spyOn(rpc, 'updateStatus').mockResolvedValue({ core: { available: false }, ui: { available: false }, job: null })
+  render(<Updates />)
+  await waitFor(() => expect(status).toHaveBeenCalledWith(false))
+  window.dispatchEvent(new Event('steer:check-updates'))
+  await waitFor(() => expect(status).toHaveBeenCalledWith(true))
+})
