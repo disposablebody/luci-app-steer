@@ -2,15 +2,20 @@
 import * as fs from 'fs';
 import {decode,fail,local_text} from 'steer_ui.platform';
 import {private_dir,trusted_dir} from 'steer_ui.plugin_catalog';
-import {active_job,last_job,launch_core_job,plugin_job} from 'steer_ui.plugin_jobs';
+import {active_job,job_lock,last_job,launch_core_job,plugin_job} from 'steer_ui.plugin_jobs';
 import {coexist} from 'steer_ui.read';
 
 const mirrors=['https://raw.githubusercontent.com/splify2/steer/dist/','https://gitlab.com/xyzmean/steer/-/raw/dist/'];
-function arch(p) {
+export function arch(p) {
     return match(fs.readfile(p.releaseFile,8192) ?? '',/(^|\n)DISTRIB_ARCH=['"]?([A-Za-z0-9_-]{1,96})['"]?(\r?\n|$)/)?.[2];
-}
-function has_core(p) { return fs.stat(p.cli)?.type=='file' && fs.access(p.cli,'x'); }
-function fetch(p,name,file,version) {
+};
+export function has_core(p) { return fs.stat(p.cli)?.type=='file' && fs.access(p.cli,'x'); };
+export function core_version(p) {
+    if (!has_core(p)) return null;
+    const r=p.command([p.cli,'version','--json']);
+    return r.code===0 ? decode(r.text)?.core : null;
+};
+export function core_fetch(p,name,file,version) {
     let missing=true;
     for (let base in mirrors) {
         const status=p.coreFetch(base+name,file,version);
@@ -18,17 +23,17 @@ function fetch(p,name,file,version) {
         if (status!=404) missing=false;
     }
     return missing ? 404 : 0;
-}
-function release(p,tmp) {
-    const status=fetch(p,'VERSION',tmp,true), raw=local_text(tmp,128);
+};
+export function core_release(p,tmp) {
+    const status=core_fetch(p,'VERSION',tmp,true), raw=local_text(tmp,128);
     fs.unlink(tmp);
     if (status!=200) return fail('download','Не удалось скачать версию steer-core. Проверьте подключение к сети.');
     const m=raw && index(raw,chr(0))<0 && match(raw,/^([0-9]+\.[0-9]+\.[0-9]+)(\r?\n)?$/);
     return m && m[0]===raw ? {ok:true,version:m[1]} : fail('version','Некорректный номер версии steer-core в репозитории.');
-}
-function latest(p) {
+};
+export function cached_release(p,key,release) {
     if (!private_dir(p,p.runtime)) return null;
-    const path=p.runtime+'/core-latest', cache=decode(local_text(path,512)), now=time();
+    const path=p.runtime+'/'+key, cache=decode(local_text(path,512)), now=time();
     if (cache && now>=cache.at && now-cache.at<3600) return cache.version;
     const tmp=p.temp(p.runtime); if (!tmp) return null;
     const v=release(p,tmp).version;
@@ -36,9 +41,10 @@ function latest(p) {
     const next=p.temp(p.runtime);
     if (next && !(fs.writefile(next,sprintf('%J',{at:now,version:v})) && fs.rename(next,path))) fs.unlink(next);
     return v;
-}
+};
+export function latest(p) { return cached_release(p,'core-latest',core_release); };
 export function core_status(p) {
-    const installed=has_core(p), version=installed ? decode(p.command([p.cli,'version','--json']).text)?.core : null;
+    const installed=has_core(p), version=core_version(p);
     const v=latest(p), id=last_job(p,'core_install'), r=id ? plugin_job(p,{job:id}) : null;
     return {ok:true,installed,arch:arch(p),mgr:fs.stat(p.apk) ? 'apk' : 'opkg',...(version ? {version} : {}),...(v ? {latest:v} : {}),
         ...(r?.state ? {job:{id,state:r.state,phase:r.phase ?? r.state,message:r.message}} : {})};
@@ -46,25 +52,34 @@ export function core_status(p) {
 function begin(p) {
     const active=active_job(p);
     if (active?.op=='core_install') return {ok:true,job:active.job};
-    if (has_core(p)) return fail('installed','Ядро steer уже установлено.');
     if (active) return active.error ?? fail('busy','Другая запись ещё выполняется.');
+    if (has_core(p)) return fail('installed','Ядро steer уже установлено.');
     const shared=coexist(p); if (shared) return fail('readonly',shared[1]);
     return launch_core_job(p);
 }
 export function core_install(p) {
     // /etc/steer need not exist yet. Serialize publication outside the package's tree.
-    if (!private_dir(p,p.runtime)) return fail('jobs_io','Недоступен закрытый каталог заданий.');
-    const lock=fs.open(p.runtime+'/core.lock','ae',384);
-    if (!lock?.lock('x')) { lock?.close(); return fail('jobs_io','Не удалось заблокировать запуск задания.'); }
-    let r; try { r=begin(p); } catch (_) { r=fail('jobs_io','Не удалось запустить задание.'); }
-    lock.close(); return r;
+    return job_lock(p,()=>begin(p));
 };
-function valid_package(p,file,apk) {
+export function valid_package(p,file,apk) {
     if (apk) return fs.readfile(file,3)=='ADB';
     const r=p.command(['/bin/tar','-tzf',file],30);
     const files=map(split(r.text ?? '','\n'),name=>replace(name,/^\.\//,''));
     return r.code===0 && index(files,'control.tar.gz')>=0 && index(files,'data.tar.gz')>=0;
-}
+};
+export function install_package(p,mgr,apk,file,label,step) {
+    step('install','Установка пакета '+label+'…');
+    const args=[mgr,...(apk ? ['add','--allow-untrusted'] : ['install']),file];
+    let r=p.packageInstall(args);
+    if (r.code!==0 && match(lc(r.text ?? ''),/cannot satisfy|unresolved dependenc|cannot find dependency|no such package|required by:|unsatisfiable constraints/)) {
+        step('install','Обновление индекса для установки зависимостей…');
+        if (p.command([mgr,'update'],90,true).code!==0) return fail('index','Не удалось обновить индекс пакетов для установки зависимостей.');
+        r=p.packageInstall(args);
+    }
+    if (r.code!==0) return fail('install','Пакетный менеджер отклонил '+label+'. Проверьте зависимости и свободное место.');
+    fs.unlink(file); // The supervisor also removes partial downloads and failed installs.
+    return null;
+};
 export function install_worker(p,dir) {
     if (!trusted_dir(p,dir)) return fail('jobs_io','Недоступен закрытый каталог задания.');
     if (has_core(p)) return fail('installed','Ядро steer уже установлено.');
@@ -73,22 +88,13 @@ export function install_worker(p,dir) {
     if (!a) return fail('arch','Не удалось определить архитектуру OpenWrt.');
     const step=(phase,message)=>fs.writefile(dir+'/step',sprintf('%J',{phase,message}));
     step('download','Скачивание steer-core…');
-    const v=release(p,dir+'/VERSION'); if (!v.ok) return v;
+    const v=core_release(p,dir+'/VERSION'); if (!v.ok) return v;
     const name='steer-core-'+v.version+'-1_'+a+(apk ? '.apk' : '.ipk'), file=dir+'/'+name;
-    const status=fetch(p,name,file,false);
+    const status=core_fetch(p,name,file,false);
     if (status==404) return fail('unavailable','Для архитектуры '+a+' готового пакета нет.');
     if (status!=200) return fail('download','Не удалось скачать steer-core. Проверьте сеть и свободное место.');
     if (!valid_package(p,file,apk)) return fail('package','Скачанный файл не является пакетом steer-core нужного формата.');
-    step('install','Установка пакета steer-core…');
-    const args=[mgr,...(apk ? ['add','--allow-untrusted'] : ['install']),file];
-    let r=p.packageInstall(args);
-    if (r.code!==0 && match(lc(r.text ?? ''),/cannot satisfy|unresolved dependenc|cannot find dependency|no such package|required by:|unsatisfiable constraints/)) {
-        step('install','Обновление индекса для установки зависимостей…');
-        if (p.command([mgr,'update'],90,true).code!==0) return fail('index','Не удалось обновить индекс пакетов для установки зависимостей.');
-        r=p.packageInstall(args);
-    }
-    if (r.code!==0) return fail('install','Пакетный менеджер отклонил steer-core. Проверьте зависимости и свободное место.');
-    fs.unlink(file); // The supervisor also removes partial downloads and failed installs.
+    const failed=install_package(p,mgr,apk,file,'steer-core',step); if (failed) return failed;
     let note='';
     for (let path in [p.base,p.coreLib]) {
         const st=fs.lstat(path); if (!st) continue;

@@ -30,12 +30,18 @@ function receipt(p,job) {
     if (!token(job)) return fail('invalid_args','Некорректный номер задания.');
     const dir=p.runtime+'/'+job, meta=trusted_dir(p,p.runtime) && trusted_dir(p,dir) ? decode(local_text(dir+'/request',256)) : null;
     if (!meta || !plugin_id(meta.id)) return fail('job_not_found','Задание не найдено или срок его хранения истёк.');
-    const lost=message=>({...err('job_lost',message),...(meta.op=='core_install' ? {phase:'failed'} : {})});
+    const update=meta.op=='update_run', progress=update ? decode(local_text(dir+'/step',1024)) : null;
+    const step=progress?.step ?? 'download';
+    const lost=message=>({...err('job_lost',message),...(meta.op=='core_install' ? {phase:'failed'} : {}),...(update ? {step} : {})});
     const readrc=()=>local_text(dir+'/rc',8);
     let rc=readrc();
     if (rc==null) {
         const fp=fs.open(dir+'/lease','re'); if (!fp) return lost('Не удалось прочитать замок задания.');
         const ended=fp.lock('xn'); fp.close();
+        if (!ended && update) {
+            const message=progress?.message || 'Подготовка обновления.';
+            return {ok:true,state:'running',step,message,log_tail:message};
+        }
         if (!ended && meta.op=='core_install') {
             const step=decode(local_text(dir+'/step',1024));
             const message=step?.message || 'Подготовка установки steer-core.';
@@ -47,6 +53,12 @@ function receipt(p,job) {
     }
     const v=decode(local_text(dir+'/out',32768)), log=clean(local_text(dir+'/log',4096));
     // Never return package-manager output, redirect URLs, or worker diagnostics.
+    if (update) {
+        // Read progress again in case the worker finished while we checked the lease.
+        const finalStep=decode(local_text(dir+'/step',1024))?.step ?? step;
+        if (rc=='0\n' && v?.ok===true) return {ok:true,state:'done',step:finalStep,message:v.message,log_tail:v.message};
+        return {...(v?.ok===false ? err(v.code,v.message) : err('update_interrupted','Обновление прервано или истекло время ожидания.')),step:finalStep};
+    }
     if (meta.op=='core_install') {
         if (rc=='0\n' && v?.ok===true) return {ok:true,state:'done',phase:'done',message:v.message,log_tail:v.message};
         return {...(v?.ok===false ? err(v.code,v.message) : err('core_interrupted','Установка steer-core прервана.')),phase:'failed'};
@@ -66,13 +78,26 @@ function receipt(p,job) {
     return res;
 }
 export function plugin_job(p,a) { return receipt(p,a?.job); };
-// Called under the panel write lock. Invalid active metadata never authorizes another write.
+// Invalid active metadata never authorizes another write.
 export function active_job(p) {
     const path=p.runtime+'/active'; if (!trusted_dir(p,p.runtime) || !fs.lstat(path)) return null;
     const job=local_text(path,36), r=receipt(p,job);
     if (!r.state) return {error:fail('jobs_io','Повреждена запись активного задания.')};
     if (r.state!='running') return null;
     return {job,...decode(local_text(p.runtime+'/'+job+'/request',256))};
+};
+// All publishers share this lock even when /etc/steer does not exist yet.
+export function job_lock(p,fn) {
+    if (!private_dir(p,p.runtime)) return fail('jobs_io','Недоступен закрытый каталог заданий.');
+    const lock=fs.open(p.runtime+'/jobs.lock','ae',384);
+    if (!lock?.lock('x')) { lock?.close(); return fail('jobs_io','Не удалось заблокировать запуск задания.'); }
+    let r; try { r=fn(); } catch (_) { r=fail('jobs_io','Не удалось запустить задание.'); }
+    lock.close(); return r;
+};
+export function job_conflict(p,op,id) {
+    const active=active_job(p);
+    return active ? active.error ?? (active.op===op && active.id===id ?
+        {ok:true,job:active.job} : fail('busy','Другая запись ещё выполняется.')) : null;
 };
 function blocked(spec,row) {
     const outputs='outputs' in spec ? spec.outputs : {}, names=[];
@@ -84,7 +109,7 @@ function blocked(spec,row) {
         if (index(row.kinds,k)>=0 || index(row.kinds,k=='tunnel' ? 'tunnel:'+(o.protocol ?? 'vless') : 'tunnel:'+k)>=0) push(names,name);
     }
     return length(names) ? fail('in_use','Плагин нужен выходам текущей спеки.',join(', ',names)) : null;
-}
+};
 function prune(p) {
     const prev=local_text(p.runtime+'/active',36);
     const dirs=filter(fs.lsdir(p.runtime) ?? [],s=>token(s) && s!=prev);
@@ -92,25 +117,29 @@ function prune(p) {
     sort(dirs,(a,b)=>fs.stat(p.runtime+'/'+a).mtime-fs.stat(p.runtime+'/'+b).mtime);
     for (let id in slice(dirs,0,length(dirs)-14)) {
         const dir=p.runtime+'/'+id;
-        for (let f in ['rc','pending','out','log','lease','request','part','nextlog','step','VERSION']) fs.unlink(dir+'/'+f);
+        for (let f in ['rc','pending','out','log','lease','request','part','nextlog','step','step-next','VERSION']) fs.unlink(dir+'/'+f);
         fs.rmdir(dir);
     }
-}
+};
 // ucode has no fork/exec primitive. The constant shell only detaches, drains two
 // bounded streams and publishes exit status last. `timeout` owns the command's
 // process group; ulimit -f on a package manager would truncate installed files.
 const supervise=`(
     umask 077
-    dir=$1; seconds=$2; shift 2
+    dir=$1; seconds=$2; restart=$3; shift 3
     : >"$dir/log"
     { { /usr/bin/timeout -k 2 "$seconds" "$@"; echo "$?" >"$dir/pending"; } | tail -c 32768 >"$dir/out"; } 2>&1 |
     while dd bs=4096 count=1 of="$dir/part" 2>/dev/null && [ -s "$dir/part" ]; do
         cat "$dir/log" "$dir/part" | tail -c 4096 >"$dir/nextlog" && mv "$dir/nextlog" "$dir/log" || exit 1
     done
     rm -f "$dir"/*.apk "$dir"/*.ipk
-    mv "$dir/pending" "$dir/rc"
+    if mv "$dir/pending" "$dir/rc" && [ -n "$restart" ] &&
+       read -r rc <"$dir/rc" && [ "$rc" = 0 ]; then
+        (sleep 2; exec "$restart" restart) &
+    fi
 ) </dev/null >/dev/null 2>&1 &`;
-function launch(p,op,id,argv) {
+// Caller holds jobs.lock.
+function launch(p,op,id,argv,restart) {
     prune(p);
     const job=trim(fs.readfile('/proc/sys/kernel/random/uuid') ?? ''), dir=p.runtime+'/'+job;
     if (!token(job) || !fs.mkdir(dir,448)) return fail('jobs_io','Не удалось создать задание.');
@@ -119,8 +148,9 @@ function launch(p,op,id,argv) {
     const lease=fs.open(dir+'/lease','a',384); let ok=false;
     try {
         if (lease?.lock('xn') && fs.writefile(dir+'/request',sprintf('%J',{op,id})) && fs.writefile(p.runtime+'/next',job)==36 && fs.rename(p.runtime+'/next',p.runtime+'/active')) {
-            if (op=='awg_install' || op=='core_install') push(argv,dir);
-            ok=system(['/bin/sh','-c',supervise,'steer-ui',dir,''+p.jobSeconds,...argv])===0;
+            if (op=='awg_install' || op=='core_install' || op=='update_run') push(argv,dir);
+            const seconds=op=='update_run' ? p.updateSeconds : p.jobSeconds;
+            ok=system(['/bin/sh','-c',supervise,'steer-ui',dir,''+seconds,restart ?? '',...argv])===0;
         }
     } catch (_) { ok=false; }
     lease?.close();
@@ -139,16 +169,16 @@ export function start_job(p,spec,op,id) {
     } else if (row.installed) return fail('already_installed','Плагин уже установлен.');
     if (inv.meta[id]?.preview && !enable_extended(p)) return fail('repo','Не удалось подключить официальный репозиторий плагина.');
     const cmd=op=='remove' ? 'remove' : row.source=='seed' ? 'ensure' : 'install';
-    return launch(p,op,id,[p.cli,'plugin',cmd,id,'--json']);
+    return job_lock(p,()=>job_conflict(p,op,id) ?? launch(p,op,id,[p.cli,'plugin',cmd,id,'--json']));
 };
 // Called by write() under the same lock as start_job. The active lease blocks apply.
 export function start_awg_job(p) {
-    if (!private_dir(p,p.runtime)) return fail('jobs_io','Недоступен закрытый каталог заданий.');
-    const active=active_job(p);
-    if (active) return active.error ?? (active.op=='awg_install' ? {ok:true,job:active.job} : fail('busy','Другая запись уже выполняется.'));
-    return launch(p,'awg_install','amneziawg',[p.awgWorker]);
+    return job_lock(p,()=>job_conflict(p,'awg_install','amneziawg') ?? launch(p,'awg_install','amneziawg',[p.awgWorker]));
 };
 export function launch_core_job(p) { return launch(p,'core_install','steer-core',[p.coreWorker]); };
+export function launch_update_job(p,target) {
+    return launch(p,'update_run',target,[p.updateWorker,target],target=='ui' ? p.rpcdInit : null);
+};
 export function last_job(p,op) {
     if (!trusted_dir(p,p.runtime)) return null;
     const job=local_text(p.runtime+'/active',36), dir=p.runtime+'/'+job;

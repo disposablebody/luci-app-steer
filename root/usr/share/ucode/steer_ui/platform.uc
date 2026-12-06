@@ -141,7 +141,7 @@ export function adapter(opts) {
         sync:()=>run(['/bin/sync'],null,15).code===0,
         createLink:(src,dst)=>run(['/bin/ln','-T',src,dst]).code===0,
         seed:opts?.seed ?? '/usr/share/steer/seed',
-        runtime:opts?.runtime ?? '/tmp/steer-ui-plugins', jobSeconds:opts?.jobSeconds ?? 600,
+        runtime:opts?.runtime ?? '/tmp/steer-ui-plugins', jobSeconds:opts?.jobSeconds ?? 600, updateSeconds:opts?.jobSeconds ?? 750,
         searchView:dir=>run(['/usr/bin/env','STEER_PLUGIN_ETC='+dir,'STEER_PLUGIN_RUN='+dir+'/cache',cli,'plugin','search','--json']),
         idn:t=>{ const r=run(['/usr/bin/idn2','--',t]); return r.code===0 ? trim(r.text) : null; },
         rev:()=>target('spec.yaml') ? sha(base+'/spec.yaml') : null,
@@ -186,6 +186,8 @@ export function adapter(opts) {
         modprobe:opts?.modprobe ?? '/sbin/modprobe',
         awgLoaded:()=>fs.stat(opts?.awgModule ?? '/sys/module/amneziawg')?.type=='directory',
         coreWorker:opts?.coreWorker ?? '/usr/libexec/steer-ui-core-install',
+        updateWorker:opts?.updateWorker ?? '/usr/libexec/steer-ui-update',
+        rpcdInit:opts?.rpcdInit ?? '/etc/init.d/rpcd',
         coreLib:opts?.coreLib ?? '/usr/lib/steer',
         coreFetch:(url,file,version)=>{
             const bin=fetchBin();
@@ -196,6 +198,7 @@ export function adapter(opts) {
             return r.code!==0 && match(r.text ?? '',/(HTTP error |HTTP\/[0-9.]+ |ERROR )404([^0-9]|$)/) ? 404 : 0;
         },
         packageInstall:argv=>run(argv,null,180),
+        ipkControl:file=>run(['/bin/sh','-c','/bin/tar -xOzf "$1" ./control.tar.gz | /bin/tar -xOzf - ./control','steer-ui',file],null,30,false,'stdout'),
         awgWorker:opts?.awgWorker ?? '/usr/libexec/steer-ui-awg-install',
         command:(argv,seconds,quiet)=>run(argv,null,seconds,false,quiet ? 'discard' : 'stdout'),
         cron:()=>run([opts?.cron ?? '/usr/libexec/steer-ui-sub-cron','install'],null,10).code===0,

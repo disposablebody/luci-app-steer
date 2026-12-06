@@ -7,7 +7,7 @@ var methodArgs = {
 	recheck_status: [], recheck_catalog: ['scope', 'label'], recheck_forget: ['output'],
 	recheck_set: ['enabled', 'wan', 'strict', 'persist', 'watch_active', 'cache_limit', 'family_limit', 'predict_limit', 'resources', 'catalog_priors', 'catalog_label'],
 
-	core_status: [], core_install: [], awg_status: [], awg_install: [], state: [], live: [], diag: [], nodes: ['out'], explain: ['target'], dns_log: [], catalog: [],
+	core_status: [], core_install: [], update_status: [], update_run: ['target'], awg_status: [], awg_install: [], state: [], live: [], diag: [], nodes: ['out'], explain: ['target'], dns_log: [], catalog: [],
 	plugin_install: ['id'], plugin_remove: ['id'], plugin_job: ['job'], plugin_get: ['id'], warp: ['cmd', 'args'], apply: ['rev', 'patch', 'files'],
 	plugin_set: ['id', 'settings'], select: ['group', 'member', 'auto'], subs: [], sub_set: ['path', 'every'], sub_refresh: ['path'], fetch_lists: [], engine: ['action']
 };
@@ -46,7 +46,7 @@ return view.extend({
 		var bridge = {};
 		Object.keys(methodArgs).forEach(function(method) {
 			var keys = methodArgs[method];
-			var longCall = ['sub_refresh', 'core_status', 'core_install', 'awg_status', 'awg_install'].indexOf(method) >= 0;
+			var longCall = ['sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install'].indexOf(method) >= 0;
 			var call = rpc.declare({ object: 'steer-ui', method: method, params: keys, reject: true, nobatch: longCall });
 			bridge[method] = function(args) {
 				var values = keys.map(function(key) { return args && args[key]; });
@@ -62,7 +62,7 @@ return view.extend({
 		var access = rpc.declare({ object: 'session', method: 'access', params: ['scope', 'object', 'function'], reject: true });
 		bridge.write_access = function(args) {
 			var method = args && args.method;
-			return L.env ? access('ubus', 'steer-ui', ['core_install', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget'].indexOf(method) >= 0 ? method : 'apply') : undefined;
+			return L.env ? access('ubus', 'steer-ui', ['core_install', 'update_run', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget'].indexOf(method) >= 0 ? method : 'apply') : undefined;
 		};
 		var dispose;
 		var observer = new MutationObserver(function() {

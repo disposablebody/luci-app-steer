@@ -1,0 +1,76 @@
+#!/bin/sh
+set -eu
+cmd=${0##*/}; echo "$cmd $*" >> "$FIX/trace"
+echo 'https://private.example:5678/?key=SECRET' >&2
+case "$cmd" in
+fetch)
+    test "$1" = -O
+    case "$3" in
+        https://raw.githubusercontent.com/splify2/releases/steerui-dist/*) target=ui;;
+        https://raw.githubusercontent.com/splify2/steer/dist/*)
+            test ! -f "$FIX/mirror"; target=core;;
+        https://gitlab.com/xyzmean/steer/-/raw/dist/*) target=core;;
+        *) exit 91;;
+    esac
+    test ! -f "$FIX/offline"
+    case "${3##*/}" in
+        VERSION) cat "$FIX/$target-latest" > "$2";;
+        steer-core-2.10.0-1_x86_64.apk|steer-core-2.10.0-1_x86_64.ipk|luci-app-steer-0.1.0-r10.apk|luci-app-steer_0.1.0-r10_all.ipk)
+            if [ -f "$FIX/missing" ]; then echo 'HTTP error 404' >&2; exit 8; fi
+            if [ -f "$FIX/html" ]; then echo '<html>' > "$2"; exit 0; fi
+            case "$3" in
+                *.apk) printf 'ADB.fake' > "$2";;
+                *.ipk)
+                    variant=valid
+                    if [ -f "$FIX/wrong" ]; then variant=wrong; fi
+                    cp "$FIX/$variant.ipk" "$2";;
+            esac;;
+        *) exit 92;;
+    esac;;
+apk|opkg)
+    case "$*" in
+        '--no-network --repositories-file /dev/null list -I luci-app-steer')
+            test "$cmd" = apk
+            printf 'luci-app-steer-%s noarch {luci-app-steer} (GPL-2.0-only) [installed]\n' "$(cat "$FIX/ui-installed")"; exit 0;;
+        'status luci-app-steer')
+            test "$cmd" = opkg
+            printf 'Package: luci-app-steer-extra\nVersion: 90.0.0-90\nStatus: install ok installed\n\n'
+            printf 'Package: luci-app-steer\nVersion: %s\nStatus: install user %s\n' "$(cat "$FIX/ui-installed")" "$(cat "$FIX/ui-state")"; exit 0;;
+        'adbdump --format json '*)
+            test "$cmd" = apk
+            name=luci-app-steer; v=0.1.0-r10
+            if [ -f "$FIX/wrong" ]; then name=other-package; fi
+            if [ -f "$FIX/wrong-version" ]; then v=0.1.0-r11; fi
+            printf '{"info":{"name":"%s","version":"%s","arch":"noarch"}}\n' "$name" "$v"; exit 0;;
+        'add --allow-untrusted '*) test "$cmd" = apk && test "$#" = 3; file=$3;;
+        'install '*) test "$cmd" = opkg && test "$#" = 2; file=$2;;
+        update) touch "$FIX/updated"; exit 0;;
+        *) exit 93;;
+    esac
+    if [ -f "$FIX/reject" ]; then echo 'out of space' >&2; exit 1; fi
+    if [ -f "$FIX/deps" ] && [ ! -f "$FIX/updated" ]; then echo 'cannot satisfy dependencies' >&2; exit 1; fi
+    while [ -e "$FIX/hold-install" ]; do sleep 0.02; done
+    case "${file##*/}" in
+        steer-core-*) if [ ! -f "$FIX/keep-old" ]; then cp "$FIX/core-latest" "$FIX/core-installed"; fi;;
+        luci-app-steer*) cp "$FIX/ui-latest" "$FIX/ui-installed";;
+        *) exit 94;;
+    esac;;
+steer)
+    case "$*" in
+        'version --json') printf '{"core":"%s"}\n' "$(cat "$FIX/core-installed")";;
+        'plugin update')
+            while [ -e "$FIX/hold-plugins" ]; do sleep 0.02; done
+            test ! -f "$FIX/plugin-failure";;
+        *) exit 95;;
+    esac;;
+rpcd)
+    test "$*" = restart
+    job=$(cat "$FIX/jobs/active")
+    test "$(cat "$FIX/jobs/$job/rc")" = 0
+    grep -q '"ok"[[:space:]]*:[[:space:]]*true' "$FIX/jobs/$job/out"
+    printf '%s\n' "$job" >> "$FIX/restarted";;
+core-install)
+    while [ -e "$FIX/hold-core-install" ]; do sleep 0.02; done
+    echo '{"ok":false,"code":"download","message":"Не удалось скачать ядро."}'; exit 1;;
+*) exit 96;;
+esac

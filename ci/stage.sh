@@ -21,4 +21,4 @@ asset_version=$(cat "$dist/app.js" "$dist/app.css" | sha256sum | cut -c1-16)
 sed -i "s/@STEER_ASSET_VERSION@/$asset_version/g" "$out/www/luci-static/resources/view/steer/index.js"
 find "$out" -type d -exec chmod 0755 {} +
 find "$out" -type f -exec chmod 0644 {} +
-chmod 0755 "$out/usr/libexec/steer-ui-awg-install" "$out/usr/libexec/steer-ui-core-install" "$out/etc/init.d/steer-ui-firewall" "$out/usr/libexec/steer-ui-fw-sync" "$out/usr/libexec/steer-ui-fw-zone" "$out/usr/libexec/steer-ui-sub-cron" "$out/usr/libexec/steer-ui-sub-refresh"
+chmod 0755 "$out/usr/libexec/steer-ui-awg-install" "$out/usr/libexec/steer-ui-core-install" "$out/usr/libexec/steer-ui-update" "$out/etc/init.d/steer-ui-firewall" "$out/usr/libexec/steer-ui-fw-sync" "$out/usr/libexec/steer-ui-fw-zone" "$out/usr/libexec/steer-ui-sub-cron" "$out/usr/libexec/steer-ui-sub-refresh"

@@ -1,0 +1,6 @@
+#!/usr/bin/ucode
+'use strict';
+import {adapter} from 'steer_ui.platform';
+import {update_worker} from 'steer_ui.update';
+const r=update_worker(adapter(),ARGV[0],ARGV[1]);
+printf('%J\n',r); exit(r.ok ? 0 : 1);

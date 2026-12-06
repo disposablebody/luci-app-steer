@@ -18,7 +18,8 @@
           "recheck_status",
           "recheck_catalog",
           "awg_status",
-          "core_status"
+          "core_status",
+          "update_status"
         ]
       }
     },
@@ -38,7 +39,8 @@
           "recheck_set",
           "recheck_forget",
           "awg_install",
-          "core_install"
+          "core_install",
+          "update_run"
         ]
       }
     }
