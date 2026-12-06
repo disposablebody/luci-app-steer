@@ -13,6 +13,12 @@ export type OpenRule = (v: { page: 'rule'; index: number }) => void
 const counters = [['prefix_packets', 'первых пакетов проверено'], ['watch_packets', 'под наблюдением']] as const
 const states = { confirmed: 'Обход подтверждён', trial: 'Пробный обход', none: 'Обход не нужен' } as const
 const tones = { confirmed: 'ok', trial: 'warn', none: 'idle' } as const
+/* Стадии 0.3.0: «проба» распалась на честные исходы. */
+const stages: Record<string, [string, 'ok' | 'warn' | 'idle' | 'bad']> = {
+  confirmed: ['Обход подтверждён', 'ok'], provisional: ['Пробный обход', 'warn'],
+  handshake_only: ['Соединяется, передача не проверена', 'warn'], unfit_test: ['Проверить не удалось', 'idle'], none: ['Обход не нужен', 'idle'],
+}
+const kb = (n: number) => n < 1024 ? `${n} Б` : `${Math.round(n / 1024)} КиБ`
 function when(at?: number | string) {
   if (!at) return ''
   if (typeof at === 'string') return at
@@ -90,7 +96,17 @@ function Learned({ name, live, allowForget, refresh }: { name: string; live: Rec
       {sites.length ? <div class="sr-rc-list">{sites.map((s, i) => {
         const n = count(s.addresses)
         return <Row key={i} label={s.target} hint={[s.proto, n ? `${n} ${plural(n, 'адрес', 'адреса', 'адресов')}` : '', s.until ? `помнит до ${when(s.until)}` : ''].filter(Boolean).join(' · ')}>
-          <span class="sr-rc-site"><State tone={tones[s.state] ?? 'idle'} text={states[s.state] ?? s.state} />{s.state !== 'none' && s.recipe != null && s.recipe !== '' && <span class="sr-muted sr-small">{Array.isArray(s.recipe) ? s.recipe.join(', ') : String(s.recipe)}</span>}</span>
+          {(() => {
+            const st = s.stage && stages[s.stage]
+            const pr = s.live_probe ?? s.saved_probe
+            const recipe = s.recipe_name ?? (s.recipe != null && s.recipe !== '' ? (Array.isArray(s.recipe) ? s.recipe.join(', ') : String(s.recipe)) : '')
+            const last = pr && [pr.recipe_name && `проверка: ${pr.recipe_name}`, pr.http_status ? `HTTP ${pr.http_status}` : '', pr.body_bytes != null ? kb(pr.body_bytes) : '', pr.reason_text].filter(Boolean).join(' · ')
+            return <span class="sr-rc-site">
+              <State tone={st ? st[1] : tones[s.state] ?? 'idle'} text={st ? st[0] : states[s.state] ?? s.state} />
+              {(s.stage ?? s.state) !== 'none' && recipe && <span class="sr-muted sr-small">{recipe}{s.recipe_id != null ? ` · №${s.recipe_id}` : ''}</span>}
+              {last && <span class="sr-muted sr-small">{last}</span>}
+            </span>
+          })()}
         </Row>
       })}</div>
         : <p class="sr-small sr-muted">{live.sites ? 'Пока ничего. ReCheck учится, когда сайт из его правил не открывается напрямую.' : 'Список недоступен — обновите ядро роутера.'}</p>}
