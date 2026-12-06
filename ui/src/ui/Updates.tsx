@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'preact/hooks'
+import { rpc, type UpdateStatus } from '../rpc'
+import { canWrite, load } from '../store'
+
+const message = (e: unknown) => e instanceof Error ? e.message : String(e)
+const HOUR = 3600_000
+/** 0.1.0-r27 → r27: в узком меню полная версия пакета не помещается. */
+const short = (v?: string) => v?.match(/-(r\d+)$/)?.[1] ?? v
+
+/** Пилюли обновлений над ссылками внизу меню: steer и сама панель. Есть только когда обновление доступно
+ *  (или идёт, или сорвалось) — в остальное время не занимают места. */
+export function Updates() {
+  const [st, setSt] = useState<UpdateStatus | null>(null)
+  const [job, setJob] = useState<{ id: string; target: 'core' | 'ui' } | null>(null)
+  const [step, setStep] = useState('')
+  const [error, setError] = useState<{ target: 'core' | 'ui'; text: string } | null>(null)
+  const [done, setDone] = useState<'core' | 'ui' | null>(null)
+  const refresh = () => rpc.updateStatus().then((s) => {
+    setSt(s)
+    if (s.job?.state === 'running' && s.job.target) setJob((j) => j ?? { id: s.job!.id, target: s.job!.target! })
+  }, () => {})
+  useEffect(() => { void refresh(); const t = window.setInterval(refresh, HOUR); return () => clearInterval(t) }, [])
+  useEffect(() => {
+    if (!job) return
+    let live = true, timer = 0
+    const poll = async () => {
+      try {
+        const r = await rpc.pluginJob(job.id)
+        if (!live) return
+        if (r.state === 'running') { setStep(r.message || r.log_tail || 'Обновляю…'); timer = window.setTimeout(poll, 1500); return }
+        setJob(null); setStep('')
+        if (r.state === 'failed') { setError({ target: job.target, text: r.message || 'Обновление не удалось.' }); return }
+        setDone(job.target)
+        if (job.target === 'ui') { window.setTimeout(() => location.reload(), 4000); return }
+        void load(true); void refresh()
+      } catch (e) {
+        if (!live) return
+        // Панель меняется под собственным запросом: обрыв во время обновления панели — ожидаемый перезапуск rpcd.
+        if (job.target === 'ui') { setJob(null); setDone('ui'); window.setTimeout(() => location.reload(), 4000); return }
+        setJob(null); setStep(''); setError({ target: job.target, text: message(e) })
+      }
+    }
+    void poll()
+    return () => { live = false; clearTimeout(timer) }
+  }, [job])
+  const run = async (target: 'core' | 'ui') => {
+    setError(null); setDone(null); setStep('Скачиваю…')
+    try { const r = await rpc.updateRun(target); setJob({ id: r.job, target }) } catch (e) { setStep(''); setError({ target, text: message(e) }) }
+  }
+  if (!st) return null
+  const w = canWrite()
+  const items: { target: 'core' | 'ui'; name: string; from?: string; to?: string }[] = []
+  if (st.core?.available || job?.target === 'core' || error?.target === 'core' || done === 'core')
+    items.push({ target: 'core', name: 'steer', from: st.core?.version, to: st.core?.latest })
+  if (st.ui?.available || job?.target === 'ui' || error?.target === 'ui' || done === 'ui')
+    items.push({ target: 'ui', name: 'SteerUI', from: short(st.ui?.version), to: short(st.ui?.latest) })
+  if (!items.length) return null
+  return (
+    <div class="sr-updates">
+      {items.map((u) => {
+        const mine = job?.target === u.target, bad = error?.target === u.target, ok = done === u.target
+        return (
+          <div key={u.target} class={`sr-update${bad ? ' bad' : ''}`} role="status">
+            <div class="sr-update-text">
+              <b>{ok ? `${u.name} обновлён` : `${u.name} ${u.to ?? ''}`}</b>
+              <small>{bad ? error!.text : mine ? step : ok ? (u.target === 'ui' ? 'Перезагружаю страницу…' : `Теперь ${u.to}`) : u.from ? `доступно, сейчас ${u.from}` : 'доступно обновление'}</small>
+            </div>
+            {!ok && <button type="button" class="sr-update-btn" disabled={!w || !!job} onClick={() => void run(u.target)}
+              title={w ? undefined : 'Нужен вход в LuCI с правом записи'}>{mine ? <span class="sr-spin" /> : bad ? 'Ещё раз' : 'Обновить'}</button>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}

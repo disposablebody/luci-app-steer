@@ -33,6 +33,9 @@ const fresh = new URLSearchParams(location.search).get('core') === 'absent'
 let coreInstalled = !fresh
 const coreVersion = fresh ? '2.4.1' : '2.3.1'
 let coreJob: CoreStatus['job']
+let updJob: { id: string; target: 'core' | 'ui'; state: 'running' | 'done' | 'failed'; step: string; message: string } | undefined
+const updDone: Record<string, boolean> = {}
+let updLast: typeof updJob
 let firstApply = fresh
 const freshSpec: Spec = { version: 2 }
 const rcMode = new URLSearchParams(location.search).get('recheck') ?? 'plugin'
@@ -119,6 +122,19 @@ const rcMissing = { ok: false, code: 'not_installed', message: 'ReCheck не у�
 let subEvery = 86400
 export const bridge: Bridge = {
   core_status: async () => ({ ok: true, installed: coreInstalled, ...(coreInstalled ? {version: coreVersion} : {}), arch: 'x86_64', mgr: 'apk', latest: '2.4.1', ...(coreJob ? {job: {...coreJob}} : {}) }),
+  update_status: async () => ({ ok: true, core: { installed: coreInstalled, version: coreVersion, latest: '2.4.2', available: coreInstalled && !updDone.core },
+    ui: { version: '0.1.0-r26', latest: '0.1.0-r27', available: !updDone.ui }, job: updJob ? { ...updJob } : null }),
+  update_run: async (a) => {
+    const target: 'core' | 'ui' = a?.target === 'ui' ? 'ui' : 'core'
+    const job = { id: 'upd-' + Date.now(), target, state: 'running' as const, step: 'download', message: 'Скачиваю пакет…' }
+    updJob = job
+    void (async () => {
+      await wait(900); Object.assign(job, { step: 'install', message: 'Устанавливаю…' })
+      if (target === 'core') { await wait(900); Object.assign(job, { step: 'plugins', message: 'Обновляю плагины ядра…' }) }
+      await wait(900); Object.assign(job, { state: 'done', message: 'Готово' }); updDone[target] = true; updJob = undefined
+    })()
+    return { ok: true, job: job.id }
+  },
   core_install: async () => {
     if (coreInstalled) return { ok:false, code:'installed', message:'Ядро steer уже установлено.' }
     if (!coreJob) {
@@ -199,6 +215,7 @@ export const bridge: Bridge = {
   plugin_remove: async (a) => { const id = String(a?.id); if (id === 'warpbox' || id === 'tgws') return { ok: false, code: 'in_use', message: 'Плагин нужен выходам текущей спеки.', detail: id === 'warpbox' ? 'warp' : 'telegram' }; pjob = { id: 'j' + Date.now(), plugin: id, verb: 'remove', polls: 0 }; return { ok: true, job: pjob.id } },
   plugin_job: async (a) => {
     if (coreJob && a?.job === coreJob.id) return {ok:true,...coreJob,log_tail:coreJob.message}
+    if (String(a?.job).startsWith('upd-')) { if (updJob) updLast = updJob; const j = updJob ?? updLast; return { ok: true, state: j?.state ?? 'done', message: j?.message, log_tail: j?.message } }
     pjob.polls++
     const log = ['распаковываю из пакета ядра…', 'проверяю подпись…', pjob.verb === 'install' ? `ставлю ${pjob.plugin} 2.3.0` : `удаляю ${pjob.plugin}`, 'перечитываю схему видов'].slice(0, pjob.polls).join('\n')
     if (pjob.polls < 4) return { ok: true, state: 'running', log_tail: log }
