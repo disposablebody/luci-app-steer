@@ -127,7 +127,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
     const label = `${ACTION[action] ?? action}${member === 'all' ? ' — все' : ` — туннель ${member}`}`
     setJob({ id, label, state: 'queued' })
     try { await rpc.warp('action', { out: name, request_id: id, config_rev: s.config_rev, member, action, ...extra }) }
-    catch (e) { setJob({ id, label, state: 'failed', text: e instanceof Error ? e.message : String(e) }) }
+    catch (e) { const t = e instanceof Error ? e.message : String(e); setJob({ id, label, state: 'failed', text: /: busy$|busy/.test(t) ? 'плагин сейчас сам подбирает точку (до 5 минут) — дождитесь окончания' : t }) }
   }
   const set = (k: string, v: unknown) => edit((d) => { const x = d.outputs![name]; if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) delete x[k]; else x[k] = v as never })
   const count = Number(o.count ?? 1)
@@ -222,6 +222,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
 
 /* «Что происходит»: путь туннеля по шагам из warp-status. Ни одного числа, которого нет в ответе ядра. */
 const EVENT: Record<string, string> = {
+  no_candidate: 'точки отвечают, но все отсеяны фильтром стран',
   interrupted: 'задание прервано: служба steer перезапускалась', rollback_failed: 'не удалось вернуть прежнюю точку', no_active_config: 'нет действующей настройки: WARP ещё не применён',
   unchanged: 'лучшей точки не нашлось', changed: 'точка сменена', cancelled_by_apply: 'отменено применением настроек', repair_reset: 'попытки ремонта сброшены',
   registration_failed: 'регистрация не удалась', register_outcome_unknown: 'регистрация: ответ Cloudflare потерян', enrollment_failed: 'Cloudflare не включил устройство',
@@ -231,7 +232,7 @@ const JUNK: Record<string, string> = { zm: 'ZM 4/40/70', ZM: 'ZM 4/40/70', wide:
 type Tone = 'ok' | 'warn' | 'bad' | 'idle'
 const ago = (sec: number) => sec < 90 ? `${Math.round(sec)} с назад` : sec < 5400 ? `${Math.round(sec / 60)} мин назад` : `${Math.round(sec / 3600)} ч назад`
 const kb = (n: number) => n < 1024 ? `${n} Б` : `${(n / 1024).toFixed(1)} КБ`
-function memberSteps(r: any, transport: string, awgLoaded?: boolean): { tone: Tone; what: string; why?: string }[] {
+function memberSteps(r: any, transport: string, awgLoaded?: boolean, last?: string): { tone: Tone; what: string; why?: string }[] {
   const mt = r?.metrics ?? {}, ep = r?.endpoint ?? {}, g = r?.geo ?? {}
   const tx = Number(mt.tx_bytes ?? 0), rx = Number(mt.rx_bytes ?? 0), hs = mt.handshake_age_s
   const reason = str(r?.reason)
@@ -244,6 +245,7 @@ function memberSteps(r: any, transport: string, awgLoaded?: boolean): { tone: To
     : { tone: 'idle', what: 'Регистрация в Cloudflare: ждёт' })
   if (!ep.ip) return out
   if (hs != null) out.push({ tone: Number(hs) > 180 ? 'warn' : 'ok', what: 'Cloudflare отвечает', why: `Последнее рукопожатие ${ago(Number(hs))}` })
+  else if (last === 'no_candidate') out.push({ tone: 'bad', what: 'Подходящих точек нет: все отсеяны фильтром стран', why: 'Разведка нашла точки, Cloudflare на них отвечает, но через каждую сайты видят страну из «Кроме стран» (сейчас Cloudflare выдаёт российские адреса выхода). Ослабьте фильтр стран ниже — или WARP подождёт, пока появятся подходящие точки; старая точка до тех пор молчит.' })
   else if (tx > 0 && rx === 0) out.push({ tone: 'bad', what: 'Cloudflare не отвечает на рукопожатие', why: `Роутер отправил ${kb(tx)}, в ответ не пришло ни байта. Так бывает, когда провайдер режет WireGuard к Cloudflare: попробуйте транспорт MASQUE или «Через другое подключение» ниже.` })
   else out.push({ tone: 'idle', what: 'Рукопожатие с Cloudflare: жду ответа' })
   const disguise = [r?.mask && `маска ${r.mask}`, r?.junk_profile && `набор ${JUNK[str(r.junk_profile)] ?? r.junk_profile}`].filter(Boolean).join(' · ')
@@ -265,7 +267,7 @@ function Steps({ s, transport, awgLoaded }: { s: any; transport: string; awgLoad
       {raw.map((r) => (
         <div key={r.member}>
           {raw.length > 1 && <div class="sr-steps-member">Туннель {r.member}</div>}
-          {memberSteps(r, transport, awgLoaded).map((x, i) => (
+          {memberSteps(r, transport, awgLoaded, (s.repair?.members ?? []).find((x: any) => x.member === r.member)?.last_result).map((x, i) => (
             <div key={i} class={`sr-check sr-check-${x.tone}`}>
               <span class="sr-check-ico"><Icon name={ico[x.tone]} size={16} /></span>
               <div><div class="sr-check-what">{x.what}</div>{x.why && <div class="sr-check-why">{x.why}</div>}</div>
