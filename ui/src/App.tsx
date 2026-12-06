@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
 import { apply, canWrite, changes, discard, load, startLive, useStore } from './store'
+import { rpc } from './rpc'
 import { Beta, Btn, Spin } from './ui/kit'
 import { Updates } from './ui/Updates'
 import { Logo } from './ui/Logo'
@@ -34,6 +35,9 @@ const READONLY: Record<string, string> = {
 }
 
 export default function App() {
+  // Версия установленного пакета с номером сборки (0.1.0-r30): package.json знает только 0.1.0.
+  const [uiVer, setUiVer] = useState<string | undefined>()
+  useEffect(() => { rpc.updateStatus().then((u) => setUiVer(u.ui?.version ?? undefined), () => {}) }, [])
   const st = useStore()
   const [section, setSection] = useState<SectionId>(() => (sessionStorage.getItem('steer-ui:section') as SectionId) || 'rules')
   const [again, setAgain] = useState(0)
@@ -63,7 +67,7 @@ export default function App() {
       <aside class="sr-rail an-glass-chrome">
         <div class="sr-brand">
           <Logo size={34} />
-          <div><div class="sr-brand-name">SteerUI</div><div class="sr-brand-ver">{pkg.version}{core?.version ? ` · steer ${core.version}` : ''}</div></div>
+          <div><div class="sr-brand-name">SteerUI</div><div class="sr-brand-ver">{uiVer ?? pkg.version}{core?.version ? ` · steer ${core.version}` : ''}</div></div>
         </div>
         <nav class="sr-nav" aria-label="Разделы">
           {SECTIONS.map((s) => (
