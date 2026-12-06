@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { arr, str, uniqueKey } from '../model'
 import { configError, limits } from '../recheckConfig'
-import { rpc, type Json, type Obj, type RecheckOutput, type RecheckPlugin } from '../rpc'
+import { rpc, type Json, type Obj, type RecheckOutput, type RecheckPlugin, type RecheckPresets, type RecheckPresetScore } from '../rpc'
 import { canWrite, edit, useStore } from '../store'
 import { Block, Btn, Field, Group, Modal, Row, Seg, State, Switch } from '../ui/kit'
 
@@ -77,9 +77,37 @@ function Output({ name, many, live, o, editOK, allowForget, open, refresh }: { n
           </>}
       </div>
     </Block>
+    {live?.presets && <Presets p={live.presets} />}
     {live && <Learned name={name} live={live} allowForget={allowForget} refresh={refresh} />}
     {o?.kind === 'recheck' && <Settings name={name} o={o} live={live} disabled={!editOK} ifaces={(st.live?.ifaces ?? []).map(i => i.name)} />}
   </>
+}
+
+/* Фоновый подбор: раз в несколько часов ReCheck сам перебирает рецепты на эталонных сайтах и доменах YouTube.
+   Победитель применяется к новым сайтам, пока под сайт не выучен свой рецепт. */
+const phases: Record<RecheckPresets['phase'], string> = {
+  disabled: 'выключен', idle: 'ждёт следующего круга', dns: 'узнаёт адреса', sites: 'проверяет сайты',
+  youtube: 'проверяет YouTube', 'quic-sites': 'проверяет сайты по QUIC', 'quic-youtube': 'проверяет YouTube по QUIC',
+}
+function Score({ label, s }: { label: string; s: RecheckPresetScore | null }) {
+  const fresh = !!s?.at
+  const value = !fresh ? 'ещё не проверялось' : s!.name === 'direct' ? 'обход не нужен' : s!.name ?? 'ни один рецепт не помог'
+  const tone = !fresh ? 'idle' : s!.name === 'direct' ? 'idle' : s!.name ? 'ok' : 'warn'
+  return <Row label={label} hint={fresh ? [`открылось ${s!.ok} из ${s!.total}`, when(s!.at)].join(' · ') : undefined}>
+    <span class="sr-rc-site"><State tone={tone} text={value} /></span>
+  </Row>
+}
+function Presets({ p }: { p: RecheckPresets }) {
+  const off = p.phase === 'disabled'
+  return <Block title="Пресеты" note={off ? undefined : 'Для новых сайтов, пока под них не выучен свой рецепт'}
+    actions={<State tone={off ? 'idle' : p.running ? 'warn' : 'ok'} text={`подбор ${phases[p.phase]}`} />}>
+    {off ? <p class="sr-small sr-muted">Фоновый подбор выключен в настройках ниже.</p>
+      : <div class="sr-rc-list">
+        <Score label="Сайты" s={p.sites} />
+        <Score label="YouTube" s={p.youtube} />
+        {p.quic && <><Score label="Сайты · QUIC" s={p.quic.sites} /><Score label="YouTube · QUIC" s={p.quic.youtube} /></>}
+      </div>}
+  </Block>
 }
 
 function Learned({ name, live, allowForget, refresh }: { name: string; live: RecheckOutput; allowForget: boolean; refresh: () => Promise<void> }) {
@@ -136,6 +164,10 @@ function Settings({ name, o, live, disabled, ifaces }: { name: string; o: Obj; l
         <Row label="Строгий режим" hint="Не пропускать пакеты, если ReCheck не успевает их проверить"><Switch label="Строгий режим" disabled={disabled} on={o.strict === true} onChange={v => change('strict', v)} /></Row>
         <Row label="Проверять зависшие загрузки" hint="ReCheck сам запрашивает ваш адрес, чтобы заметить обрыв"><Switch label="Проверять зависшие загрузки" disabled={disabled} on={o['watch-active'] === true} onChange={v => change('watch-active', v)} /></Row>
       </div>
+      <Group label="Подбирать пресеты">
+        <Seg full value={String(o['preset-hours'] ?? 6)} disabled={disabled} onChange={v => change('preset-hours', v === '6' ? undefined : Number(v))}
+          options={[{ v: '0', label: 'Нет' }, { v: '3', label: 'Раз в 3 ч' }, { v: '6', label: 'Раз в 6 ч' }, { v: '24', label: 'Раз в сутки' }]} />
+      </Group>
       {o['watch-active'] === true && <Field label="Адреса для проверки" hint="HTTPS-адрес с путём, по одному в строке, до четырёх. Только те, что можно запрашивать повторно">
         <textarea disabled={disabled} rows={3} class="sr-mono" value={resources.join('\n')} placeholder="https://example.org/health"
           onInput={e => change('probe-resource', e.currentTarget.value ? e.currentTarget.value.split('\n') : undefined)}

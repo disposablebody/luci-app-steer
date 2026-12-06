@@ -48,6 +48,9 @@ function rcOutputs(): Record<string, RecheckOutput> {
     counters: {prefix_packets: 15374, watch_packets: 4820, verdicts: 20194, probes: 18},
     sites: forgotten.has(name) ? [] : [{target:'video.example.net',proto:'TCP',addresses:['192.0.2.10'],recipe:'Разрез',state:'confirmed',until:t0+1800000},{target:'rr1---sn-test.media.example.net',proto:'QUIC',addresses:['192.0.2.11'],recipe:'Ложный QUIC',state:'trial',until:t0+86400,stage:'handshake_only',recipe_id:107,recipe_name:'Ложный QUIC default ×2',saved_probe:{recipe_id:107,recipe_name:'Ложный QUIC default ×2',reason_text:'Нет ресурса для проверки передачи',http_status:0,body_bytes:0}}],
     events: [{at:t0,target:'video.example.net',kind:'confirmed',text:'Обход подтверждён'}], saved_at: forgotten.has(name) ? 0 : t0,
+    presets: o['preset-hours'] === 0 ? {phase:'disabled',running:false,sites:null,youtube:null,quic:null} : {phase:'idle',running:false,
+      sites:{name:'fake-md5+split',ok:3,total:3,at:Math.floor(t0/1000)-3600}, youtube:{name:'yv08-hostfake-ts',ok:2,total:3,at:Math.floor(t0/1000)-3600},
+      quic:{sites:{name:'direct',ok:3,total:3,at:Math.floor(t0/1000)-3500}, youtube:{name:null,ok:0,total:3,at:Math.floor(t0/1000)-3500}}},
   }]))
 }
 let pjob = { id: '', plugin: '', verb: '', polls: 0 }

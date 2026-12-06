@@ -119,6 +119,12 @@ export interface UpdateStatus {
   job?: { id: string; target?: 'core' | 'ui'; state: 'running' | 'done' | 'failed'; step?: string; message?: string } | null
 }
 export interface RecheckProbe { recipe_id?: number; recipe_name?: string; stage?: string; reason_text?: string; http_status?: number; body_bytes?: number }
+/** Фоновый подбор пресетов (ReCheck 0.3.3+). name: null — ничего не помогло или ещё не проверялось (at = 0). */
+export interface RecheckPresetScore { name: string | null; ok: number; total: number; at: number }
+export interface RecheckPresets {
+  phase: 'disabled' | 'idle' | 'dns' | 'sites' | 'youtube' | 'quic-sites' | 'quic-youtube'; running: boolean
+  sites: RecheckPresetScore | null; youtube: RecheckPresetScore | null; quic: { sites: RecheckPresetScore | null; youtube: RecheckPresetScore | null } | null
+}
 export interface RecheckOutput {
   up?: boolean; pid?: number; ready?: boolean; epoch?: number; interface?: string; queue?: number; watch_queue?: number
   counters?: Partial<Record<'prefix_packets' | 'watch_packets' | 'verdicts' | 'probes', number>>
@@ -128,6 +134,7 @@ export interface RecheckOutput {
     active_until?: number; retained_until?: number
     saved_probe?: RecheckProbe | null; live_probe?: (RecheckProbe & { at?: number }) | null }[]
   events?: { at: number | string; target: string; kind: string; text: string }[]; saved_at?: number | string; info_error?: 'not_running'
+  presets?: RecheckPresets
 }
 export interface RecheckPlugin { mode: 'plugin'; outputs: Record<string, RecheckOutput> }
 export type RecheckStatus = RecheckStandalone | RecheckPlugin

@@ -54,6 +54,15 @@ test('Карточка, счётчики и настройки; очистка �
   fireEvent.click(button('Сохранить и применить')); await waitFor(() => expect(apply).toHaveBeenCalledOnce())
 })
 
+test('Пресеты фонового подбора и частота подбора в спеке', async () => {
+  await open(); await screen.findByText('Пресеты'); await screen.findByText('подбор ждёт следующего круга')
+  await screen.findByText('fake-md5+split'); await screen.findByText('yv08-hostfake-ts'); await screen.findByText('обход не нужен'); await screen.findByText('ни один рецепт не помог')
+  expect(screen.getByText(/открылось 2 из 3/)).toBeTruthy()
+  const off = button('Нет'); await waitFor(() => expect(off.disabled).toBe(false))
+  fireEvent.click(off); expect(getStore().draft!.outputs!.adaptive['preset-hours']).toBe(0)
+  fireEvent.click(button('Раз в 6 ч')); expect('preset-hours' in getStore().draft!.outputs!.adaptive).toBe(false)
+})
+
 test('Старое ядро: точка для up:false, недоступные счётчики не нулевые, запись закрыта',async () => {
   await open({recheck_status:async () => ({ok:true,mode:'plugin',outputs:{adaptive:{up:false,ready:false,epoch:0}}}),write_access:async () => ({access:false})})
   await screen.findByText('не работает'); expect(screen.queryByText('первых пакетов проверено')).toBeNull()
