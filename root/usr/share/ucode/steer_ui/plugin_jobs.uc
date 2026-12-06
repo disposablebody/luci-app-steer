@@ -135,7 +135,8 @@ const supervise=`(
     rm -f "$dir"/*.apk "$dir"/*.ipk
     if mv "$dir/pending" "$dir/rc" && [ -n "$restart" ] &&
        read -r rc <"$dir/rc" && [ "$rc" = 0 ]; then
-        (sleep 2; exec "$restart" restart) &
+        # reload, не restart: rpcd на SIGHUP перезапускает себя с сохранением сессий LuCI — человек остаётся в системе.
+        (sleep 2; exec "$restart" reload) &
     fi
 ) </dev/null >/dev/null 2>&1 &`;
 // Caller holds jobs.lock.

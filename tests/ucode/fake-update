@@ -64,7 +64,7 @@ steer)
         *) exit 95;;
     esac;;
 rpcd)
-    test "$*" = restart
+    test "$*" = reload
     job=$(cat "$FIX/jobs/active")
     test "$(cat "$FIX/jobs/$job/rc")" = 0
     grep -q '"ok"[[:space:]]*:[[:space:]]*true' "$FIX/jobs/$job/out"
