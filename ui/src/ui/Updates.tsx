@@ -4,6 +4,12 @@ import { canWrite, load } from '../store'
 
 const message = (e: unknown) => e instanceof Error ? e.message : String(e)
 const HOUR = 3600_000
+/** После обновления панели rpcd перезапускается (reload, сессия сохраняется): ждём, пока он снова ответит, и только тогда перезагружаем страницу. */
+const reloadWhenBack = () => {
+  let tries = 0
+  const t = () => rpc.updateStatus().then(() => location.reload(), () => { if (++tries < 30) window.setTimeout(t, 1500); else location.reload() })
+  window.setTimeout(t, 3500)
+}
 /** 0.1.0-r27 → r27: в узком меню полная версия пакета не помещается. */
 const short = (v?: string) => v?.match(/-(r\d+)$/)?.[1] ?? v
 
@@ -31,12 +37,12 @@ export function Updates() {
         setJob(null); setStep('')
         if (r.state === 'failed') { setError({ target: job.target, text: r.message || 'Обновление не удалось.' }); return }
         setDone(job.target)
-        if (job.target === 'ui') { window.setTimeout(() => location.reload(), 4000); return }
+        if (job.target === 'ui') { reloadWhenBack(); return }
         void load(true); void refresh()
       } catch (e) {
         if (!live) return
         // Панель меняется под собственным запросом: обрыв во время обновления панели — ожидаемый перезапуск rpcd.
-        if (job.target === 'ui') { setJob(null); setDone('ui'); window.setTimeout(() => location.reload(), 4000); return }
+        if (job.target === 'ui') { setJob(null); setDone('ui'); reloadWhenBack(); return }
         setJob(null); setStep(''); setError({ target: job.target, text: message(e) })
       }
     }
