@@ -174,7 +174,12 @@ function PluginSettings() {
   }
   const lines = (k: string) => arr(cur[k]).join('\n')
   const setLines = (k: string, t: string) => set(k, t.split('\n').map((x) => x.trim()).filter(Boolean))
-  const ifaces = (st.live?.ifaces ?? []).map((i) => i.name).filter((n) => /warp|cf|wg|awg/i.test(n))
+  // Туннели WARP создаёт steer (warp.1, warp.2): в списке интерфейсов системы их нет — берём из выходов
+  // вида warp в спеке и их членов в статусе. awg0 и прочие wg — не WARP, их не предлагаем первыми.
+  const warpOuts = Object.entries(st.draft?.outputs ?? {}).filter(([, o]) => str((o as Obj).kind) === 'warp').map(([n]) => n)
+  const warpDevs = Object.entries(st.live?.status?.outputs ?? {})
+    .filter(([n, o]) => warpOuts.some((w) => n.startsWith(w + '.')) && o.device).map(([, o]) => String(o.device))
+  const ifaces = [...new Set([...warpDevs, ...(st.live?.ifaces ?? []).map((i) => i.name).filter((n) => /warp|cf/i.test(n))])]
   return (
     <Block title="Настройки моста" note="Сохраняются сразу, отдельно от «Сохранить и применить»."
       actions={w && <Btn sm kind={dirty ? 'primary' : undefined} disabled={!dirty || busy} onClick={() => void save()}>{saved && !dirty ? <><Icon name="check" size={14} />Сохранено</> : 'Сохранить'}</Btn>}>
