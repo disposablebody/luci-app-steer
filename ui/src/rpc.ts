@@ -81,6 +81,8 @@ export const rpc = {
   catalog: () => call<Catalog>('catalog'),
   coreStatus: () => call<CoreStatus>('core_status'),
   coreInstall: () => call<{ job: string }>('core_install'),
+  updateStatus: () => call<UpdateStatus>('update_status'),
+  updateRun: (target: 'core' | 'ui') => call<{ job: string }>('update_run', { target }),
   coreAccess: () => call<{ access: boolean }>('write_access', { method: 'core_install' }),
   awgStatus: () => call<AwgStatus>('awg_status'),
   awgInstall: () => call<{ job: string } | { unchanged: true }>('awg_install'),
@@ -109,6 +111,12 @@ export type RecheckScope = 'TCP' | 'GV' | 'UDP' | 'RKN'
 export interface RecheckSettings {
   enabled: boolean; wan: string; strict: boolean; persist: boolean; watch_active: boolean
   cache_limit: number; family_limit: number; predict_limit: number; catalog_priors: boolean; catalog_label: string
+}
+/** Обновления: ядро steer и сама панель (update_status). */
+export interface UpdateStatus {
+  core?: { installed?: boolean; version?: string; latest?: string; available?: boolean }
+  ui?: { version?: string; latest?: string; available?: boolean }
+  job?: { id: string; target?: 'core' | 'ui'; state: 'running' | 'done' | 'failed'; step?: string; message?: string } | null
 }
 export interface RecheckProbe { recipe_id?: number; recipe_name?: string; stage?: string; reason_text?: string; http_status?: number; body_bytes?: number }
 export interface RecheckOutput {

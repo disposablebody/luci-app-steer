@@ -697,3 +697,16 @@ button.sr-svc:disabled { cursor: default; }
 /* «beta» у ReCheck: тихая пилюля в цвет вторичного текста, без акцента — пометка, а не призыв. */
 .sr .sr-beta { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 6px; height: 16px; border-radius: 999px; border: 1px solid var(--an-glass-border); font-size: 10px; font-weight: 500; line-height: 1; letter-spacing: .02em; color: var(--an-text-secondary); vertical-align: middle; }
 .sr .sr-page-title .sr-beta { height: 20px; font-size: 12px; padding: 0 8px; }
+
+/* Обновления над ссылками меню: тихая карточка, акцент только на кнопке — это действие, а не тревога. */
+.sr .sr-updates { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.sr .sr-update { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border: 1px solid var(--an-glass-border); border-radius: 12px; background: var(--an-glass-field); }
+.sr .sr-update.bad { border-color: color-mix(in srgb, var(--an-danger) 40%, transparent); }
+.sr .sr-update-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.sr .sr-update-text b { font-size: 13px; font-weight: 500; }
+.sr .sr-update-text small { font-size: 12px; color: var(--an-text-secondary); overflow-wrap: anywhere; }
+.sr .sr-update.bad .sr-update-text small { color: var(--an-danger); }
+.sr .sr-update-btn { flex: none; min-width: 84px; height: 30px; padding: 0 12px; border-radius: 999px; border: 0; background: var(--an-accent); color: var(--an-text-on-accent, #fff); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.sr .sr-update-btn:disabled { opacity: .55; cursor: not-allowed; }
+.sr .sr-update-btn:focus-visible { outline: 2px solid var(--an-accent); outline-offset: 2px; }
+.sr .sr-update-btn:hover:not(:disabled) { background: var(--an-accent-press); }

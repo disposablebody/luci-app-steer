@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
 import { apply, canWrite, changes, discard, load, startLive, useStore } from './store'
 import { Beta, Btn, Spin } from './ui/kit'
+import { Updates } from './ui/Updates'
 import { Logo } from './ui/Logo'
 import pkg from '../package.json'
 import { str } from './model'
@@ -75,6 +76,7 @@ export default function App() {
           ))}
         </nav>
         <div class="sr-rail-foot">
+          <Updates />
           <div class="sr-links">
             <a class="sr-nav-item" href="https://t.me/ssplify" target="_blank" rel="noopener noreferrer"><Icon name="chat" size={18} />Чат в Telegram</a>
             <a class="sr-nav-item" href="https://pay.cloudtips.ru/p/fb925110" target="_blank" rel="noopener noreferrer"><Icon name="heart" size={18} />Поддержать проект</a>
