@@ -7,7 +7,7 @@ var methodArgs = {
 	recheck_status: [], recheck_catalog: ['scope', 'label'], recheck_forget: ['output'],
 	recheck_set: ['enabled', 'wan', 'strict', 'persist', 'watch_active', 'cache_limit', 'family_limit', 'predict_limit', 'resources', 'catalog_priors', 'catalog_label'],
 
-	core_status: [], core_install: [], update_status: [], update_run: ['target'], awg_status: [], awg_install: [], state: [], live: [], diag: [], nodes: ['out'], explain: ['target'], dns_log: [], catalog: [],
+	core_status: [], core_install: [], update_status: ['force'], update_run: ['target'], awg_status: [], awg_install: [], state: [], live: [], diag: [], nodes: ['out'], explain: ['target'], dns_log: [], catalog: [],
 	plugin_install: ['id'], plugin_remove: ['id'], plugin_job: ['job'], plugin_get: ['id'], warp: ['cmd', 'args'], apply: ['rev', 'patch', 'files'],
 	plugin_set: ['id', 'settings'], select: ['group', 'member', 'auto'], subs: [], sub_set: ['path', 'every'], sub_refresh: ['path'], fetch_lists: [], engine: ['action']
 };

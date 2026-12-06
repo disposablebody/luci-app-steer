@@ -12,7 +12,7 @@ platform.recheck=(method,args,done)=>{
     return ubus.error(true)==ubus.STATUS_NOT_FOUND ? missing() : unavailable();
 };
 const recheck=proxy(platform);
-const signatures={...recheck_signatures,core_install:{},core_status:{},update_status:{},update_run:{target:''},awg_install:{},awg_status:{},state:{},live:{},diag:{},nodes:{out:''},explain:{target:''},dns_log:{},catalog:{},plugin_job:{job:''},plugin_install:{id:''},plugin_remove:{id:''},plugin_get:{id:''},warp:{cmd:'',args:{}},apply:{rev:'',patch:[],files:[]},plugin_set:{id:'',settings:{}},subs:{},sub_set:{path:'',every:0},sub_refresh:{path:''},fetch_lists:{},select:{group:'',member:'',auto:false},engine:{action:''}};
+const signatures={...recheck_signatures,core_install:{},core_status:{},update_status:{force:false},update_run:{target:''},awg_install:{},awg_status:{},state:{},live:{},diag:{},nodes:{out:''},explain:{target:''},dns_log:{},catalog:{},plugin_job:{job:''},plugin_install:{id:''},plugin_remove:{id:''},plugin_get:{id:''},warp:{cmd:'',args:{}},apply:{rev:'',patch:[],files:[]},plugin_set:{id:'',settings:{}},subs:{},sub_set:{path:'',every:0},sub_refresh:{path:''},fetch_lists:{},select:{group:'',member:'',auto:false},engine:{action:''}};
 const object={};
 function handler(name) {
     return req=>{

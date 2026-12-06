@@ -56,9 +56,10 @@ function update_target(p,id) {
     const t=decode(local_text(p.runtime+'/'+id+'/request',256))?.id;
     return t=='core' || t=='ui' ? t : null;
 }
-export function update_status(p) {
+export function update_status(p,a) {
     const installed=has_core(p), cv=version(core_version(p),'core'), uv=ui_version(p,!!fs.stat(p.apk));
-    const cl=version(latest(p),'core'), ul=version(cached_release(p,'ui-latest',ui_release),'ui');
+    const force=a?.force===true;
+    const cl=version(latest(p,force),'core'), ul=version(cached_release(p,'ui-latest',ui_release,force),'ui');
     const id=last_job(p,'update_run'), r=id ? plugin_job(p,{job:id}) : null;
     return {ok:true,
         core:{installed,version:cv,latest:cl,available:installed && available(cv,cl)},

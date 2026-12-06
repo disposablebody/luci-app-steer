@@ -115,4 +115,18 @@ for (let mgr in ['apk','opkg']) {
     s=m.update_status(); assert(s.ui.version=='0.1.0-r10' && !s.ui.available && s.job.id==ui,s);
     rm('trace'); r=poll(start('ui')); assert(r.code=='no_update' && index(trace(),command)<0,r);
 }
-print('Updates: versions and independent caches, shared jobs, apk/ipk checks, plugin warning and delayed rpcd restart: OK\n');
+
+for (let name in ['core','ui']) {
+    const path=cache(name), old=json(fs.readfile(path));
+    old.at=time()-60; assert(fs.writefile(path,sprintf('%J',old)));
+}
+put('core-latest','2.11.0\n'); put('ui-latest','0.1.0-r11\n');
+rm('trace'); s=m.update_status();
+assert(s.core.latest=='2.10.0' && s.ui.latest=='0.1.0-r10' && index(trace(),'/VERSION')<0,[s,trace()]);
+s=m.update_status({force:true});
+assert(s.core.latest=='2.11.0' && s.ui.latest=='0.1.0-r11' &&
+    index(trace(),'/dist/VERSION')>=0 && index(trace(),'/steerui-dist/VERSION')>=0,[s,trace()]);
+put('core-latest','2.12.0\n'); put('ui-latest','0.1.0-r12\n');
+rm('trace'); s=m.update_status({force:true});
+assert(s.core.latest=='2.11.0' && s.ui.latest=='0.1.0-r11' && index(trace(),'/VERSION')<0,[s,trace()]);
+print('Updates: versions and independent caches (including force), shared jobs, apk/ipk checks, plugin warning and delayed rpcd restart: OK\n');

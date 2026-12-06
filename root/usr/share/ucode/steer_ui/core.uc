@@ -31,18 +31,18 @@ export function core_release(p,tmp) {
     const m=raw && index(raw,chr(0))<0 && match(raw,/^([0-9]+\.[0-9]+\.[0-9]+)(\r?\n)?$/);
     return m && m[0]===raw ? {ok:true,version:m[1]} : fail('version','Некорректный номер версии steer-core в репозитории.');
 };
-export function cached_release(p,key,release) {
+export function cached_release(p,key,release,force) {
     if (!private_dir(p,p.runtime)) return null;
     const path=p.runtime+'/'+key, cache=decode(local_text(path,512)), now=time();
-    if (cache && now>=cache.at && now-cache.at<3600) return cache.version;
+    if (cache && now>=cache.at && now-cache.at<(force ? 15 : 3600)) return cache.version;
     const tmp=p.temp(p.runtime); if (!tmp) return null;
     const v=release(p,tmp).version;
     // Use a fresh private tempfile for atomic publication, including a negative result.
     const next=p.temp(p.runtime);
-    if (next && !(fs.writefile(next,sprintf('%J',{at:now,version:v})) && fs.rename(next,path))) fs.unlink(next);
+    if (next && !(fs.writefile(next,sprintf('%J',{at:time(),version:v})) && fs.rename(next,path))) fs.unlink(next);
     return v;
 };
-export function latest(p) { return cached_release(p,'core-latest',core_release); };
+export function latest(p,force) { return cached_release(p,'core-latest',core_release,force); };
 export function core_status(p) {
     const installed=has_core(p), version=core_version(p);
     const v=latest(p), id=last_job(p,'core_install'), r=id ? plugin_job(p,{job:id}) : null;

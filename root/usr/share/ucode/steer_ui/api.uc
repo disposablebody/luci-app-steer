@@ -112,7 +112,7 @@ export function api(p) {
         const s=source(p); return mode(p,s)[0]=='write' ? fn(s.spec,s.rev) : error('readonly');
     },pluginStart); }
     return {...r,core_status:()=>core_status(p),core_install:()=>core_install(p),
-        update_status:()=>update_status(p),update_run:a=>update_run(p,a),awg_status:()=>awg_status(p),
+        update_status:a=>update_status(p,a),update_run:a=>update_run(p,a),awg_status:()=>awg_status(p),
         awg_install:()=>!p.trustedBase() ? error('readonly') : locked(p,()=>panel_mode(p,source(p))[0]=='write' ? awg_install(p) : error('readonly'),true),
         select:a=>write(spec=>select_member(p,spec,a)),plugin_job:a=>plugin_job(p,a),
         plugin_install:a=>write(spec=>start_job(p,spec,'install',a.id),true),
