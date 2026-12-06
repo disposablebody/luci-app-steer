@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
-import { arr, bytes, kindLabel, outBytes, outState, outTitle, str } from '../model'
+import { arr, bytes, kindLabel, outState, outTitle, str } from '../model'
 import type { Live, Obj } from '../rpc'
 import { useStore } from '../store'
 import { useNodes, variantCount, variantsText } from '../nodes'
@@ -17,15 +17,50 @@ export function connIcon(o: Obj): [string, string] {
   return ICON[k === 'tunnel' ? str(o.protocol) : k] ?? ['#475569', k.slice(0, 2).toUpperCase()]
 }
 
-/* История скорости по выходам: копится из опросов live (раз в 3 с), живёт пока открыта страница. */
+/* История скорости по выходам: копится из опросов live (раз в 3 с), живёт пока открыта страница.
+ * Трафик правила, ведущего в группу, ядро считает на группе. Прирост за опрос относим и к группе,
+ * и к члену, которого группа выбрала в этот момент (по цепочке: группа → warp → warp.2), чтобы
+ * у finka не было «нет трафика», когда через неё идёт всё правило «Финляндия». */
 type Sample = { at: number; down: number; up: number }
 const hist = new Map<string, Sample[]>()
+const acc = new Map<string, { down: number; up: number }>()
+const prevCh = new Map<string, { down: number; up: number }>()
 let lastAt = 0
+export function chain(out: string, live: Live | null): string[] {
+  const outs = live?.status?.outputs ?? {}
+  const seen: string[] = []
+  let cur: string | undefined = out
+  while (cur && !seen.includes(cur) && seen.length < 8) {
+    seen.push(cur)
+    const g: { selected?: string; active?: string; current?: string } | undefined = (outs[cur] as any)?.group
+    cur = g ? (g.selected ?? g.active ?? g.current) : undefined
+  }
+  return seen
+}
+/** Байты выхода: свои каналы и каналы групп, которые сейчас выбрали этот выход. */
+export function viaBytes(name: string, live: Live | null) {
+  let down = 0, up = 0
+  for (const c of live?.status?.channels ?? []) {
+    const own = c.out === name || c.out?.startsWith(name + '.')
+    if (own || chain(c.out, live).slice(1).includes(name)) { up += c.bytes ?? 0; down += c.down_bytes ?? 0 }
+  }
+  return { down, up }
+}
 function record(live: Live | null, names: string[]) {
   if (!live?.status || live.at === lastAt) return
   lastAt = live.at
+  for (const c of live.status.channels ?? []) {
+    const cur = { down: c.down_bytes ?? 0, up: c.bytes ?? 0 }
+    const was = prevCh.get(c.name)
+    prevCh.set(c.name, cur)
+    if (!was) continue
+    const d = { down: Math.max(0, cur.down - was.down), up: Math.max(0, cur.up - was.up) }
+    const hit = new Set(chain(c.out, live))
+    for (const n of names) if (!hit.has(n) && c.out?.startsWith(n + '.')) hit.add(n)
+    for (const n of hit) { const a = acc.get(n) ?? { down: 0, up: 0 }; a.down += d.down; a.up += d.up; acc.set(n, a) }
+  }
   for (const n of names) {
-    const b = outBytes(n, live)
+    const b = acc.get(n) ?? { down: 0, up: 0 }
     const h = hist.get(n) ?? []
     h.push({ at: live.at, ...b })
     if (h.length > 41) h.shift()
@@ -128,7 +163,7 @@ export function VariantsBadge({ name, o }: { name: string; o: Obj }) {
 export function ConnCard({ name, o, live, used, names, onOpen }: { name: string; o: Obj; live: Live | null; used: number; names: string[]; onOpen: () => void }) {
   record(live, names)
   const s = outState(name, o, live)
-  const b = outBytes(name, live)
+  const b = viaBytes(name, live)
   const r = rates(name)
   const now = r[r.length - 1] ?? { down: 0, up: 0 }
   const st = live?.status?.outputs?.[name] ?? {}
