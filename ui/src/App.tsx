@@ -36,6 +36,7 @@ const READONLY: Record<string, string> = {
 
 export default function App() {
   // Версия установленного пакета с номером сборки (0.1.0-r30): package.json знает только 0.1.0.
+  const [checking, setChecking] = useState(false)
   const [uiVer, setUiVer] = useState<string | undefined>()
   useEffect(() => { rpc.updateStatus().then((u) => setUiVer(u.ui?.version ?? undefined), () => {}) }, [])
   const st = useStore()
@@ -66,7 +67,11 @@ export default function App() {
     <div class="sr-root an-backdrop">
       <aside class="sr-rail an-glass-chrome">
         <div class="sr-brand">
-          <Logo size={34} />
+          <span class={`sr-logo-hit${checking ? ' is-checking' : ''}`} onClick={(e) => {
+            if (e.detail !== 3) return
+            setChecking(true); window.setTimeout(() => setChecking(false), 900)
+            window.dispatchEvent(new Event('steer:check-updates'))
+          }}><Logo size={34} /></span>
           <div><div class="sr-brand-name">SteerUI</div><div class="sr-brand-ver">{uiVer ?? pkg.version}{core?.version ? ` · steer ${core.version}` : ''}</div></div>
         </div>
         <nav class="sr-nav" aria-label="Разделы">

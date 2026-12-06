@@ -21,11 +21,18 @@ export function Updates() {
   const [step, setStep] = useState('')
   const [error, setError] = useState<{ target: 'core' | 'ui'; text: string } | null>(null)
   const [done, setDone] = useState<'core' | 'ui' | null>(null)
-  const refresh = () => rpc.updateStatus().then((s) => {
+  const refresh = (force = false) => rpc.updateStatus(force).then((s) => {
     setSt(s)
     if (s.job?.state === 'running' && s.job.target) setJob((j) => j ?? { id: s.job!.id, target: s.job!.target! })
   }, () => {})
-  useEffect(() => { void refresh(); const t = window.setInterval(refresh, HOUR); return () => clearInterval(t) }, [])
+  useEffect(() => {
+    void refresh()
+    const t = window.setInterval(() => void refresh(), HOUR)
+    // Тройной клик по значку SteerUI — проверить обновления сейчас, мимо часового кэша (App.tsx).
+    const now = () => { void refresh(true) }
+    window.addEventListener('steer:check-updates', now)
+    return () => { clearInterval(t); window.removeEventListener('steer:check-updates', now) }
+  }, [])
   useEffect(() => {
     if (!job) return
     let live = true, timer = 0
