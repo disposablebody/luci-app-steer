@@ -85,6 +85,18 @@ function project(method,r) {
 function pick(obj,fields) {
     const r={}; for (let k in fields) if (obj && k in obj) r[k]=obj[k]; return r;
 }
+function preset_score(x) {
+    if (type(x)!='object') return null;
+    const name=type(x.name)=='string' && match(x.name,/^[a-z0-9+-]{1,32}$/) ? x.name : null;
+    const n=k=>type(x[k])=='int' && x[k]>=0 ? x[k] : 0;
+    return {name,ok:n('ok'),total:n('total'),at:n('at')};
+}
+// Background preset selection (ReCheck 0.3.3+): only known fields, names from the engine catalog.
+function presets(x) {
+    if (type(x)!='object' || index(['disabled','idle','dns','sites','youtube','quic-sites','quic-youtube'],x.phase)<0) return null;
+    const q=type(x.quic)=='object' ? {sites:preset_score(x.quic.sites),youtube:preset_score(x.quic.youtube)} : null;
+    return {phase:x.phase,running:x.running===true,sites:preset_score(x.sites),youtube:preset_score(x.youtube),quic:q};
+}
 function plugin_status(p,s) {
     const outputs={}, cfg=s.spec.outputs ?? {};
     const names=filter(keys(cfg),n=>cfg[n]?.kind=='recheck');
@@ -100,6 +112,7 @@ function plugin_status(p,s) {
         for (let k in ['pid','ready','epoch','interface','saved_at']) if (k in info) row[k]=info[k];
         if (type(info.counters)=='object') row.counters=pick(info.counters,['prefix_packets','watch_packets','verdicts','probes']);
         if (type(info.sites)=='array') row.sites=map(info.sites,x=>pick(x,['target','proto','addresses','recipe','state','until']));
+        const pr=presets(info.presets); if (pr) row.presets=pr;
         if (type(info.events)=='array') row.events=map(slice(info.events,0,80),x=>pick(x,['at','target','kind','text']));
     }
     return {ok:true,mode:'plugin',outputs};
