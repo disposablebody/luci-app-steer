@@ -43,7 +43,7 @@ test.each([false,true])('Подключение без перехвата до �
 })
 
 test('Карточка, счётчики и настройки; очистка адресуется одному выходу', async () => {
-  const {apply,forget,set} = await open(); await screen.findByText('Сейчас'); await screen.findAllByText('Обход подтверждён')
+  const {apply,forget,set} = await open(); await screen.findByText('Сейчас'); await screen.findAllByText('Обход подтверждён'); await screen.findByText('Соединяется, передача не проверена'); await screen.findByText(/№107/); await screen.findByText(/Нет ресурса для проверки передачи/)
   const strict = screen.getByRole('switch',{name:'Строгий режим'}); await waitFor(() => expect(strict.hasAttribute('disabled')).toBe(false))
   fireEvent.click(strict); fireEvent.input(screen.getByPlaceholderText('автоматически'),{target:{value:'eth1.2'}})
   expect(getStore().draft!.outputs!.adaptive).toMatchObject({strict:true,interface:'eth1.2'})

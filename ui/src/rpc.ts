@@ -110,10 +110,15 @@ export interface RecheckSettings {
   enabled: boolean; wan: string; strict: boolean; persist: boolean; watch_active: boolean
   cache_limit: number; family_limit: number; predict_limit: number; catalog_priors: boolean; catalog_label: string
 }
+export interface RecheckProbe { recipe_id?: number; recipe_name?: string; stage?: string; reason_text?: string; http_status?: number; body_bytes?: number }
 export interface RecheckOutput {
   up?: boolean; pid?: number; ready?: boolean; epoch?: number; interface?: string; queue?: number; watch_queue?: number
   counters?: Partial<Record<'prefix_packets' | 'watch_packets' | 'verdicts' | 'probes', number>>
-  sites?: { target: string; proto: string; addresses: number | string[]; recipe: string | number | number[]; state: 'confirmed' | 'trial' | 'none'; until: number | string }[]
+  sites?: { target: string; proto: string; addresses: number | string[]; recipe: string | number | number[]; state: 'confirmed' | 'trial' | 'none'; until: number | string
+    /* ReCheck 0.3.0 (DPI9): стадия доказательства, рецепт, последняя проверка. */
+    stage?: 'confirmed' | 'provisional' | 'handshake_only' | 'unfit_test' | 'none'; recipe_id?: number; recipe_name?: string
+    active_until?: number; retained_until?: number
+    saved_probe?: RecheckProbe | null; live_probe?: (RecheckProbe & { at?: number }) | null }[]
   events?: { at: number | string; target: string; kind: string; text: string }[]; saved_at?: number | string; info_error?: 'not_running'
 }
 export interface RecheckPlugin { mode: 'plugin'; outputs: Record<string, RecheckOutput> }

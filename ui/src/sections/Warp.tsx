@@ -227,6 +227,7 @@ const EVENT: Record<string, string> = {
   registration_failed: 'регистрация не удалась', register_outcome_unknown: 'регистрация: ответ Cloudflare потерян', enrollment_failed: 'Cloudflare не включил устройство',
   rate_limited: 'Cloudflare ограничил частоту регистраций, попробует позже', io_error: 'ошибка записи на роутере', job_deadline: 'задание не уложилось во время',
 }
+const JUNK: Record<string, string> = { zm: 'ZM 4/40/70', ZM: 'ZM 4/40/70', wide: 'широкий 8/50/1000', small: 'мелкий 16/8/80' }
 type Tone = 'ok' | 'warn' | 'bad' | 'idle'
 const ago = (sec: number) => sec < 90 ? `${Math.round(sec)} с назад` : sec < 5400 ? `${Math.round(sec / 60)} мин назад` : `${Math.round(sec / 3600)} ч назад`
 const kb = (n: number) => n < 1024 ? `${n} Б` : `${(n / 1024).toFixed(1)} КБ`
@@ -245,7 +246,10 @@ function memberSteps(r: any, transport: string, awgLoaded?: boolean): { tone: To
   if (hs != null) out.push({ tone: Number(hs) > 180 ? 'warn' : 'ok', what: 'Cloudflare отвечает', why: `Последнее рукопожатие ${ago(Number(hs))}` })
   else if (tx > 0 && rx === 0) out.push({ tone: 'bad', what: 'Cloudflare не отвечает на рукопожатие', why: `Роутер отправил ${kb(tx)}, в ответ не пришло ни байта. Так бывает, когда провайдер режет WireGuard к Cloudflare: попробуйте транспорт MASQUE или «Через другое подключение» ниже.` })
   else out.push({ tone: 'idle', what: 'Рукопожатие с Cloudflare: жду ответа' })
+  const disguise = [r?.mask && `маска ${r.mask}`, r?.junk_profile && `набор ${JUNK[str(r.junk_profile)] ?? r.junk_profile}`].filter(Boolean).join(' · ')
+  if (hs == null && disguise) out[out.length - 1].why = `${out[out.length - 1].why ?? ''}${out[out.length - 1].why ? ' ' : ''}Сейчас: ${disguise}. Если точка молчит, плагин сам перебирает маски и наборы.`
   if (hs == null) return out
+  if (r?.mask || r?.junk_profile) out.push({ tone: 'ok', what: 'Маскировка AmneziaWG', why: [r.mask && `маска ${r.mask}`, r.junk_profile && `набор ${JUNK[str(r.junk_profile)] ?? r.junk_profile}`].filter(Boolean).join(' · ') })
   out.push(g.colo || g.seen_country ? { tone: 'ok', what: 'Трафик идёт через WARP', why: [g.colo && `колония ${g.colo}`, g.seen_country && `сайты видят страну ${g.seen_country}`].filter(Boolean).join(', ') }
     : { tone: 'idle', what: 'Проверяю, куда выходит трафик' })
   return out

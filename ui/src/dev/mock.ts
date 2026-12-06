@@ -43,7 +43,7 @@ function rcOutputs(): Record<string, RecheckOutput> {
   return Object.fromEntries(Object.entries(spec.outputs ?? {}).filter(([,o]) => o.kind === 'recheck').map(([name,o],i) => [name, {
     up: true, ready: true, pid: 2320+i, epoch: 3, interface: typeof o.interface === 'string' ? o.interface : 'eth1', queue: 4300+i*2, watch_queue: 4301+i*2,
     counters: {prefix_packets: 15374, watch_packets: 4820, verdicts: 20194, probes: 18},
-    sites: forgotten.has(name) ? [] : [{target:'video.example.net',proto:'TCP',addresses:['192.0.2.10'],recipe:'Разрез',state:'confirmed',until:t0+1800000}],
+    sites: forgotten.has(name) ? [] : [{target:'video.example.net',proto:'TCP',addresses:['192.0.2.10'],recipe:'Разрез',state:'confirmed',until:t0+1800000},{target:'rr1---sn-test.media.example.net',proto:'QUIC',addresses:['192.0.2.11'],recipe:'Ложный QUIC',state:'trial',until:t0+86400,stage:'handshake_only',recipe_id:107,recipe_name:'Ложный QUIC default ×2',saved_probe:{recipe_id:107,recipe_name:'Ложный QUIC default ×2',reason_text:'Нет ресурса для проверки передачи',http_status:0,body_bytes:0}}],
     events: [{at:t0,target:'video.example.net',kind:'confirmed',text:'Обход подтверждён'}], saved_at: forgotten.has(name) ? 0 : t0,
   }]))
 }
