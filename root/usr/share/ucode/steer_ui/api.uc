@@ -9,6 +9,7 @@ import {catalog,fetch_lists} from 'steer_ui.catalog';
 import {start_job,plugin_job} from 'steer_ui.plugin_jobs';
 import {core_status,core_install} from 'steer_ui.core';
 import {update_status,update_run} from 'steer_ui.update';
+import {zm_scan,zm_preview,zm_apply,zm_undo} from 'steer_ui.zm_migrate';
 import {awg_status,awg_install} from 'steer_ui.awg';
 function bad() { return fail('invalid_args','Проверьте параметры запроса.'); }
 function id(s) { return type(s)=='string' && length(s)<=63 && index(s,chr(0))<0 && !!match(s,/^[a-zA-Z0-9_]/) && !match(s,/[^a-zA-Z0-9_.-]/); }
@@ -111,7 +112,8 @@ export function api(p) {
     function write(fn,pluginStart) { return locked(p,()=>{
         const s=source(p); return mode(p,s)[0]=='write' ? fn(s.spec,s.rev) : error('readonly');
     },pluginStart); }
-    return {...r,core_status:()=>core_status(p),core_install:()=>core_install(p),
+    return {...r,zm_migrate_scan:()=>zm_scan(p),zm_migrate_preview:()=>zm_preview(p),
+        zm_migrate_apply:a=>zm_apply(p,a),zm_migrate_undo:a=>zm_undo(p,a),core_status:()=>core_status(p),core_install:()=>core_install(p),
         update_status:a=>update_status(p,a),update_run:a=>update_run(p,a),awg_status:()=>awg_status(p),
         awg_install:()=>!p.trustedBase() ? error('readonly') : locked(p,()=>panel_mode(p,source(p))[0]=='write' ? awg_install(p) : error('readonly'),true),
         select:a=>write(spec=>select_member(p,spec,a)),plugin_job:a=>plugin_job(p,a),

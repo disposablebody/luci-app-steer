@@ -62,8 +62,8 @@ assert all(p.read_bytes()[:4] != b'\x7fELF' for p in files)
 groups = json.loads((share / 'rpcd/acl.d/luci-app-steer.json').read_text())
 acl = groups['luci-app-steer']
 assert set(groups) == {'luci-app-steer'}
-assert acl['read'] == {'ubus': {'steer-ui': ['state', 'live', 'diag', 'nodes', 'subs', 'explain', 'dns_log', 'catalog', 'plugin_get', 'plugin_job', 'warp', 'recheck_status', 'recheck_catalog', 'awg_status', 'core_status', 'update_status']}}
-assert acl['write'] == {'ubus': {'steer-ui': ['apply', 'warp', 'plugin_set', 'plugin_install', 'plugin_remove', 'fetch_lists', 'sub_set', 'sub_refresh', 'engine', 'select', 'recheck_set', 'recheck_forget', 'awg_install', 'core_install', 'update_run']}}
+assert acl['read'] == {'ubus': {'steer-ui': ['state', 'zm_migrate_scan', 'zm_migrate_preview', 'live', 'diag', 'nodes', 'subs', 'explain', 'dns_log', 'catalog', 'plugin_get', 'plugin_job', 'warp', 'recheck_status', 'recheck_catalog', 'awg_status', 'core_status', 'update_status']}}
+assert acl['write'] == {'ubus': {'steer-ui': ['apply', 'warp', 'plugin_set', 'plugin_install', 'plugin_remove', 'fetch_lists', 'sub_set', 'sub_refresh', 'engine', 'select', 'recheck_set', 'recheck_forget', 'awg_install', 'core_install', 'update_run', 'zm_migrate_apply', 'zm_migrate_undo']}}
 menu = json.loads((share / 'luci/menu.d/luci-app-steer.json').read_text())
 assert menu['admin/services/steer']['depends']['acl'] == ['luci-app-steer']
 PY
@@ -71,10 +71,14 @@ PY
         # Inspect the object rpcd would register without starting rpcd or contacting a router.
         "${UCODE:-ucode}" -L "$payload/usr/share/ucode" -e '
             const methods=loadfile(ARGV[0])()["steer-ui"];
-            assert(!length(keys(methods.update_status.args)) && type(methods.update_status.call)=="function");
+            assert(methods.update_status.args.force===false && type(methods.update_status.call)=="function");
             assert(length(keys(methods.update_run.args))==1 && methods.update_run.args.target==="");
             assert(methods.update_run.call({args:{target:"ui"},info:{acl:{user:"nobody"}}}).code=="auth");
-            print("ubus update signatures and write guard: OK\n");
+            for (let method in ["zm_migrate_apply", "zm_migrate_undo"]) {
+                assert(methods[method].args.confirm===false);
+                assert(methods[method].call({args:{confirm:true},info:{acl:{user:"nobody"}}}).code=="auth");
+            }
+            print("ubus update/migration signatures and write guards: OK\n");
         ' "$payload/usr/share/rpcd/ucode/steer-ui.uc"
     fi
     if [[ $i == 1 ]]; then first=$payload; else diff -r "$first" "$payload"; fi

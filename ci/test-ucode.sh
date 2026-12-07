@@ -5,8 +5,9 @@ repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 args=(-L "$repo/root/usr/share/ucode")
 if [[ -n ${UCODE_MODULES:-} ]]; then args+=(-L "$UCODE_MODULES"); fi
 work=$(mktemp -d); trap 'rm -rf -- "$work"' EXIT
+export ZM_FIXTURES="$repo/tests/fixtures/zm"
 export FAKE_STEER="$repo/tests/ucode/fake-steer" FAKE_CURL="$repo/tests/ucode/fake-curl"
-for suite in read apply bootstrap plugins select nodes recheck subs awg core update fetch; do
+for suite in read apply bootstrap zm_migrate plugins select nodes recheck subs awg core update fetch; do
     export FIX="$work/$suite"; mkdir -m700 "$FIX"
     if [[ $suite == fetch ]]; then
         for cmd in uclient-fetch wget; do ln -s "$repo/tests/ucode/fake-fetch" "$FIX/$cmd"; done

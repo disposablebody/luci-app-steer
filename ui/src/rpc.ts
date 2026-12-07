@@ -4,7 +4,7 @@
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json }
 export type Obj = { [k: string]: Json }
 export type Spec = Obj & { version?: number; rules?: Obj[]; outputs?: Record<string, Obj>; lists?: Record<string, Obj>; clients?: Record<string, Obj>; dns?: Obj; lan?: Obj }
-export type Mode = 'write' | 'readonly_splify2' | 'readonly_unverified' | 'no_core' | 'no_source'
+export type Mode = 'write' | 'readonly_splify2' | 'readonly_unverified' | 'no_core' | 'no_source' | 'migrate_zm'
 
 export interface State {
   mode: Mode; reasons: string[]; rev: string; spec: Spec | null; spec_error?: string
@@ -91,6 +91,11 @@ export const rpc = {
   pluginSet: (id: string, settings: Obj) => call<{}>('plugin_set', { id, settings }),
   warp: (cmd: 'caps' | 'status' | 'job' | 'action', args?: Obj) => call<{ reply: any }>('warp', { cmd, args: args ?? {} }),
   apply: (rev: string, patch: PatchOp[], files: FileOp[]) => call<{ rev: string; warn?: string }>('apply', { rev, patch, files }),
+  zmMigrateScan: () => call<ZmMigrateScan>('zm_migrate_scan'),
+  zmMigratePreview: () => call<ZmMigratePreview>('zm_migrate_preview'),
+  zmMigrateApply: (plan: string, confirm: boolean) => call<{ backup: string; rev: string; running: boolean }>('zm_migrate_apply', { plan, confirm }),
+  zmMigrateUndo: (backup: string, confirm: boolean) => call<{ backup: string; running: boolean }>('zm_migrate_undo', { backup, confirm }),
+  zmMigrateAccess: (method: 'zm_migrate_apply' | 'zm_migrate_undo') => call<{ access: boolean }>('write_access', { method }),
   fetchLists: () => call<{ updated: number; failed: string[] }>('fetch_lists'),
   engine: (action: 'start' | 'stop' | 'restart') => call<{ running: boolean }>('engine', { action }),
   /* Узлы подписки выхода-туннеля (бэкенд nodes): без адресов серверов. */
@@ -153,3 +158,22 @@ export interface RecheckPreview {
 export interface SubInfo { path: string; outputs: string[]; known: boolean; host?: string; every: number; at?: number; ok?: boolean; code?: string; message?: string; nodes?: number }
 export interface NodeInfo { index: number; name: string; cc?: string; type?: string; security?: string; excluded?: boolean }
 export interface NodeList { ok?: boolean; code?: string; message?: string; out?: string; usable?: number; skipped?: number; foreign?: number; skipped_reasons?: { reason: string; count: number; example?: string }[]; nodes?: NodeInfo[] }
+
+/** The migration RPCs never return config text, client addresses, or subscription URLs. */
+export interface ZmMigrateScan {
+  source: 'zm' | 'none' | 'foreign_json' | 'yaml' | 'unverified'; detected: boolean
+  spec_version: number | null; zm_version: string | null; core_version: string | null
+  blocked: string | null; undo: string | null
+  outputs: { id: string; kind: 'interface' | 'tunnel' | 'group' | 'direct' | 'other'; device: string | null; warp: boolean; protocol: string | null; subscription: 'url' | 'manual' | null; members: number; on_fail: 'direct' | 'drop' | null }[]
+  sections: { id: string; kind: 'warp' | 'vpn' | 'iface' | 'none' | null; selected: number; devices: number; effective_rules: number; scoped_rules: number; all_rules: number; inventory_only: number }[]
+  rules: { total: number; scoped: number; all: number; direct: number }; clients: number
+  lists: Partial<Record<'service' | 'exclude' | 'custom' | 'tachyon', number>>
+  lan: { devices: number; extra: number }
+  policies: { dns_rules: number; realip_rules: number; ttl_min: number | null; torrent: Record<string, number>; quic: Record<string, number> }
+  jobs: Record<'autorestart' | 'warp_repair' | 'subscriptions' | 'ping' | 'lists' | 'hotplug', boolean>
+}
+export interface ZmMigratePreview {
+  check: 'passed' | 'failed' | 'blocked'; plan: string | null; running_before: boolean
+  items: { kind: 'configuration' | 'output' | 'list' | 'rule'; id: string; status: 'kept' | 'changed' | 'skipped'; code: string }[]
+  warnings: string[]
+}

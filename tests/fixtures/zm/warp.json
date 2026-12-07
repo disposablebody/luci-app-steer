@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "lan": {"devices": ["br-lan", "br-guest"]},
+  "lists": {
+    "youtube": {"domains_file": ["@SHARE@/yt.lst", "@STATE@/lists/youtube.base.dom"]},
+    "c_itdoginfo_signal": {"srs": ["@STATE@/lists/c_itdoginfo_signal.srs"]}
+  },
+  "outputs": {"zm_warp": {"kind": "interface", "device": "zmwarp", "ipv6": "off", "on_fail": "drop"}},
+  "rules": [{"name": "YouTube", "to": "youtube", "out": "zm_warp", "resolve": "realip", "torrent": "block", "quic": "block"},
+    {"name":"Signal", "to":"c_itdoginfo_signal", "out":"zm_warp"}],
+  "dns": {"cache": 2048, "cache_ttl": {"min": 300}}
+}

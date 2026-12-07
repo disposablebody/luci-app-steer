@@ -1,5 +1,6 @@
 'use strict';
 import * as fs from 'fs';
+import {zm_source} from 'steer_ui.zm_source';
 import {decode,fail} from 'steer_ui.platform';
 import {installed,inventory} from 'steer_ui.plugin_catalog';
 const limit=1048576, names=['splify2','luci-app-splify2'];
@@ -36,8 +37,11 @@ export function bootstrap_mode(p) {
     if (fs.stat(p.cli)?.type!='file' || !fs.access(p.cli,'x')) return ['no_core','Клиент Steer не установлен или не исполняется.'];
     const entries=p.trustedBase() ? fs.lsdir(p.base) : null;
     if (!entries) return ['readonly_unverified',untrusted];
-    if (index(entries,'spec.json')>=0) return ['no_source','Для записи нужен spec.yaml; миграция spec.json не выполняется.'];
     if (index(entries,'.steer-ui-pending')>=0) return ['readonly_unverified','Предыдущая запись не завершена. Проверьте .steer-ui-pending.'];
+    if (index(entries,'spec.json')>=0) {
+        if (zm_source(p).source!='zm') return ['no_source','Для записи нужен spec.yaml; чужой spec.json не переносится.'];
+        return coexist(p) ?? ['migrate_zm','Найдена конфигурация ZapretManager. Для записи сначала выполните перенос.'];
+    }
     const shared=coexist(p); if (shared) return shared;
     if (index(entries,'spec.yaml')>=0) return ['conflict','Файл spec.yaml уже существует.'];
     if (p.engine('running')!==1 || !p.offline()) return ['no_source','Для создания spec.yaml служба Steer должна быть остановлена, а сокет недоступен.'];
@@ -51,7 +55,7 @@ export function source(p) {
 };
 export function mode(p,s) {
     if (fs.stat(p.cli)?.type!='file') return ['no_core','Клиент Steer не установлен.'];
-    if (!s.spec) return ['no_source',fs.lstat(p.base+'/spec.json') ? 'Для записи нужен spec.yaml; миграция spec.json не выполняется.' : s.spec_error];
+    if (!s.spec) return !fs.lstat(p.base+'/spec.yaml') && fs.lstat(p.base+'/spec.json') ? bootstrap_mode(p) : ['no_source',s.spec_error];
     const shared=coexist(p); if (shared) return shared;
     const v=p.ctl('version');
     if (fs.lstat(p.base+'/spec.json') || (!v && p.engine('running')===0) || (v && (v.code!==0 || v.spec_path!=p.base+'/spec.yaml')) || fs.lstat(p.base+'/.steer-ui-pending'))

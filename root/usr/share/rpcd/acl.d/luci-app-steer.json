@@ -5,6 +5,8 @@
       "ubus": {
         "steer-ui": [
           "state",
+          "zm_migrate_scan",
+          "zm_migrate_preview",
           "live",
           "diag",
           "nodes",
@@ -40,7 +42,9 @@
           "recheck_forget",
           "awg_install",
           "core_install",
-          "update_run"
+          "update_run",
+          "zm_migrate_apply",
+          "zm_migrate_undo"
         ]
       }
     }

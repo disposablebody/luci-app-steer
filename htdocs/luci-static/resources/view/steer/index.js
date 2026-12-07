@@ -4,6 +4,7 @@
 
 var bundle;
 var methodArgs = {
+	zm_migrate_scan: [], zm_migrate_preview: [], zm_migrate_apply: ['plan', 'confirm'], zm_migrate_undo: ['backup', 'confirm'],
 	recheck_status: [], recheck_catalog: ['scope', 'label'], recheck_forget: ['output'],
 	recheck_set: ['enabled', 'wan', 'strict', 'persist', 'watch_active', 'cache_limit', 'family_limit', 'predict_limit', 'resources', 'catalog_priors', 'catalog_label'],
 
@@ -46,7 +47,8 @@ return view.extend({
 		var bridge = {};
 		Object.keys(methodArgs).forEach(function(method) {
 			var keys = methodArgs[method];
-			var longCall = ['sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install'].indexOf(method) >= 0;
+			var migration = method === 'zm_migrate_apply' || method === 'zm_migrate_undo';
+			var longCall = migration || ['zm_migrate_preview', 'sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install'].indexOf(method) >= 0;
 			var call = rpc.declare({ object: 'steer-ui', method: method, params: keys, reject: true, nobatch: longCall });
 			bridge[method] = function(args) {
 				var values = keys.map(function(key) { return args && args[key]; });
@@ -54,7 +56,7 @@ return view.extend({
 				// LuCI reads rpctimeout synchronously when starting an unbatched request.
 				// Leave the rest of the panel (including polling) at its own timeout.
 				var timeout = L.env.rpctimeout;
-				L.env.rpctimeout = Math.max(timeout || 0, 65);
+				L.env.rpctimeout = Math.max(timeout || 0, migration ? 180 : 65);
 				try { return call.apply(null, values); }
 				finally { if (timeout === undefined) delete L.env.rpctimeout; else L.env.rpctimeout = timeout; }
 			};
@@ -62,7 +64,7 @@ return view.extend({
 		var access = rpc.declare({ object: 'session', method: 'access', params: ['scope', 'object', 'function'], reject: true });
 		bridge.write_access = function(args) {
 			var method = args && args.method;
-			return L.env ? access('ubus', 'steer-ui', ['core_install', 'update_run', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget'].indexOf(method) >= 0 ? method : 'apply') : undefined;
+			return L.env ? access('ubus', 'steer-ui', ['zm_migrate_apply', 'zm_migrate_undo', 'core_install', 'update_run', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget'].indexOf(method) >= 0 ? method : 'apply') : undefined;
 		};
 		var dispose;
 		var observer = new MutationObserver(function() {

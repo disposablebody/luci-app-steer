@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "lan": {"devices": ["br-lan", "br-guest"]},
+  "lists": {
+    "zm_excl": {"domains_file": ["@STATE@/user/exclude.lst"], "prefixes_file": ["@STATE@/user/exclude.pfx", "@STATE@/lists/t_skip.pfx"]},
+    "s2_custom": {"domains_file": ["@STATE@/sec/s2/custom.lst"], "prefixes_file": ["@STATE@/sec/s2/custom.pfx"]},
+    "youtube": {"domains_file": ["@SHARE@/yt.lst"]},
+    "s2_t_messengers": {"srs": ["@STATE@/lists/t_messengers.srs"]}
+  },
+  "outputs": {
+    "zm_if": {"kind": "interface", "device": "wg0", "ipv6": "off", "on_fail": "direct"},
+    "zm_vpn2": {"kind": "group", "pick": "order", "members": ["zmv2_vless", "zmv2_trojan"], "ipv6": "off", "on_fail": "drop"},
+    "zmv2_vless": {"kind": "tunnel", "protocol": "vless", "device": "zmv2_vless", "over": "zm_if", "subscription": "@STATE@/sec/s2/sub.txt", "nodes": [0], "exclude_name": ["private-node-label"]},
+    "zmv2_trojan": {"kind": "tunnel", "protocol": "trojan", "device": "zmv2_trojan", "subscription": "@STATE@/sec/s2/sub.txt"},
+    "zm_vpn3": {"kind": "tunnel", "protocol": "vless", "device": "zm_vpn3", "subscription": "@STATE@/sec/s3/sub.txt", "ipv6": "off", "on_fail": "direct"},
+    "zm_fo1": {"kind": "group", "pick": "order", "members": ["zm_if", "zm_vpn3"], "ipv6": "off", "on_fail": "direct"},
+    "zm_direct": {"kind": "direct"}
+  },
+  "clients": {"d_aa_bb_cc_dd_ee_ff": {"mac": ["aa:bb:cc:dd:ee:ff"]}, "d_192.0.2.41": {"addr": ["192.0.2.41"]}},
+  "rules": [
+    {"name": "x_d_aa_bb_cc_dd_ee_ff", "for": ["d_aa_bb_cc_dd_ee_ff"], "to": "zm_excl", "out": "zm_direct", "scope": "device", "resolve": "realip"},
+    {"name": "byp_192.0.2.41", "for": ["d_192.0.2.41"], "to": "all", "out": "zm_direct", "scope": "device"},
+    {"name": "s2_all_aa_bb_cc_dd_ee_ff", "for": ["d_aa_bb_cc_dd_ee_ff"], "to": "all", "out": "zm_vpn2", "scope": "device", "torrent": "direct"},
+    {"name": "Исключения", "to": "zm_excl", "out": "zm_direct", "resolve": "realip"},
+    {"name": "s2_custom_m", "for": ["d_aa_bb_cc_dd_ee_ff"], "to": "s2_custom", "out": "zm_vpn2", "resolve": "realip", "dns": "zm_tun2", "quic": "block"},
+    {"name": "YouTube", "to": "youtube", "out": "zm_fo1", "dns": "zm_tunf1"},
+    {"name": "s2_t_messengers_m", "to": "s2_t_messengers", "out": "zm_vpn2"}
+  ],
+  "dns": {"cache": 2048, "cache_ttl": {"min": 900}, "upstreams": {
+    "zm_tun2": {"servers": ["zm_tun2_cf", "zm_dir_ya"], "mode": "failover"},
+    "zm_tun2_cf": {"url": "https://cloudflare-dns.com/dns-query", "ips": ["1.1.1.1"], "out": "zm_vpn2"},
+    "zm_tunf1": {"servers": ["zm_tunf1_cf", "zm_dir_ya"], "mode": "failover"},
+    "zm_tunf1_cf": {"url": "https://cloudflare-dns.com/dns-query", "ips": ["1.1.1.1"], "out": "zm_fo1"},
+    "zm_dir_ya": {"url": "https://common.dot.dns.yandex.net/dns-query", "ips": ["77.88.8.8"]}
+  }}
+}
