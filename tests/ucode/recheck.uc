@@ -56,7 +56,39 @@ const st=start('status'); assert(st.ok && st.mode=='plugin' && length(keys(st.ou
 assert(st.outputs.old.up===false && st.outputs.old.pid==12 && st.outputs.old.watch_queue==4301 && !('counters' in st.outputs.old));
 assert(st.outputs.adaptive.ready && st.outputs.adaptive.counters.probes===0 && st.outputs.adaptive.sites[0].state=='trial' && index(sprintf('%J',st),'secret')<0);
 const pr=st.outputs.adaptive.presets; assert(pr.phase=='idle' && pr.sites.name=='fake-md5+split' && pr.sites.ok===3 && pr.youtube.name===null && pr.quic===null && !('presets' in st.outputs.old));
+assert(pr.cdn===null && pr.sites.total===3 && pr.sites.at===1765000000,pr);
+for (let s in [pr.sites,pr.youtube]) {
+    assert(s.direct===null && s.dead===null && s.hosts===null && s.no_bypass===false && s.freeze_checked===null,s);
+}
 assert(st.outputs.idle.info_error=='not_running');
+function projected_presets(presets) {
+    save(base+'/recheck-info-adaptive',sprintf('%J',{output:'adaptive',presets}));
+    return start('status').outputs.adaptive.presets;
+}
+const at=1790000000;
+const sites={name:'fake-md5+split',ok:11,total:12,direct:5,dead:1,hosts:18,at,no_bypass:false};
+const youtube={name:'yv08-hostfake-ts',ok:28,total:30,direct:0,dead:2,hosts:32,at,no_bypass:false};
+const cdn={name:'fake-md5+split',ok:2,total:3,direct:32,dead:1,hosts:36,at,no_bypass:false,freeze_checked:true};
+const qs={name:'direct',ok:0,total:0,direct:17,dead:1,hosts:18,at,no_bypass:true};
+const qy={name:null,ok:0,total:0,direct:0,dead:32,hosts:32,at,no_bypass:false};
+const modern=projected_presets({phase:'cdn',running:true,sites,youtube,cdn,quic:{sites:qs,youtube:qy}});
+assert(modern.phase==='cdn' && modern.running===true,modern);
+for (let pair in [[modern.sites,sites],[modern.youtube,youtube],[modern.cdn,cdn],[modern.quic.sites,qs],[modern.quic.youtube,qy]]) {
+    const actual=pair[0], want=pair[1];
+    for (let k in keys(want)) assert(actual[k]===want[k],{k,actual,want});
+    assert(actual.freeze_checked===(want.freeze_checked ?? null),actual);
+}
+const untested=projected_presets({phase:'idle',cdn:{...cdn,freeze_checked:false}});
+assert(untested.cdn.freeze_checked===false,untested);
+for (let bad in [-1,1.5,'1',true,[],{},null]) {
+    const junk=projected_presets({phase:'cdn',running:1,sites:[],quic:{sites:'bad'},cdn:{
+        name:'bad name"',ok:bad,total:bad,at:bad,direct:bad,dead:bad,hosts:bad,no_bypass:'true',freeze_checked:1,secret:1}});
+    const s=junk.cdn;
+    assert(junk.running===false && junk.sites===null && junk.quic.sites===null,junk);
+    assert(s.name===null && s.ok===0 && s.total===0 && s.at===0 && s.direct===null && s.dead===null && s.hosts===null &&
+        s.no_bypass===false && s.freeze_checked===null && !('secret' in s),s);
+}
+assert(projected_presets({phase:'unknown',cdn})===null);
 const before=fs.readfile(base+'/rc-calls');
 for (let a in [{},{output:'vpn'},{output:'other'},{output:'--help'},{output:'../old'}]) assert(start('forget',a).code=='invalid_args');
 assert(start('set',{strict:true}).code=='unsupported' && start('catalog',{scope:'TCP'}).code=='unsupported');
@@ -65,4 +97,4 @@ assert(fs.readfile(base+'/rc-calls')==before);
 save(base+'/recheck-forget-adaptive','{"ok":true}'); assert(start('forget',{output:'adaptive'}).ok);
 assert(fs.readfile(base+'/rc-calls')==before+'recheck-forget adaptive\n');
 fs.unlink(base+'/rc-installed'); installed=true; assert(start('forget',{output:'adaptive'}).code=='invalid_args');
-print('RPC ReCheck: выбор владельца, выходы, старое ядро и адресная очистка: OK\n');
+print('RPC ReCheck: выбор владельца, выходы, пресеты 0.3.3/0.3.4 и адресная очистка: OK\n');

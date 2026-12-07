@@ -88,14 +88,16 @@ function pick(obj,fields) {
 function preset_score(x) {
     if (type(x)!='object') return null;
     const name=type(x.name)=='string' && match(x.name,/^[a-z0-9+-]{1,32}$/) ? x.name : null;
-    const n=k=>type(x[k])=='int' && x[k]>=0 ? x[k] : 0;
-    return {name,ok:n('ok'),total:n('total'),at:n('at')};
+    const n=k=>type(x[k])=='int' && x[k]>=0 ? x[k] : null;
+    return {name,ok:n('ok') ?? 0,total:n('total') ?? 0,at:n('at') ?? 0,
+        direct:n('direct'),dead:n('dead'),hosts:n('hosts'),no_bypass:x.no_bypass===true,
+        freeze_checked:type(x.freeze_checked)=='bool' ? x.freeze_checked : null};
 }
 // Background preset selection (ReCheck 0.3.3+): only known fields, names from the engine catalog.
 function presets(x) {
-    if (type(x)!='object' || index(['disabled','idle','dns','sites','youtube','quic-sites','quic-youtube'],x.phase)<0) return null;
+    if (type(x)!='object' || index(['disabled','idle','dns','sites','youtube','cdn','quic-sites','quic-youtube'],x.phase)<0) return null;
     const q=type(x.quic)=='object' ? {sites:preset_score(x.quic.sites),youtube:preset_score(x.quic.youtube)} : null;
-    return {phase:x.phase,running:x.running===true,sites:preset_score(x.sites),youtube:preset_score(x.youtube),quic:q};
+    return {phase:x.phase,running:x.running===true,sites:preset_score(x.sites),youtube:preset_score(x.youtube),cdn:preset_score(x.cdn),quic:q};
 }
 function plugin_status(p,s) {
     const outputs={}, cfg=s.spec.outputs ?? {};
