@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {decode,fail,local_text,safe_rel,https,MiB} from 'steer_ui.platform';
-import {transaction} from 'steer_ui.files';
+import {put,transaction} from 'steer_ui.files';
 const manifest='https://github.com/splify2/splify2-lists/releases/latest/download/lists.json';
 const groups={video:/youtube|netflix|twitch|tiktok|vimeo/,social:/facebook|instagram|twitter|reddit/,messengers:/telegram|whatsapp|discord|signal|viber/,ai:/openai|chatgpt|anthropic|gemini|claude/,games:/steam|xbox|playstation|blizzard|roblox|riot|games/,cloud:/cloud|amazon|azure|digitalocean/};
 function category(r) {
@@ -20,7 +20,7 @@ function parse(p,m,packaged) {
         const format=r.format=='srs' ? 'srs' : r.kind=='domains' || r.format=='domains_file' ? 'domains' : 'prefixes';
         const file=format=='srs' ? replace(r.file,/\.srs\.lst$/,'.srs') : r.file;
         const url=r.url ?? replace(m.base_url,/\/$/,'')+'/'+r.file;
-        if (!https(url) || r.id in ids || file in files || file=='lists.json') return invalid();
+        if (!https(url) || r.id in ids || file in files || file=='lists.json' || index(file,'ui-catalog/')===0) return invalid();
         ids[r.id]=files[file]=true;
         const path=p.target('lists/'+file), present=path && fs.lstat(path)?.type=='file';
         push(entries,{id:r.id,name:r.name_ru ?? r.name ?? r.id,category:category(r),file,format,url,present:!!present,count:type(r.count)=='int' ? r.count : null});
@@ -31,6 +31,20 @@ export function catalog(p) {
     const path=p.base+'/lists/lists.json';
     return fs.lstat(path) ? parse(p,decode(local_text(path,8*MiB)),false) : parse(p,p.packaged(),true);
 };
+export function catalog_domains_path(e) {
+    return 'lists/ui-catalog/'+e.file+'.domains.lst';
+};
+export function catalog_domains(p,path,seconds) {
+    // No --meta-out: steer refuses a narrowed set rather than broadening its
+    // matches. Only project domains; ZM's domain list contributes no CIDRs.
+    const r=p.command([p.cli,'srs-read',path],seconds);
+    if (r.code!==0 || !r.text) return null;
+    const domains=filter(split(r.text,/\r?\n/),line=>{
+        const k=trim(line);
+        return k && substr(k,0,1)!='#' && !match(k,/^[0-9a-fA-F:.]+\/[0-9]+$/);
+    });
+    return length(domains) ? join('\n',domains)+'\n' : null;
+};
 export function fetch_lists(p,spec) {
     const tx=transaction(p), failed=[], used={}, deadline=time()+25;
     for (let key in keys(spec.lists ?? {})) {
@@ -38,6 +52,7 @@ export function fetch_lists(p,spec) {
         for (let field in ['srs','domains_file','prefixes_file','url'])
             for (let val in (type(l?.[field])=='array' ? l[field] : [l?.[field]])) if (type(val)=='string') used[val]=true;
     }
+    const referenced=rel=>rel in used || './'+rel in used || p.base+'/'+rel in used;
     let updated=0,result;
     try {
         const row=tx.stage('lists/lists.json');
@@ -48,17 +63,31 @@ export function fetch_lists(p,spec) {
             else {
                 tx.install(row);
                 for (let e in m.entries) {
-                    const rel='lists/'+e.file;
-                    if (!(rel in used || './'+rel in used || p.base+'/'+rel in used || e.url in used)) continue;
+                    const rel='lists/'+e.file, domains=catalog_domains_path(e);
+                    const project=e.format=='srs' && referenced(domains);
+                    if (!(project || referenced(rel) || e.url in used)) continue;
                     const t=transaction(p);
                     try {
                         if (time()>=deadline) die('download');
                         const r=t.stage(rel); if (!p.download(e.url,r.tmp,deadline-time())) die('download');
                         const prefix=fs.readfile(r.tmp,128);
                         if (!prefix || (e.format=='srs' ? substr(prefix,0,3)!='SRS' : match(prefix,/^[[:space:]]*</))) die('download');
-                        const previous=r.old ? p.sha(r.old) : null;
-                        if (!previous || previous!==p.sha(r.tmp)) { t.install(r); updated++; }
-                    } catch (_) { push(failed,e.id); }
+                        const rows=[r];
+                        if (project) {
+                            if (time()>=deadline) die('download');
+                            const text=catalog_domains(p,r.tmp,min(2,deadline-time()));
+                            if (!text) die('download');
+                            const d=t.stage(domains);
+                            if (!put(d.tmp,text)) die('io');
+                            push(rows,d);
+                        }
+                        let changed=false;
+                        for (let file in rows) {
+                            const previous=file.old ? p.sha(file.old) : null;
+                            if (!previous || previous!==p.sha(file.tmp)) { t.install(file); changed=true; }
+                        }
+                        if (changed) updated++;
+                    } catch (_) { t.undo(); push(failed,e.id); }
                     t.clean();
                 }
                 result={ok:true,updated,failed};

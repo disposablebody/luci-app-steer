@@ -28,11 +28,15 @@ const CODES: Record<string, string> = {
   refresh_manual: 'подписки обновятся по расписанию ниже',
   verify_node_indices_before_refresh: 'после первого обновления подписки проверьте выбранные узлы',
   catalog: 'список из каталога панели',
+  catalog_plus_local: 'список из каталога панели и свои дополнения',
+  catalog_unavailable: 'каталожный список недоступен — сохранится своя копия',
   local_copy: 'своя копия списка',
   custom_copy: 'копия своего списка',
   exclude_copy: 'копия исключений',
   tachyon_copy: 'копия списка Tachyon',
   ordered_rules: 'порядок правил, устройства и исключения сохранены',
+  rule_name_kept: 'имя сохранено',
+  rule_name_adjusted: 'имя приведено к формату панели или дополнено суффиксом',
   lan_devices: 'сети LAN',
   effective_policies: 'DNS, TTL, точно по IP, торренты и QUIC',
   zm_automation: 'автоматика ZapretManager: расписания, проверки, починка WARP',
@@ -54,7 +58,7 @@ const WARN: Record<string, string> = {
   zm_tasks_unchanged: 'Расписания ZapretManager мастер не трогает.',
   undo_guard: 'Вернуть как было можно, пока настройки не меняли в панели.',
 }
-const KIND: Record<string, string> = { configuration: 'Настройки', output: 'Выход', list: 'Список', rule: 'Правила' }
+const KIND: Record<string, string> = { configuration: 'Настройки', output: 'Выход', list: 'Список', rule: 'Правило' }
 const STATUS = [
   { v: 'kept', title: 'Перенесётся как есть' },
   { v: 'changed', title: 'Перенесётся с изменениями' },
@@ -110,9 +114,9 @@ function Preview({ p }: { p: ZmMigratePreview }) {
         return (
           <div key={v} style={{ marginBottom: 12 }}>
             <div class="sr-block-note" style={{ marginBottom: 4 }}>{title}</div>
-            {items.map((i) => (
-              <div class="sr-kv" key={`${i.kind}:${i.id}`}>
-                <span>{KIND[i.kind] ?? i.kind} {i.kind === 'configuration' || i.kind === 'rule' ? '' : i.id}</span>
+            {items.map((i, index) => (
+              <div class="sr-kv" key={`${i.kind}:${i.id}:${index}`}>
+                <span>{KIND[i.kind] ?? i.kind} {i.kind === 'configuration' ? '' : i.id}</span>
                 <span class="sr-muted">{CODES[i.code] ?? i.code}</span>
               </div>
             ))}

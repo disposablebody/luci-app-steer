@@ -1,6 +1,6 @@
 'use strict';
 import * as fs from 'fs';
-import {catalog} from 'steer_ui.catalog';
+import {catalog,catalog_domains,catalog_domains_path} from 'steer_ui.catalog';
 import {decode,https,MiB,safe_rel} from 'steer_ui.platform';
 import {zm_paths,zm_file,below} from 'steer_ui.zm_source';
 
@@ -106,19 +106,78 @@ export function inventory(p,s) {
         policies:{dns_rules:dns,realip_rules:realip,ttl_min:type(ttl)=='int' ? ttl : null,torrent,quic},jobs};
 };
 
-function rule_name(r,original,list_names) {
+function fallback_rule_name(r,original) {
     const list=array(r.to)[0];
     if (list=='zm_excl') return 'exclude';
     if (list=='all') return original.outputs?.[r.out]?.kind=='direct' ? 'bypass' : 'all_traffic';
-    const mapped=list_names[list];
-    return mapped && index(mapped,'cat_')===0 ? substr(mapped,4) || 'rule' : 'rule';
+    return 'rule';
+}
+function clip_label(s,max) {
+    let n=length(s);
+    if (n<=max) return s;
+    n=max;
+    while (n && (ord(s,n) & 192)==128) n--;
+    return substr(s,0,n);
+}
+function rule_label(v) {
+    // Steer rule names are display labels (max 31 bytes), not list keys.
+    return type(v)=='string' ? clip_label(replace(replace(v,/[[:cntrl:]"]/g,' '),/\\/g,' '),31) : '';
+}
+function preview_label(v) {
+    // The ZM generator also embeds client addresses in machine-generated names.
+    return v && !match(v,/:\/\/|([a-fA-F0-9]{2}[:_-]){5}[a-fA-F0-9]{2}|([0-9]{1,3}\.){3}[0-9]{1,3}|[a-fA-F0-9]*:[a-fA-F0-9]*:/) ? v : null;
+}
+function slug(s) {
+    return replace(replace(lc(s),/[^a-z0-9_]+/g,'_'),/^_+|_+$/g,'') || 'list';
+}
+function list_id(used,base) {
+    let id=substr(base,0,31), n=1;
+    while (id in used) {
+        const suffix=''+(++n);
+        id=substr(base,0,31-length(suffix))+suffix;
+    }
+    used[id]=true; return id;
+}
+function itdog_set(url) {
+    return match(url,/^https:\/\/github\.com\/itdoginfo\/allow-domains\/releases\/(latest\/download|download\/[^/]+)\/([a-z0-9_-]+)\.srs$/)?.[2];
+}
+function catalog_rank(e,svc,builtin,sources) {
+    if (index(sources,e.url)>=0) return 50;
+    const upstream=itdog_set(e.url);
+    if (upstream && length(filter(sources,u=>itdog_set(u)===upstream))) return 40;
+    if (upstream && index(builtin?.sets ?? [],upstream)>=0) return 30;
+    const id=lc(split(e.id,':')[-1]);
+    if (replace(id,/^(svc_)?itdoginfo_/,'')==svc || replace(id,/^svc_/,'')==svc || upstream==svc) return 20;
+    return builtin?.name && type(e.name)=='string' && lc(e.name)==lc(builtin.name) ? 10 : 0;
+}
+function lines(text) {
+    return split(text,/\r?\n/);
+}
+function list_line(line) {
+    const k=trim(line);
+    return match(k,/^=?[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/) ? lc(k) : k;
+}
+function without_catalog(text,known) {
+    const extra=[];
+    let changed=false, nonempty=false;
+    for (let line in lines(text)) {
+        const k=list_line(line);
+        if (k && substr(k,0,1)!='#') {
+            // Compare entries, not inferred matches: keep an explicit
+            // subdomain or pattern even if the current catalog covers it.
+            if (k in known) { changed=true; continue; }
+            nonempty=true;
+        }
+        push(extra,line);
+    }
+    return nonempty ? changed ? join('\n',extra) : text : null;
 }
 
 // Paths in the effective JSON, not the current selection files, define what
 // actually works on the router (including fallback groups and narrowed SRS).
 export function plan(p,s) {
     const z=zm_paths(p), original=s.spec, data=decode(s.raw), items=[], files={}, inputs={}, urls={}, checks={},
-        out_names={}, list_names={}, client_names={}, out_used={all:true,lan:true}, list_used={all:true,lan:true}, rule_used={};
+        out_names={}, list_names={}, client_names={}, out_used={all:true,lan:true}, list_used={all:true,lan:true};
     let bytes=0, count=0, blocked=false;
     const note=(kind,id,status,code)=>push(items,{kind,id,status,code});
     function stop(kind,id,code) { blocked=true; note(kind,id,'skipped',code); }
@@ -170,67 +229,127 @@ export function plan(p,s) {
         outputs[id]=o; note('output',id,'changed',code);
     }
     data.outputs=outputs;
-    const cat=catalog(p), entries=cat.ok ? cat.entries : [], sets={}, builtin={};
+    const cat=catalog(p), entries=cat.ok ? cat.entries : [], sets={}, builtin={}, rule_labels={}, catalog_names={}, inspected={};
     for (let line in split(capture(z.state+'/catalog.idx') ?? '','\n')) {
-        const f=split(trim(line),'|'); if (f[0] && f[2]) sets[f[0]]=f[2];
+        const f=split(trim(line),'|'); if (f[0] && https(f[2])) sets[f[0]]=f[2];
     }
     for (let line in split(capture(z.share+'/services.conf') ?? '','\n')) {
-        const f=split(trim(line),'|'); if (f[0] && !match(f[0],/^#/)) builtin[f[0]]=true;
+        const f=split(trim(line),'|');
+        if (f[0] && !match(f[0],/^#/)) builtin[lc(f[0])]={name:f[1],sets:map(split(f[7] ?? '',','),v=>trim(v))};
     }
-    const lists={}, owned_paths={};
-    for (let key in keys(data.lists ?? {})) {
-        const l=data.lists[key], kind=list_type(key), no=length(keys(list_names))+1;
-        let id='user_'+no, hits={}, bundle=[];
-        if (!only(l,['srs','domains_file','prefixes_file'])) { stop('list',id,'unsupported_list'); continue; }
-        for (let f in keys(fields)) for (let path in array(l[f])) {
-            if (!below(z.state,path) && !below(z.share,path) && !below(z.lists,path)) { stop('list',id,'outside_zm'); continue; }
-            const text=capture(path,8*MiB);
-            if (!text) { stop('list',id,'missing_list'); continue; }
-            const set=replace(substr(path,length(z.state+'/lists/')), /\.(srs|dom|pfx)$/,'');
-            const zm_list=index(path,z.state+'/lists/')===0;
-            const same_source=zm_list ? sets[set] : null;
-            const matches=kind=='service' ? filter(entries,e=>{
-                if (e.format!==fields[f]) return false;
-                const slug=replace(lc(split(e.id,':')[-1]),/^svc_/,'');
-                const svc=service(key);
-                if (same_source!==e.url && !(svc in builtin && (slug==svc || slug=='itdoginfo_'+svc))) return false;
-                const rel='lists/'+e.file, dst=p.target(rel), present=dst && fs.lstat(dst);
-                if (present && capture(dst,8*MiB)===text) return true;
-                // ZM copies binary SRS unchanged. For normalized .lst only
-                // reuse a byte-identical local cache, never seed altered bytes.
-                const upstream=e.url && match(e.url,/^https:\/\/github\.com\/itdoginfo\/allow-domains\/releases\/(latest|download)\//);
-                const built_in_srs=zm_list && svc in builtin && set==svc && upstream && substr(e.url,-length('/'+svc+'.srs'))=='/'+svc+'.srs';
-                return !fs.lstat(p.base+'/'+rel) && f=='srs' && substr(text,0,3)=='SRS' && (same_source===e.url || built_in_srs);
-            }) : [];
-            if (length(matches)==1) hits[matches[0].id]=matches[0];
-            push(bundle,{f,path,text,entry:length(matches)==1 ? matches[0] : null});
-        }
-        const match_ids=keys(hits), service_id=service(key);
-        const primary=hits[match_ids[0]];
-        if (primary) {
-            const slug=replace(lc(split(primary.id,':')[-1]),/[^a-z0-9_]+/g,'_');
-            id='cat_'+substr(replace(replace(slug,/^_+/,''),/_+$/,''),0,24);
-        } else if (service_id in builtin) id='user_'+no;
-        id=unique(list_used,id); list_names[key]=id;
-        for (let f in keys(fields)) if (f in l) l[f]=[];
-        for (let b in bundle) {
-            let rel;
-            if (b.entry) {
-                rel='lists/'+b.entry.file;
-                if (!fs.lstat(p.base+'/'+rel)) add(rel,b.text); else checks[rel]=b.text;
-            } else {
-                const k=b.f+'|'+b.path;
-                rel=owned_paths[k];
-                if (!rel) {
-                    const seq=length(keys(owned_paths))+1;
-                    rel=owned_paths[k]='lists/user/zm_'+seq+(b.f=='srs' ? '.srs' : b.f=='prefixes_file' ? '.ip.lst' : '.lst');
-                    add(rel,b.text);
+    for (let r in data.rules) for (let key in array(r?.to)) {
+        if (type(key)=='string') rule_labels[key] ??= preview_label(rule_label(r?.name));
+    }
+    function catalog_file(e) {
+        const rel='lists/'+e.file, dst=p.target(rel);
+        return dst ? capture(dst,8*MiB) : null;
+    }
+    let reads=0;
+    function text_index(e,bytes) {
+        if (!(e.id in inspected)) {
+            let text=bytes;
+            let path='lists/'+e.file, create=false;
+            if (e.format=='srs') {
+                // Keep SRS out of rules that had a plain domain list. The
+                // core rejects e.g. quic:block with SRS, but accepts text.
+                path=catalog_domains_path(e);
+                text=safe_rel(path) && reads++<8 ? catalog_domains(p,p.base+'/lists/'+e.file,2) : null;
+                if (text) {
+                    const dst=p.target(path);
+                    create=!fs.lstat(p.base+'/'+path);
+                    if (!create && (!dst || capture(dst,8*MiB)!==text)) text=null;
                 }
             }
-            push(l[b.f],rel);
+            const known={};
+            for (let line in lines(text ?? '')) {
+                const k=list_line(line);
+                if (k && substr(k,0,1)!='#') known[k]=true;
+            }
+            inspected[e.id]=length(keys(known)) ? {known,path,generated:create ? text : null} : null;
         }
-        for (let f in keys(fields)) if (type(l[f])=='array' && !length(l[f])) delete l[f];
-        lists[id]=l; note('list',id,'changed',primary ? 'catalog' : kind=='service' ? 'local_copy' : kind+'_copy');
+        return inspected[e.id];
+    }
+    function choose(part,svc,info) {
+        const candidates=[];
+        for (let e in entries) {
+            if (e.format!==fields[part.f] && !(part.f=='domains_file' && e.format=='srs')) continue;
+            const rank=catalog_rank(e,svc,info,[part.source]);
+            if (rank) push(candidates,{e,rank});
+        }
+        sort(candidates,(a,b)=>b.rank-a.rank);
+        const best=[];
+        for (let c in candidates) {
+            if (length(best) && c.rank<best[0].rank) break;
+            const e=c.e, bytes=catalog_file(e), rel='lists/'+e.file;
+            if (part.f=='srs') {
+                // Keep binary semantics, including narrowing. Only seed a
+                // missing cache with unmodified SRS from a confirmed source.
+                const upstream=itdog_set(e.url), own=itdog_set(part.source ?? '');
+                const seed=part.source===e.url || (upstream && (upstream===own || (part.set===svc && index(info?.sets ?? [],upstream)>=0)));
+                if (bytes===part.text || (seed && substr(part.text,0,3)=='SRS' && !fs.lstat(p.base+'/'+rel)))
+                    push(best,{...c,path:rel,generated:bytes===null ? part.text : null});
+            } else if (bytes) {
+                const idx=text_index(e,bytes);
+                if (idx) push(best,{...c,...idx});
+            }
+        }
+        if (!length(best)) return null;
+        if (length(best)==1) return best[0];
+        // The manifest can contain both the domain tile and a second entry
+        // for the same upstream asset. Use the same domain path as the panel.
+        if (!length(filter(best,b=>b.e.url!==best[0].e.url)))
+            return filter(best,b=>index(b.e.file,'/domains/')>=0)[0] ?? best[0];
+        return null;
+    }
+    const lists={};
+    for (let key in keys(data.lists ?? {})) {
+        const l=data.lists[key], kind=list_type(key), svc=lc(service(key)), info=builtin[svc];
+        const name=preview_label(rule_label(info?.name)) ?? rule_labels[key] ?? preview_label(rule_label(key)) ?? 'Список';
+        const bundle=[];
+        if (!only(l,['srs','domains_file','prefixes_file'])) { stop('list',name,'unsupported_list'); continue; }
+        for (let f in keys(fields)) for (let path in array(l[f])) {
+            if (!below(z.state,path) && !below(z.share,path) && !below(z.lists,path)) { stop('list',name,'outside_zm'); continue; }
+            const text=capture(path,8*MiB);
+            if (!text) { stop('list',name,'missing_list'); continue; }
+            const set=below(z.state+'/lists',path) ? replace(fs.basename(path),/\.(srs|dom|pfx)$/,'') : null;
+            push(bundle,{f,text,set,source:set ? sets[set] : null});
+        }
+        const ids=[], local={}, suffix={srs:'.srs',domains_file:'.lst',prefixes_file:'.ip.lst'};
+        for (let b in bundle) {
+            const hit=kind=='service' ? choose(b,svc,info) : null;
+            let text=b.text;
+            if (hit) {
+                const e=hit.e, rel=hit.path, raw='lists/'+e.file;
+                if (hit.generated) add(rel,hit.generated); else checks[rel]=true;
+                if (rel!==raw) checks[raw]=true;
+                let id=catalog_names[rel];
+                if (!id) {
+                    id=catalog_names[rel]=list_id(list_used,'cat_'+slug(split(e.id,':')[-1]));
+                    lists[id]={[b.f]:[rel]};
+                }
+                if (index(ids,id)<0) push(ids,id);
+                text=hit.known ? without_catalog(text,hit.known) : null;
+            }
+            if (text!==null) push(local[b.f] ??= [],text);
+        }
+        const linked=length(ids)>0, copied=length(keys(local))>0;
+        if (copied || !linked) {
+            const id=list_id(list_used,'user_'+substr(slug(key),0,linked ? 19 : 25)+(linked ? '_local' : '')), own={};
+            for (let f in keys(local)) {
+                own[f]=[];
+                for (let text in local[f]) {
+                    const seq=length(own[f])+1;
+                    const rel='lists/user/'+id+(seq>1 ? '-'+seq : '')+suffix[f];
+                    add(rel,text); push(own[f],rel);
+                }
+            }
+            lists[id]=own; push(ids,id);
+        }
+        list_names[key]=ids;
+        const sources=map(bundle,b=>b.source);
+        const unavailable=!cat.ok || length(filter(entries,e=>catalog_rank(e,svc,info,sources)));
+        note('list',name,'changed',linked ? copied ? 'catalog_plus_local' : 'catalog' :
+            kind=='service' ? unavailable ? 'catalog_unavailable' : 'local_copy' : kind+'_copy');
     }
     data.lists=lists;
     if (data.clients) {
@@ -238,16 +357,32 @@ export function plan(p,s) {
         for (let k in keys(data.clients)) { const id='device_'+(length(keys(clients))+1); client_names[k]=id; clients[id]=data.clients[k]; }
         data.clients=clients;
     }
+    const rule_used={}, reserved={};
+    for (let r in data.rules) {
+        const name=rule_label(r?.name);
+        if (name) reserved[name]=true;
+    }
     for (let r in data.rules) {
         if (!only(r,['name','to','out','for','scope','resolve','dns','torrent','quic'])) { stop('rule','rules','unsupported_rule'); break; }
-        const id=rule_name(r,original,list_names);
-        refs(r,'to',list_names); refs(r,'for',client_names); refs(r,'out',out_names);
-        // Device rule names in ZM embed the MAC/IP. Keep them out of even
-        // subsequent state calls; use stable SteerUI-safe identifiers.
-        r.name=unique(rule_used,id);
+        const src=rule_label(r.name), fallback=fallback_rule_name(r,original), base=src || fallback;
+        const to=[], seen={};
+        for (let k in array(r.to)) for (let id in list_names[k] ?? [k]) {
+            if (!(id in seen)) { seen[id]=true; push(to,id); }
+        }
+        if (type(r.to)=='array' || length(to)>1) r.to=to;
+        else if (length(to)) r.to=to[0];
+        refs(r,'for',client_names); refs(r,'out',out_names);
+        let name=base,n=1;
+        while (name in rule_used || ((n>1 || !src) && name in reserved)) {
+            const tail=' ('+(++n)+')';
+            name=clip_label(base,31-length(tail))+tail;
+        }
+        rule_used[name]=true;
+        note('rule',preview_label(name) ?? fallback,name===r.name ? 'kept' : 'changed',name===r.name ? 'rule_name_kept' : 'rule_name_adjusted');
+        r.name=name;
     }
     for (let k in keys(data.dns?.upstreams ?? {})) refs(data.dns.upstreams[k],'out',out_names);
-    note('rule','rules','changed','ordered_rules');
+    note('configuration','rules','kept','ordered_rules');
     if (data.lan) note('configuration','lan','kept','lan_devices');
     if (data.dns || length(data.rules)) note('configuration','policies','kept','effective_policies');
     note('configuration','zm','skipped','zm_automation');

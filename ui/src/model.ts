@@ -145,7 +145,8 @@ const listFiles = (l: Obj) => [...arr(l.srs), ...arr(l.domains_file), ...arr(l.p
 export function serviceOfList(name: string, list: Obj | undefined, svcs: Svc[]): Svc | undefined {
   if (list) {
     const files = listFiles(list)
-    const hit = svcs.find((s) => s.entry && [s.entry.file, ...(s.alt ?? [])].some((f) => files.includes('lists/' + f)))
+    const hit = svcs.find((s) => s.entry && [s.entry.file, ...(s.alt ?? [])].some((f) =>
+      files.includes('lists/' + f) || files.includes(`lists/ui-catalog/${f}.domains.lst`)))
     if (hit) return hit
   }
   const plain = name.replace(/^(ui_cat_|cat_|svc_)/, '').toLowerCase()

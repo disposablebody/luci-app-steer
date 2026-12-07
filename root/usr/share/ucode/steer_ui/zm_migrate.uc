@@ -54,9 +54,13 @@ function fingerprint(p,tx,s,c,state,db) {
         return fp.write(length(v)+':')>0 && fp.write(v)===length(v);
     }
     let ok=part(s.raw) && part(body(c.data)) && part(body(state)) && part(body(db)) && part(body(c.items));
-    // All staged assets and URLs derive exclusively from c.inputs/c.data.
+    // Include the generated files too: catalog deltas depend on the offline
+    // SRS reader as well as on the captured input bytes.
     for (let k in sort(keys(c.inputs)))
         if (ok) ok=part(k) && part(c.inputs[k]===null ? '0' : '1'+c.inputs[k]);
+    if (ok) ok=part('staged');
+    for (let k in sort(keys(c.files)))
+        if (ok) ok=part(k) && part(c.files[k]);
     if (!fp.close() || !ok) die('io');
     return sha_row(p,file);
 }
