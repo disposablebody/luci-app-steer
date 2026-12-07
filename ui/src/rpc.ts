@@ -125,10 +125,10 @@ export interface UpdateStatus {
 }
 export interface RecheckProbe { recipe_id?: number; recipe_name?: string; stage?: string; reason_text?: string; http_status?: number; body_bytes?: number }
 /** Фоновый подбор пресетов (ReCheck 0.3.3+). name: null — ничего не помогло или ещё не проверялось (at = 0). */
-export interface RecheckPresetScore { name: string | null; ok: number; total: number; at: number }
+export interface RecheckPresetScore { name: string | null; ok: number; total: number; at: number; direct?: number | null; dead?: number | null; hosts?: number | null; no_bypass?: boolean; freeze_checked?: boolean | null }
 export interface RecheckPresets {
-  phase: 'disabled' | 'idle' | 'dns' | 'sites' | 'youtube' | 'quic-sites' | 'quic-youtube'; running: boolean
-  sites: RecheckPresetScore | null; youtube: RecheckPresetScore | null; quic: { sites: RecheckPresetScore | null; youtube: RecheckPresetScore | null } | null
+  phase: 'disabled' | 'idle' | 'dns' | 'sites' | 'cdn' | 'youtube' | 'quic-sites' | 'quic-youtube'; running: boolean
+  sites: RecheckPresetScore | null; cdn?: RecheckPresetScore | null; youtube: RecheckPresetScore | null; quic: { sites: RecheckPresetScore | null; youtube: RecheckPresetScore | null } | null
 }
 export interface RecheckOutput {
   up?: boolean; pid?: number; ready?: boolean; epoch?: number; interface?: string; queue?: number; watch_queue?: number
