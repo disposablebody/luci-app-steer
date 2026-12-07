@@ -56,8 +56,10 @@ test('Карточка, счётчики и настройки; очистка �
 
 test('Пресеты фонового подбора и частота подбора в спеке', async () => {
   await open(); await screen.findByText('Пресеты'); await screen.findByText('подбор ждёт следующего круга')
-  await screen.findByText('fake-md5+split'); await screen.findByText('yv08-hostfake-ts'); await screen.findByText('обход не нужен'); await screen.findByText('ни один рецепт не помог')
-  expect(screen.getByText(/открылось 2 из 3/)).toBeTruthy()
+  expect((await screen.findAllByText('fake-md5+split')).length).toBe(2); await screen.findByText('yv08-hostfake-ts'); await screen.findByText('Хостинги и CDN'); await screen.findByText('обход не нужен'); await screen.findByText('ни один рецепт не помог')
+  // Контроль (напрямую) и недоступные ничем — отдельно от счёта рецепта.
+  expect(screen.getByText(/обход открыл 11 из 12 · напрямую 5 · не открываются ничем 1/)).toBeTruthy()
+  expect(screen.getByText(/обход открыл 28 из 30 · не открываются ничем 2/)).toBeTruthy()
   const off = button('Нет'); await waitFor(() => expect(off.disabled).toBe(false))
   fireEvent.click(off); expect(getStore().draft!.outputs!.adaptive['preset-hours']).toBe(0)
   fireEvent.click(button('Раз в 6 ч')); expect('preset-hours' in getStore().draft!.outputs!.adaptive).toBe(false)

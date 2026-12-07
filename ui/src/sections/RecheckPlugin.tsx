@@ -86,24 +86,39 @@ function Output({ name, many, live, o, editOK, allowForget, open, refresh }: { n
 /* Фоновый подбор: раз в несколько часов ReCheck сам перебирает рецепты на эталонных сайтах и доменах YouTube.
    Победитель применяется к новым сайтам, пока под сайт не выучен свой рецепт. */
 const phases: Record<RecheckPresets['phase'], string> = {
-  disabled: 'выключен', idle: 'ждёт следующего круга', dns: 'узнаёт адреса', sites: 'проверяет сайты',
+  disabled: 'выключен', idle: 'ждёт следующего круга', dns: 'узнаёт адреса', sites: 'проверяет сайты', cdn: 'проверяет хостинги и CDN',
   youtube: 'проверяет YouTube', 'quic-sites': 'проверяет сайты по QUIC', 'quic-youtube': 'проверяет YouTube по QUIC',
 }
-function Score({ label, s }: { label: string; s: RecheckPresetScore | null }) {
+/* Счёт линии. С ReCheck 0.3.4 хосты делятся на три кучки: открылись напрямую (контроль, вроде госуслуг),
+ * не открылись ничем (скорее блокировка по IP) и остальные — только по ним считается рецепт. У 0.3.3
+ * этих чисел нет (null), тогда остаётся прежняя строка «открылось X из Y». */
+function Score({ label, s }: { label: string; s: RecheckPresetScore | null | undefined }) {
   const fresh = !!s?.at
-  const value = !fresh ? 'ещё не проверялось' : s!.name === 'direct' ? 'обход не нужен' : s!.name ?? 'ни один рецепт не помог'
-  const tone = !fresh ? 'idle' : s!.name === 'direct' ? 'idle' : s!.name ? 'ok' : 'warn'
-  return <Row label={label} hint={fresh ? [`открылось ${s!.ok} из ${s!.total}`, when(s!.at)].join(' · ') : undefined}>
-    <span class="sr-rc-site"><State tone={tone} text={value} /></span>
+  if (!fresh || !s) return <Row label={label}><span class="sr-rc-site"><State tone="idle" text="ещё не проверялось" /></span></Row>
+  const split = s.direct != null
+  const all = split && s.hosts != null && s.direct === s.hosts
+  const helped = !!s.name && s.name !== 'direct' && s.ok > 0
+  const [tone, value] = s.no_bypass || all || (!split && s.name === 'direct') ? ['idle', 'обход не нужен']
+    : helped ? ['ok', s.name!]
+    : ['warn', 'ни один рецепт не помог']
+  const facts = split ? [
+    s.total ? `обход открыл ${s.ok} из ${s.total}` : '',
+    s.direct ? `напрямую ${s.direct}` : '',
+    s.dead ? `не открываются ничем ${s.dead}` : '',
+    s.freeze_checked === false ? 'заморозку не проверял' : '',
+  ] : [`открылось ${s.ok} из ${s.total}`]
+  return <Row label={label} hint={[...facts, when(s.at)].filter(Boolean).join(' · ')}>
+    <span class="sr-rc-site"><State tone={tone as 'ok' | 'warn' | 'idle'} text={value} /></span>
   </Row>
 }
 function Presets({ p }: { p: RecheckPresets }) {
   const off = p.phase === 'disabled'
-  return <Block title="Пресеты" note={off ? undefined : 'Для новых сайтов, пока под них не выучен свой рецепт'}
+  return <Block title="Пресеты" note={off ? undefined : 'Для новых сайтов, пока под них не выучен свой рецепт. Сайты, открывающиеся напрямую, и недоступные ничем в счёт не идут'}
     actions={<State tone={off ? 'idle' : p.running ? 'warn' : 'ok'} text={`подбор ${phases[p.phase]}`} />}>
     {off ? <p class="sr-small sr-muted">Фоновый подбор выключен в настройках ниже.</p>
       : <div class="sr-rc-list">
         <Score label="Сайты" s={p.sites} />
+        {p.cdn !== undefined && <Score label="Хостинги и CDN" s={p.cdn} />}
         <Score label="YouTube" s={p.youtube} />
         {p.quic && <><Score label="Сайты · QUIC" s={p.quic.sites} /><Score label="YouTube · QUIC" s={p.quic.youtube} /></>}
       </div>}
