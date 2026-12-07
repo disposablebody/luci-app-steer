@@ -44,6 +44,7 @@ export default function Settings() {
           <Engine />
           <Lists />
           <RawSpec />
+          <ZmUndo />
           <Block title="SteerUI">
             <div class="sr-kv"><span>Версия панели</span><b>{pkg.version}</b></div>
             <div class="sr-kv"><span>Режим</span><b>{st.state?.mode === 'write' ? 'изменения разрешены' : 'только просмотр'}</b></div>
@@ -52,6 +53,36 @@ export default function Settings() {
         </div>
       </div>
     </Page>
+  )
+}
+
+/* ── Возврат к ZapretManager: виден, только пока есть копия с переноса и панель её не перезаписала ── */
+function ZmUndo() {
+  const [backup, setBackup] = useState<string | null>(null)
+  const [ask, setAsk] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => { rpc.zmMigrateScan().then((s) => setBackup(s.undo), () => {}) }, [])
+  if (!backup || !canWrite()) return null
+  const undo = async () => {
+    setAsk(false); setBusy(true); setErr('')
+    try { await rpc.zmMigrateUndo(backup, true); await load() } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    setBusy(false)
+  }
+  return (
+    <Block title="Перенос из ZapretManager" note="Конфигурацию перенесли из ZapretManager. Её прежний вид сохранён, вернуть его можно, пока настройки не меняли в панели">
+      {err && <div class="sr-callout bad" style={{ marginBottom: 10 }}>{err}</div>}
+      <Btn sm kind="ghost" disabled={busy} onClick={() => setAsk(true)}>Вернуть настройки ZapretManager</Btn>
+      {ask && (
+        <Modal title="Вернуть настройки ZapretManager?" onClose={() => setAsk(false)}>
+          <p style={{ fontSize: 13, margin: '0 0 16px' }}>Steer снова будет работать по конфигурации ZapretManager, а панель перейдёт в просмотр. Steer перезапустится, соединения прервутся на несколько секунд</p>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <Btn kind="ghost" onClick={() => setAsk(false)}>Отмена</Btn>
+            <Btn kind="danger" onClick={() => void undo()}>Вернуть</Btn>
+          </div>
+        </Modal>
+      )}
+    </Block>
   )
 }
 
