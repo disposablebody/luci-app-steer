@@ -15,6 +15,7 @@ import Telegram from './sections/Telegram'
 import { CoreInstall } from './ui/CoreInstall'
 import Warp from './sections/Warp'
 import Settings from './sections/Settings'
+import ZmMigrate from './sections/ZmMigrate'
 
 export type SectionId = 'rules' | 'devices' | 'dns' | 'recheck' | 'telegram' | 'warp' | 'settings'
 const SECTIONS: { id: SectionId; label: string; short: string; icon: string }[] = [
@@ -98,7 +99,7 @@ export default function App() {
       </aside>
 
       <main class="sr-main">
-        {st.state && st.state.mode !== 'write' && !noCore && (
+        {st.state && st.state.mode !== 'write' && st.state.mode !== 'migrate_zm' && !noCore && (
           <div class="sr-callout" style={{ marginBottom: 16 }}>
             <b>Только просмотр.</b> {READONLY[st.state.mode] ?? ''} {st.state.reasons.join(' ')}
           </div>
@@ -106,7 +107,7 @@ export default function App() {
         {st.loading ? <div class="sr-empty"><Spin /></div>
           : st.loadError ? (
             <div class="sr-callout bad">Не удалось прочитать состояние steer: {st.loadError} <Btn sm onClick={() => void load()}>Повторить</Btn></div>
-          ) : noCore ? <CoreInstall /> : (
+          ) : noCore ? <CoreInstall /> : st.state?.mode === 'migrate_zm' ? <ZmMigrate /> : (
             <div key={`${section}:${again}`}>
               {section === 'rules' && <Rules view={view} setView={setView} />}
               {section === 'devices' && <Devices />}

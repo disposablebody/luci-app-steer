@@ -30,6 +30,9 @@ const spec: Spec = {
 let rev = 1
 const plugins: Record<string, string> = { warpbox: '1.6.0', tgws: '2.3.0', vless: '2.3.0', awg: '2.3.0', net1: '1.5.0' }
 const fresh = new URLSearchParams(location.search).get('core') === 'absent'
+/* ?zm=1 — Steer настроен из ZapretManager: мастер переноса; ?zm=fail — ядро отказало предпросмотру. */
+const zmParam = new URLSearchParams(location.search).get('zm')
+let zmPending = !!zmParam
 let coreInstalled = !fresh
 const coreVersion = fresh ? '2.4.1' : '2.3.1'
 let coreJob: CoreStatus['job']
@@ -172,7 +175,7 @@ export const bridge: Bridge = {
   },
   recheck_catalog: async (a) => rcAbsent() ? rcMissing : plugins.recheck ? rcUnsupported : { ok: true, scope: a?.scope, provider_hint: a?.label === 'Демо',
     families: a?.scope === 'UDP' ? ['quic-fake'] : ['split', 'disorder'], first_base_recipe: 1, first_base_source: a?.label === 'Демо' ? 'provider' : 'global', revision: 'd2bdf67fec93b57bd726c77da4d6bb64c654ffca' },
-  state: async () => fresh ? {
+  state: async () => zmPending ? { ok: true, mode: 'migrate_zm', reasons: [], rev: null, spec: null, core: { version: '2.4.8', running: true, enabled: true }, plugins: {}, plugins_available: [], kinds: [] } : fresh ? {
     ok:true, mode:coreInstalled ? 'write' : 'no_core', reasons:coreInstalled ? [] : ['Клиент Steer не установлен.'],
     rev:coreInstalled ? (firstApply ? 'absent' : `sha256:${rev}`) : null, spec:coreInstalled ? structuredClone(freshSpec) : null,
     core:{ version:coreInstalled ? coreVersion : null, running:coreInstalled && !firstApply, enabled:coreInstalled }, plugins:{}, plugins_available:[], kinds:coreInstalled ? ['direct','block','interface','group'] : [],
@@ -209,6 +212,22 @@ export const bridge: Bridge = {
   },
   fetch_lists: async () => { await wait(800); return { ok: true, updated: 3, failed: [] } },
   engine: async () => ({ ok: true, running: true }),
+  zm_migrate_scan: async () => ({ ok: true, source: 'zm', detected: true, spec_version: 2, zm_version: '26.12.6', core_version: '2.4.8', blocked: null, undo: null,
+    outputs: [{ id: 'zm_warp', kind: 'interface', device: 'zmwarp', warp: true, protocol: null, subscription: null, members: 0, on_fail: 'direct' },
+      { id: 'zm_vpn', kind: 'group', device: null, warp: false, protocol: 'vless', subscription: 'url', members: 3, on_fail: null }],
+    sections: [{ id: 's1', kind: 'warp', selected: 6, devices: 0, effective_rules: 6, inventory_only: 0 }, { id: 's2', kind: 'vpn', selected: 3, devices: 2, effective_rules: 4, inventory_only: 1 }],
+    rules: { total: 11, scoped: 4, all: 0, direct: 1 }, clients: 2, lists: { service: 9, exclude: 1, custom: 1 }, lan: { devices: 1, extra: 1 },
+    policies: { dns_rules: 3, realip_rules: 1, ttl_min: 300, torrent: { direct: 1 }, quic: { block: 1 } },
+    jobs: { autorestart: true, warp_repair: false, subscriptions: true, ping: false, lists: true, hotplug: true } }),
+  zm_migrate_preview: async () => zmParam === 'fail' ? { ok: true, check: 'failed', plan: null, running_before: true, items: [], warnings: [] } : ({ ok: true, check: 'passed', plan: 'p1', running_before: true,
+    items: [{ kind: 'output', id: 'warp', status: 'changed', code: 'netifd_unchanged' }, { kind: 'output', id: 'vpn', status: 'changed', code: 'subscription_cache' },
+      { kind: 'list', id: 'cat_youtube', status: 'changed', code: 'catalog' }, { kind: 'list', id: 'user_rutracker', status: 'changed', code: 'local_copy' },
+      { kind: 'rule', id: 'rules', status: 'changed', code: 'ordered_rules' }, { kind: 'configuration', id: 'lan', status: 'kept', code: 'lan_devices' },
+      { kind: 'configuration', id: 'policies', status: 'kept', code: 'effective_policies' }, { kind: 'configuration', id: 'zm', status: 'skipped', code: 'zm_automation' },
+      { kind: 'configuration', id: 'selections', status: 'skipped', code: 'zm_selection_state' }],
+    warnings: ['no_zm_actions', 'restart', 'local_lists_snapshot', 'zm_tasks_unchanged', 'undo_guard'] }),
+  zm_migrate_apply: async () => { await new Promise((r) => setTimeout(r, 800)); zmPending = false; return { ok: true, backup: 'zm-1796650000-a1b2c3d4e5f6', rev: `sha256:${rev}`, running: true } },
+  zm_migrate_undo: async () => { zmPending = true; return { ok: true, backup: 'zm-1796650000-a1b2c3d4e5f6', running: true } },
   subs: async () => ({ ok: true, items: [{ path: 'sub/stresskvn', outputs: ['nl'], known: true, host: 'panel.example.net/…', every: subEvery, at: Math.floor(Date.now() / 1000) - 3 * 3600, ok: true, nodes: 6 }] }),
   sub_set: async (a) => { subEvery = Number(a?.every ?? 0); return { ok: true } },
   sub_refresh: async () => ({ ok: true, changed: false, nodes: 6 }),
