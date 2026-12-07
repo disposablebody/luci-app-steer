@@ -149,8 +149,8 @@ export default function Dns() {
             {str(dns.mode) !== 'realip' && <Row2 label="Трассировка видит настоящие узлы" hint="traceroute к сайту под правилом показывает путь, а не один временный адрес">
               <Switch on={dns.traceroute_hops === true} disabled={!w} label="Трассировка" onChange={(v) => set('traceroute_hops', v || undefined)} />
             </Row2>}
-            <Row2 label="Клиенты mesh-узлов" hint="Учитывать устройства за другими точками доступа">
-              <Switch on={!!dns.mesh_clients} disabled={!w} label="mesh" onChange={(v) => set('mesh_clients', v || undefined)} />
+            <Row2 label="Клиенты Tailscale и ZeroTier" hint="Устройства в tailnet, в том числе телефон через exit-node, идут по правилам как домашние">
+              <Switch on={!!dns.mesh_clients} disabled={!w} label="Клиенты Tailscale и ZeroTier" onChange={(v) => set('mesh_clients', v || undefined)} />
             </Row2>
           </div>
         </Block>
