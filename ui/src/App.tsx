@@ -108,7 +108,7 @@ export default function App() {
           : st.loadError ? (
             <div class="sr-callout bad">Не удалось прочитать состояние steer: {st.loadError} <Btn sm onClick={() => void load()}>Повторить</Btn></div>
           ) : noCore ? <CoreInstall /> : st.state?.mode === 'migrate_zm' ? <ZmMigrate /> : (
-            <div key={`${section}:${again}`}>
+            <div class="sr-view" key={`${section}:${again}`}>
               {section === 'rules' && <Rules view={view} setView={setView} />}
               {section === 'devices' && <Devices />}
               {section === 'dns' && <Dns />}

@@ -716,3 +716,55 @@ button.sr-svc:disabled { cursor: default; }
 .sr-logo-hit.is-checking { animation: sr-logo-turn 0.9s ease-in-out; }
 @keyframes sr-logo-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sr-logo-hit.is-checking { animation: none; } }
+
+/* 10. Пружина в духе iOS: только transform и opacity (композитор, без перерасчёта раскладки), коротко.
+ * Кривые: --sr-spring — «лист» iOS, быстро стартует и мягко садится; --sr-bounce — лёгкий перелёт для
+ * ручек переключателей и бегунка сегментов. Всё гасится при prefers-reduced-motion. */
+.sr { --sr-spring: cubic-bezier(0.32, 0.72, 0, 1); --sr-bounce: cubic-bezier(0.34, 1.3, 0.64, 1); }
+
+/* Смена раздела: содержимое всплывает на 6 px */
+.sr .sr-view { animation: sr-view-in 240ms var(--sr-spring) both; }
+@keyframes sr-view-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* Окно: подложка проявляется, само окно чуть вырастает к месту */
+.sr .sr-modal-wrap { animation: sr-fade-in 180ms ease-out both; }
+.sr .sr-modal { animation: sr-modal-in 300ms var(--sr-spring) both; transform-origin: 50% 0; }
+@keyframes sr-fade-in { from { opacity: 0; } }
+@keyframes sr-modal-in { from { opacity: 0; transform: translateY(8px) scale(0.965); } }
+
+/* Плашка «Изменено»: выезжает снизу */
+.sr .sr-changes { animation: sr-changes-in 340ms var(--sr-spring) both; }
+@keyframes sr-changes-in { from { opacity: 0; transform: translate(-50%, 18px) scale(0.98); } }
+
+/* Нажатие: кнопки, плитки и пункты меню чуть проседают и пружинят обратно */
+.sr .sr-btn, .sr .sr-nav-item, .sr .sr-tile, .sr .sr-svc, .sr .sr-chip, .sr .sr-icon-btn, .sr .sr-tabbar button {
+  transition: background-color 150ms var(--sr-spring), border-color 150ms var(--sr-spring), color 150ms var(--sr-spring), transform 220ms var(--sr-bounce); }
+.sr .sr-btn:active:not(:disabled), .sr .sr-icon-btn:active:not(:disabled) { transform: scale(0.96); transition-duration: 150ms, 150ms, 150ms, 80ms; }
+.sr .sr-nav-item:active, .sr .sr-tabbar button:active { transform: scale(0.98); transition-duration: 150ms, 150ms, 150ms, 80ms; }
+.sr .sr-tile:active, .sr .sr-svc:active, .sr .sr-chip:active { transform: scale(0.985); transition-duration: 150ms, 150ms, 150ms, 80ms; }
+
+/* Переключатель: ручка едет с лёгким перелётом и, как в iOS, вытягивается, пока палец на ней */
+.sr .sr-switch { transition: background-color 220ms var(--sr-spring), border-color 220ms var(--sr-spring); }
+.sr .sr-switch::after { transition: transform 300ms var(--sr-bounce), width 200ms var(--sr-spring), background-color 200ms; }
+.sr .sr-switch:active:not(:disabled)::after { width: 20px; }
+.sr .sr-switch[aria-checked=true]:active:not(:disabled)::after { transform: translateX(12px); }
+
+/* Сегменты: выбранное отмечает один бегунок, он переезжает к новому пункту (см. Seg в ui/kit.tsx) */
+.sr .sr-seg.has-thumb { position: relative; isolation: isolate; }
+.sr .sr-seg.has-thumb button[aria-pressed=true] { background: transparent; box-shadow: none; }
+.sr .sr-seg-thumb { position: absolute; left: 0; top: 0; z-index: -1; border-radius: 8px; pointer-events: none;
+  background: var(--sr-raised, var(--an-accent)); box-shadow: var(--sr-hairline-hi, none), 0 0 0 1px var(--an-glass-border);
+  transition: transform 320ms var(--sr-bounce), width 320ms var(--sr-spring), height 320ms var(--sr-spring); }
+.sr .sr-seg-thumb.is-first { transition: none; }
+
+/* Раскрывающиеся блоки: содержимое проявляется */
+.sr .sr-details[open] > :not(summary) { animation: sr-view-in 220ms var(--sr-spring) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sr .sr-view, .sr .sr-modal-wrap, .sr .sr-modal, .sr .sr-changes, .sr .sr-details[open] > :not(summary) { animation: none; }
+  .sr .sr-btn, .sr .sr-nav-item, .sr .sr-tile, .sr .sr-svc, .sr .sr-chip, .sr .sr-icon-btn, .sr .sr-tabbar button,
+  .sr .sr-switch, .sr .sr-switch::after, .sr .sr-seg-thumb { transition: none; }
+  .sr .sr-btn:active, .sr .sr-icon-btn:active, .sr .sr-nav-item:active, .sr .sr-tabbar button:active, .sr .sr-tile:active, .sr .sr-svc:active, .sr .sr-chip:active { transform: none; }
+}
+.sr .sr-details > summary svg { transition: transform 260ms var(--sr-spring); }
+@media (prefers-reduced-motion: reduce) { .sr .sr-details > summary svg { transition: none; } }

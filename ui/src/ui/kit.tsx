@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX } from 'preact'
-import { useEffect } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { createPortal } from 'preact/compat'
 import { Icon } from '../icons'
 import { LOGOS } from '../logos'
@@ -39,8 +39,26 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
 }
 
 export function Seg<T extends string>({ value, options, onChange, full, disabled }: { value: T; options: { v: T; label: ComponentChildren }[]; onChange: (v: T) => void; full?: boolean; disabled?: boolean }) {
+  /* Бегунок под выбранным пунктом переезжает к новому выбору. Положение берём у самой кнопки (offset*),
+   * так что перенос сегментов на вторую строку и разная ширина подписей ему не мешают. Первое
+   * положение ставится без анимации, чтобы бегунок не прилетал из угла при открытии раздела. */
+  const box = useRef<HTMLDivElement>(null)
+  const [thumb, setThumb] = useState<{ x: number; y: number; w: number; h: number; first: boolean } | null>(null)
+  useLayoutEffect(() => {
+    const place = () => {
+      const b = box.current?.querySelector<HTMLButtonElement>('button[aria-pressed=true]')
+      if (!b) { setThumb(null); return }
+      setThumb((t) => ({ x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight, first: !t }))
+    }
+    place()
+    const ro = typeof ResizeObserver === 'function' && box.current ? new ResizeObserver(place) : null
+    if (ro && box.current) ro.observe(box.current)
+    return () => ro?.disconnect()
+  }, [value, options.length])
   return (
-    <div class={`sr-seg${full ? ' full' : ''}`} role="group">
+    <div ref={box} class={`sr-seg${full ? ' full' : ''}${thumb ? ' has-thumb' : ''}`} role="group">
+      {thumb && <span class={`sr-seg-thumb${thumb.first ? ' is-first' : ''}`} aria-hidden="true"
+        style={{ width: `${thumb.w}px`, height: `${thumb.h}px`, transform: `translate(${thumb.x}px, ${thumb.y}px)` }} />}
       {options.map((o) => <button type="button" key={o.v} aria-pressed={o.v === value} disabled={disabled} onClick={() => onChange(o.v)}>{o.label}</button>)}
     </div>
   )
