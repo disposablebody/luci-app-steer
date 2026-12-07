@@ -1,3 +1,4 @@
+etc/hotplug.d/iface/95-steer-ui
 etc/hotplug.d/net/95-steer-ui
 etc/init.d/steer-ui-firewall
 etc/rc.d/S99steer-ui-firewall

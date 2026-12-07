@@ -15,5 +15,9 @@ queue.close();
 if (!lock) exit(1);
 if (mode(p,source(p))[0]=='write') {
     const r=p.firewall();
-    if (r.code!==0) { warn(r.text || 'Не удалось обновить зону steer.\n'); exit(1); }
+    if (r.text) warn(r.text);
+    if (r.code!==0) {
+        if (!r.text) warn('Не удалось обновить зону steer.\n');
+        exit(1);
+    }
 }

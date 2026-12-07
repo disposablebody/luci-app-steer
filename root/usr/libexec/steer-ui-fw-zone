@@ -10,6 +10,7 @@ ifzone=firewall.steer_ui_ifzone
 iflan=firewall.steer_ui_iflan
 owner=luci-app-steer
 pending=$run/steer-ui-fw.reload
+members=/usr/share/steer-ui/fw-if-members.uc
 mode=${1:-sync}
 fail() { echo "steer-ui: $*" >&2; exit 1; }
 exec 9>"$run/steer-ui-fw.lock"
@@ -28,6 +29,11 @@ remove_pair() {
     if owned "$2" forwarding; then u delete "$2"; fi
     if owned "$1" zone; then u delete "$1"; fi
 }
+remove_mesh() {
+    for ref in $(sed -n 's/^\(firewall\.steer_ui_mesh_[A-Za-z0-9_]*\)=forwarding$/\1/p' "$tmp/show"); do
+        if [ ! -e "$tmp/$ref" ] && owned "$ref" forwarding; then u delete "$ref"; fi
+    done
+}
 setopt() { [ "$(get "$1")" = "$2" ] || u set "$1=$2"; }
 unsetopt() { if u get "$1" >/dev/null; then u delete "$1"; fi; }
 setlist() {
@@ -35,22 +41,31 @@ setlist() {
     unsetopt "$1"
     for value in $2; do u add_list "$1=$value"; done
 }
+configure_forward() {
+    if u get "$1" >/dev/null; then owned "$1" forwarding || fail "чужая секция $1"; fi
+    setopt "$1" forwarding
+    setopt "$1.type" "$owner"; setopt "$1.src" "$2"; setopt "$1.dest" "$3"
+    for opt in enabled family; do unsetopt "$1.$opt"; done
+}
 # zone section, forwarding section, name, IPv4 masq, networks, devices
 configure_pair() {
-    setopt "$1" zone; setopt "$2" forwarding
-    setopt "$1.type" "$owner"; setopt "$2.type" "$owner"
+    setopt "$1" zone; setopt "$1.type" "$owner"
     for opt in subnet masq6 enabled family; do unsetopt "$1.$opt"; done
-    for opt in enabled family; do unsetopt "$2.$opt"; done
     setopt "$1.name" "$3"; setopt "$1.input" REJECT; setopt "$1.output" ACCEPT
     setopt "$1.forward" REJECT; setopt "$1.masq" "$4"; setopt "$1.mtu_fix" 1
-    setopt "$2.src" lan; setopt "$2.dest" "$3"
+    configure_forward "$2" lan "$3"
     setlist "$1.network" "$5"; setlist "$1.device" "$6"
 }
+# -X prints true section ids, including those of anonymous zones.
+u -X show firewall >"$tmp/show"
 case "$mode" in
 remove)
+    remove_mesh
     remove_pair "$ifzone" "$iflan"
     remove_pair "$zone" "$forward";;
 sync)
+    steer spec source --json --spec /etc/steer/spec.yaml >"$tmp/spec" 2>/dev/null || fail 'не удалось прочитать спеку'
+    mesh=$(ucode "$members" "$tmp" spec 2>/dev/null) || fail 'не удалось прочитать dns.mesh_clients'
     # Never infer ownership from netifd, the hotplug event, or an interface prefix.
     # direct/block have no device; a group can only repeat a member's device.
     # Subtract netifd devices by exact name, including interface outputs with obfs.
@@ -66,23 +81,29 @@ sync)
         section=${pair%:*}; kind=${pair#*:}
         if u get "$section" >/dev/null; then owned "$section" "$kind" || fail "чужая секция $section"; fi
     done
-    # -X prints true section ids, including those of anonymous zones.
-    u -X show firewall >"$tmp/show"
     cp "$tmp/sorted" "$tmp/covered-devices"; : >"$tmp/covered-networks"
+    : >"$tmp/zones"
     for ref in $(sed -n 's/^\(firewall\.[A-Za-z0-9_]*\)=zone$/\1/p' "$tmp/show"); do
         name=$(get "$ref.name")
         [ "$ref" = "$zone" ] || [ "$name" != steer ] || fail 'имя зоны steer уже занято'
         [ "$ref" = "$ifzone" ] || [ "$name" != steer_if ] || fail 'имя зоны steer_if уже занято'
         # Our old memberships are about to be replaced, not evidence of coverage.
-        [ "$ref" != "$zone" ] && [ "$ref" != "$ifzone" ] && [ -s "$tmp/netifd" ] || continue
-        printf '%s\n' "$(get "$ref.network")" >>"$tmp/covered-networks"
-        printf '%s\n' "$(get "$ref.device")" "$(get "$ref.subnet")" >>"$tmp/covered-devices"
+        [ "$ref" != "$zone" ] && [ "$ref" != "$ifzone" ] || continue
+        [ "$mesh" = true ] || [ -s "$tmp/netifd" ] || continue
+        networks=$(get "$ref.network"); selectors=$(get "$ref.device")
+        printf '%s\n' "$networks" >>"$tmp/covered-networks"
+        printf '%s\n' "$selectors" "$(get "$ref.subnet")" >>"$tmp/covered-devices"
+        if [ "$mesh" = true ]; then
+            case "$(u get "$ref.enabled" || printf '1')" in
+                1|on|true|yes) printf '%s\0' "$name" "$networks" "$selectors" >>"$tmp/zones";;
+            esac
+        fi
     done
-    ifnetworks=; ifdevices=
-    if [ -s "$tmp/netifd" ]; then
+    ifnetworks=; ifdevices=; : >"$tmp/mesh"
+    if [ "$mesh" = true ] || [ -s "$tmp/netifd" ]; then
         ubus call network.interface dump >"$tmp/dump" || fail 'не удалось прочитать интерфейсы netifd'
-        ucode /usr/share/steer-ui/fw-if-members.uc "$tmp" >"$tmp/members" || fail 'не удалось сопоставить интерфейсы netifd'
-        { read -r ifnetworks; read -r ifdevices; } <"$tmp/members"
+        ucode "$members" "$tmp" "$mesh" /sys/class/net >"$tmp/members" || fail 'не удалось сопоставить интерфейсы netifd'
+        { read -r ifnetworks; read -r ifdevices; cat >"$tmp/mesh"; } <"$tmp/members"
     fi
     if [ -n "$devices" ] || owned "$zone" zone || owned "$forward" forwarding; then
         configure_pair "$zone" "$forward" steer 0 '' "$devices"
@@ -91,7 +112,17 @@ sync)
         configure_pair "$ifzone" "$iflan" steer_if 1 "$ifnetworks" "$ifdevices"
     else
         remove_pair "$ifzone" "$iflan"
-    fi;;
+    fi
+    while read -r id name; do
+        for dest in steer steer_if; do
+            target=$zone; [ "$dest" != steer_if ] || target=$ifzone
+            owned "$target" zone || continue
+            ref=firewall.steer_ui_mesh_${dest}_${id}
+            configure_forward "$ref" "$name" "$dest"
+            : >"$tmp/$ref"
+        done
+    done <"$tmp/mesh"
+    remove_mesh;;
 *) exit 2;;
 esac
 changes=$(u changes firewall)

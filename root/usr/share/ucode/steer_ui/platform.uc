@@ -160,7 +160,7 @@ export function adapter(opts) {
         },
         residue:()=>fs.lstat('/usr/libexec/rpcd/splify2')!=null,
         packages:()=>fs.stat('/usr/bin/apk') || fs.stat('/lib/apk/db/installed') ? {installed:apk_state()} : {opkg:local_text('/usr/lib/opkg/status')},
-        firewall:()=>run(['/usr/libexec/steer-ui-fw-zone'],null,30),
+        firewall:()=>run(['/usr/libexec/steer-ui-fw-zone'],null,30,false,'stderr'),
         lock:wait=>{
             const path=target('steer-ui.lock');
             if (!path || (fs.lstat(path)?.nlink ?? 1)!=1) return null;

@@ -5,7 +5,7 @@ repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 export UCI_BIN=${UCI_BIN:-$(command -v uci)}
 [[ -x $UCI_BIN ]] || { echo 'Set UCI_BIN to a host uci executable' >&2; exit 1; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-export work; mkdir "$work"/{bin,config,delta,run}
+export work; mkdir "$work"/{bin,config,delta,run,links}
 cat > "$work/bin/uci" <<'SH'
 #!/bin/sh
 case " $* " in *" commit firewall "*) echo commit >> "$work/commits";; esac
@@ -24,12 +24,16 @@ SH
 cat > "$work/bin/steer" <<'SH'
 #!/bin/sh
 set -eu
+if [ "$*" = 'spec source --json --spec /etc/steer/spec.yaml' ]; then
+    cat "$work/spec.json"; exit
+fi
 [ "$1 $2 $3 $4" = 'outputs --spec /etc/steer/spec.yaml --devices' ]
 shift 4
 case "$*" in '') cat "$work/all";; '--kind interface') cat "$work/netifd";; *) exit 2;; esac
 SH
 chmod +x "$work/bin/"*; export PATH="$work/bin:$PATH"
 sed -e "s|^run=/var/run|run=$work/run|" -e "s|/etc/config/firewall|$work/config/firewall|g" \
+    -e "s|/sys/class/net|$work/links|" \
     -e "s|/usr/share/steer-ui/fw-if-members.uc|$repo/root/usr/share/steer-ui/fw-if-members.uc|" \
     "$repo/root/usr/libexec/steer-ui-fw-zone" > "$work/helper"
 zone() { sh "$work/helper" "$@"; }
@@ -49,6 +53,7 @@ config forwarding
     option dest 'wan'
 UCI
 orig=$(uci show firewall); touch "$work/"{all,netifd,reloads,commits}
+echo '{"version":2}' > "$work/spec.json"
 iz=firewall.steer_ui_ifzone; il=firewall.steer_ui_iflan
 cat > "$work/dump" <<'JSON'
 {"interface":[{"interface":"lan","device":"br-lan"},
@@ -110,4 +115,73 @@ for collision in "$iz" "$il" name; do
     uci commit firewall; foreign=$(uci show firewall); refused zone; zone remove
     [[ $(uci show firewall) = "$foreign" ]]; uci delete "$ref"; uci commit firewall
 done
-echo 'firewall: inventory, lock, idempotency, pending edits, reload retry, ownership and uninstall: OK'
+
+# Mesh in LAN needs no extra forwarding. Discover raw devices even without netifd.
+echo '{"version":2,"dns":{"mesh_clients":true}}' > "$work/spec.json"
+touch "$work/links/tailscale0"
+printf '%s\n' awg0 > "$work/netifd"; printf '%s\n' awg0 warp.1 > "$work/all"
+mesh_refs() { uci -X show firewall | sed -n 's/^\(firewall\.steer_ui_mesh_.*\)\.type=.luci-app-steer.$/\1/p'; }
+uci add_list firewall.home.device=tailscale0; uci commit firewall
+zone 2>"$work/warnings"; [[ ! -s $work/warnings && -z $(mesh_refs) ]]
+[[ $(uci get "$f.src") = lan && $(uci get "$il.src") = lan ]]
+
+# A separate explicit zone and an anonymous zone with a logical netifd network.
+uci del_list firewall.home.device=tailscale0; uci commit firewall
+cat >> "$work/config/firewall" <<'UCI'
+config zone 'ts'
+    option name 'tailscale'
+    list device 'tailscale*'
+config zone
+    option name 'mesh-zt'
+    list network 'zt_net'
+config zone 'negated'
+    option name 'ignored'
+    list device '!zt*'
+config zone 'disabled'
+    option name 'disabled'
+    option enabled '0'
+    list device 'zt-unzoned'
+config forwarding 'steer_ui_mesh_foreign'
+    option src 'tailscale'
+    option dest 'steer'
+    option enabled '0'
+UCI
+cat > "$work/dump" <<'JSON'
+{"interface":[{"interface":"finka","l3_device":"awg0"},
+              {"interface":"zt_net","device":"eth1","l3_device":"zt123"},
+              {"interface":"unrelated","device":"zt-unzoned","l3_device":"eth2"}]}
+JSON
+touch "$work/links/zt-unzoned"
+zone 2>"$work/warnings"
+[[ $(cat "$work/warnings") = *zt-unzoned* && $(cat "$work/warnings") != *tailscale0* ]]
+pairs() {
+    for ref in $(mesh_refs); do echo "$(uci get "$ref.src") → $(uci get "$ref.dest")"; done | sort
+}
+[[ $(pairs) = $'mesh-zt → steer\nmesh-zt → steer_if\ntailscale → steer\ntailscale → steer_if' ]]
+refs=$(mesh_refs); commits=$(wc -l < "$work/commits")
+zone 2>"$work/warnings"; [[ $(mesh_refs) = "$refs" && $(wc -l < "$work/commits") = "$commits" ]]
+# Keep only the forwarding whose destination still exists.
+: > "$work/netifd"; echo warp.1 > "$work/all"; zone 2>"$work/warnings"
+[[ $(pairs) = $'mesh-zt → steer\ntailscale → steer' ]]
+# Move the logical network into LAN while the link survives; drop its old forwarding.
+uci del_list 'firewall.@zone[-3].network=zt_net'; uci add_list firewall.home.network=zt_net; uci commit firewall
+zone 2>"$work/warnings"; [[ $(pairs) = 'tailscale → steer' && $(cat "$work/warnings") != *zt123* ]]
+echo '{"dns":{"mesh_clients":"false"}}' > "$work/spec.json"; refused zone
+[[ $(pairs) = 'tailscale → steer' ]]
+echo '{"dns":{"mesh_clients":false}}' > "$work/spec.json"; zone 2>"$work/warnings"
+[[ -z $(mesh_refs) && ! -s $work/warnings && $(uci get firewall.steer_ui_mesh_foreign.enabled) = 0 ]]
+
+# A generated ID collision is atomic and never adopted (even with the right kind).
+echo '{"dns":{"mesh_clients":true}}' > "$work/spec.json"
+collision=firewall.steer_ui_mesh_steer_7461696c7363616c65
+uci set "$collision=forwarding"; uci set "$collision.src=lan"; uci commit firewall
+foreign=$(uci show firewall); refused zone; [[ $(uci show firewall) = "$foreign" ]]
+uci delete "$collision"; uci commit firewall; zone 2>"$work/warnings"
+[[ $(pairs) = 'tailscale → steer' ]]
+# The embedded uninstall body must work after helper, CLI, and netifd are gone.
+{ echo 'set -- remove'; cat "$work/helper"; } > "$work/postrm"
+rm "$work/helper" "$work/bin/steer" "$work/bin/ubus"
+sh "$work/postrm"; sh "$work/postrm"
+[[ -z $(mesh_refs) && $(uci get firewall.steer_ui_mesh_foreign.enabled) = 0 ]]
+refused uci -q get "$z"; refused uci -q get "$iz"
+echo 'firewall: inventory, lock, idempotency, pending edits, reload retry, ownership, mesh and uninstall: OK'

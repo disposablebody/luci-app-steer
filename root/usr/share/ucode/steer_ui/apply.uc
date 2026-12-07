@@ -230,7 +230,8 @@ export function apply(p,a) {
         tx.clean();
         if (result?.ok) {
             const fw=p.firewall();
-            if (fw.code!==0) result.warn=join('\n',filter([result.warn,'Спека сохранена, но зона steer не синхронизирована.',substr(fw.text || '',0,512)],s=>!!s));
+            const text=trim(fw.text ?? '');
+            if (fw.code!==0 || text) result.warn=join('\n',filter([result.warn,fw.code!==0 ? 'Спека сохранена, но зона steer не синхронизирована.' : null,substr(text,0,512)],s=>!!s));
         }
         return result;
     });

@@ -37,5 +37,15 @@ assert(syncs==0); r=call({}); assert(syncs==1 && index(r.warn,'fw4 busy')>=0); a
 const body=fs.readfile(spec), tree=json(body); assert(index(body,'123456789012345678901.2300')>=0 && 'null' in tree.other);
 assert(tree.rules[0].c==3 && tree.rules[1].enabled===false && !('b' in tree.rules[2]));
 assert(fs.readfile(base+'/lists/user/a.lst')=='domains' && fs.readfile(base+'/sub/nl')=='SRSfixture');
+for (let enabled in [true,false]) {
+    p.firewall=()=>{
+        syncs++;
+        assert(json(fs.readfile(spec)).dns.mesh_clients===enabled && !fs.stat(base+'/.steer-ui-pending'));
+        return {code:0,text:enabled ? 'mesh-интерфейс tailscale0 вне зоны\n' : ''};
+    };
+    r=call({rev:p.rev(),patch:[{op:'set',path:['dns'],value:{mesh_clients:enabled}}],files:[]});
+    assert(r.ok && r.warn===(enabled ? 'mesh-интерфейс tailscale0 вне зоны' : null),r);
+}
+assert(syncs==3);
 save(base+'/lost-apply','true'); r=call({rev:p.rev(),patch:[],files:[{path:'awg/key',text:big}]}); assert(r.code=='unknown' && fs.stat(base+'/.steer-ui-pending') && m.state().mode=='readonly_unverified',r);
 print('RPC apply: patch, conflict, readonly, lock, unchanged check failure, rollback, retained unknown outcome, file policy and limits: OK\n');

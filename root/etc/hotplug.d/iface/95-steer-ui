@@ -1,0 +1,4 @@
+# netifd may publish the logical network after the device's net event.
+case "$ACTION" in
+    ifup|ifdown|ifupdate) /usr/libexec/steer-ui-fw-sync || logger -t steer-ui 'Не удалось синхронизировать зону по событию iface';;
+esac
