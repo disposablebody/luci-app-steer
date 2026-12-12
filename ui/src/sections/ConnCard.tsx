@@ -186,11 +186,13 @@ export function ConnCard({ name, o, live, used, names, onOpen }: { name: string;
       </div>
       <div class="sr-conn2-facts">{str(o.kind) === 'tunnel' && <VariantsBadge name={name} o={o} />}{facts(name, o, live).map((x) => <span key={x}>{x}</span>)}</div>
       <div class="sr-conn2-traffic">
-        {r.some((x) => x.down >= 1 || x.up >= 1) ? <Spark data={r} tone={s.tone} /> : <span class="sr-conn2-idle">нет трафика</span>}
-        <div class="sr-conn2-rate">
-          <span>↓ <b>{rate(now.down)}</b></span>
-          <span class="sr-muted">↑ {rate(now.up)}</span>
-        </div>
+        {r.some((x) => x.down >= 1 || x.up >= 1) ? <>
+          <Spark data={r} tone={s.tone} />
+          <div class="sr-conn2-rate">
+            <span>↓ <b>{rate(now.down)}</b></span>
+            <span class="sr-muted">↑ {rate(now.up)}</span>
+          </div>
+        </> : <span class="sr-conn2-idle">нет трафика</span>}
       </div>
       <div class="sr-tile-foot">
         <State tone={s.tone} text={rtt ? `${s.text} · ${rtt} мс` : s.text} />

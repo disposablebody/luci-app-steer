@@ -312,7 +312,7 @@ function Slot({ m, selected, transport, disabled, allowed, onAct }: { m: Member;
       </div>
       <div class="sr-tile-foot">
         <State tone={ph[0] as never} text={m.rtt_ms != null ? `${ph[1]} · ${m.rtt_ms} мс` : ph[1]} />
-        {country && <span>сайты видят: {country}{m.exit_ip ? ` · ${m.exit_ip}` : ''}</span>}
+        {country && <span title={m.exit_ip ? `Адрес выхода ${m.exit_ip}` : undefined}>сайты видят {country}</span>}
       </div>
     </div>
   )
@@ -392,25 +392,27 @@ export function repairStep(row: RepairRow | undefined, max: number | undefined):
 /* Здоровый туннель — одна строка: «всё в порядке» и главное из последнего шага. Шаги раскрываются по нажатию.
    Туннель с проблемой показывает шаги сразу: там и объяснение, и что делать. */
 function MemberSteps({ title, steps, ico }: { title: string; steps: { tone: Tone; what: string; why?: string }[]; ico: Record<Tone, string> }) {
-  const healthy = steps.length > 0 && steps.every((x) => x.tone === 'ok')
+  const bad = steps.filter((x) => x.tone !== 'ok')
+  const good = steps.filter((x) => x.tone === 'ok')
   const [open, setOpen] = useState(false)
-  const list = (
-    <>{steps.map((x, i) => (
-      <div key={i} class={`sr-check sr-check-${x.tone}`}>
-        <span class="sr-check-ico"><Icon name={ico[x.tone]} size={16} /></span>
-        <div><div class="sr-check-what">{x.what}</div>{x.why && <div class="sr-check-why">{x.why}</div>}</div>
-      </div>
-    ))}</>
-  )
-  if (!healthy) return <div><div class="sr-steps-member">{title}</div>{list}</div>
-  const last = steps[steps.length - 1]
+  const list = (xs: typeof steps) => xs.map((x, i) => (
+    <div key={i} class={`sr-check sr-check-${x.tone}`}>
+      <span class="sr-check-ico"><Icon name={ico[x.tone]} size={16} /></span>
+      <div><div class="sr-check-what">{x.what}</div>{x.why && <div class="sr-check-why">{x.why}</div>}</div>
+    </div>
+  ))
+  const last = good[good.length - 1]
+  const tone = bad.some((x) => x.tone === 'bad') ? 'bad' : bad.length ? 'warn' : 'ok'
+  /* Свёрнутая строка: здоровый туннель целиком или исправные шаги проблемного. Проблемы видны всегда. */
   return (
     <div>
       <button type="button" class="sr-steps-sum" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span class="sr-dot ok" /><span class="sr-steps-sum-t">{title}</span><span class="sr-muted">в порядке{last.why ? ` · ${last.why}` : ''}</span>
-        <Icon name="chevron" size={16} />
+        <span class={`sr-dot ${tone}`} /><span class="sr-steps-sum-t">{title}</span>
+        <span class="sr-muted">{bad.length ? `${good.length ? `${good.length} ${good.length === 1 ? 'шаг' : good.length < 5 ? 'шага' : 'шагов'} в порядке` : ''}` : `в порядке${last?.why ? ` · ${last.why}` : ''}`}</span>
+        {good.length > 0 && <Icon name="chevron" size={16} />}
       </button>
-      {open && list}
+      {open && list(good)}
+      {list(bad)}
     </div>
   )
 }

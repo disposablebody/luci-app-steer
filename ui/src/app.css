@@ -242,7 +242,7 @@
 .sr .sr-steps-sum .sr-muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .sr .sr-steps-sum-t { font-weight: 500; flex: none; }
 .sr .sr-steps-sum > svg { margin-left: auto; flex: none; color: var(--an-text-muted); transition: transform .15s ease; }
-.sr .sr-steps-sum[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.sr .sr-steps-sum[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .sr .sr-steps-sum:focus-visible { outline: 2px solid var(--an-accent, currentColor); outline-offset: 2px; border-radius: 6px; }
 .sr .sr-nodes-note { display: grid; gap: 4px; }
 .sr .sr-nodes-note .sr-mono { white-space: pre-line; }
@@ -715,7 +715,9 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-updates { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .sr .sr-update { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border: 1px solid var(--an-glass-border); border-radius: 12px; background: var(--an-glass-field); }
 .sr .sr-update.bad { border-color: color-mix(in srgb, var(--an-danger) 40%, transparent); }
-.sr .sr-update-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.sr .sr-update-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+.sr .sr-update-row { display: flex; flex-direction: column; min-width: 0; }
+.sr .sr-update { margin-bottom: 8px; }
 .sr .sr-update-text b { font-size: 13px; font-weight: 500; }
 .sr .sr-update-text small { font-size: 12px; color: var(--an-text-secondary); overflow-wrap: anywhere; }
 .sr .sr-update.bad .sr-update-text small { color: var(--an-danger); }
@@ -785,3 +787,10 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-grid-2 { display: grid; gap: 12px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 600px) { .sr .sr-grid-2 { grid-template-columns: 1fr; } }
 .sr .sr-grid-2 .sr-field input::placeholder { font-family: inherit; }
+
+/* Полировка 2.5: служебные сведения карточек — тихий текст через «·», а не плашки, чтобы не спорить с кнопками.
+   Предупреждение (sr-warn-fact) остаётся цветным текстом: оно несёт смысл. */
+.sr .sr-conn2-facts { gap: 2px 12px; align-items: baseline; }
+.sr .sr-conn2-facts span, .sr .sr-conn2-facts .sr-proto, .sr .sr-conn2-facts .sr-variants-badge { padding: 0; border: 0; border-radius: 0; background: none; color: var(--an-text-muted); font-size: 12px; font-weight: 400; }
+.sr .sr-conn2-facts .sr-warn-fact { background: none; color: var(--an-warning-ink, #f59e0b); }
+.sr .sr-core { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 8px 12px; color: var(--an-text-secondary); font-size: 13px; }

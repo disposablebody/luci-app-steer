@@ -68,21 +68,24 @@ export function Updates() {
   if (st.ui?.available || job?.target === 'ui' || error?.target === 'ui' || done === 'ui')
     items.push({ target: 'ui', name: 'SteerUI', from: short(st.ui?.version), to: short(st.ui?.latest) })
   if (!items.length) return null
+  /* Одна карточка на все обновления и одна кнопка: сначала ядро (панель может требовать новее), потом панель. */
+  const next = items.find((u) => done !== u.target)
+  const bad = !!error
   return (
-    <div class="sr-updates">
-      {items.map((u) => {
-        const mine = job?.target === u.target, bad = error?.target === u.target, ok = done === u.target
-        return (
-          <div key={u.target} class={`sr-update${bad ? ' bad' : ''}`} role="status">
-            <div class="sr-update-text">
+    <div class={`sr-update${bad ? ' bad' : ''}`} role="status">
+      <div class="sr-update-text">
+        {items.map((u) => {
+          const mine = job?.target === u.target, err = error?.target === u.target, ok = done === u.target
+          return (
+            <div key={u.target} class="sr-update-row">
               <b>{ok ? `${u.name} обновлён` : `${u.name} ${u.to ?? ''}`}</b>
-              <small>{bad ? error!.text : mine ? step : ok ? (u.target === 'ui' ? 'Перезагружаю страницу…' : `Теперь ${u.to}`) : u.from ? `доступно, сейчас ${u.from}` : 'доступно обновление'}</small>
+              <small>{err ? error!.text : mine ? step : ok ? (u.target === 'ui' ? 'Перезагружаю страницу…' : `Теперь ${u.to}`) : u.from ? `сейчас ${u.from}` : 'доступно обновление'}</small>
             </div>
-            {!ok && <button type="button" class="sr-update-btn" disabled={!w || !!job} onClick={() => void run(u.target)}
-              title={w ? undefined : 'Нужен вход в LuCI с правом записи'}>{mine ? <span class="sr-spin" /> : bad ? 'Ещё раз' : 'Обновить'}</button>}
-          </div>
-        )
-      })}
+          )
+        })}
+      </div>
+      {next && <button type="button" class="sr-update-btn" disabled={!w || !!job} onClick={() => void run(next.target)}
+        title={w ? (items.length > 1 ? `Сначала ${next.name}` : undefined) : 'Нужен вход в LuCI с правом записи'}>{job ? <span class="sr-spin" /> : error?.target === next.target ? 'Ещё раз' : 'Обновить'}</button>}
     </div>
   )
 }

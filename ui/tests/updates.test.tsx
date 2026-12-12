@@ -4,14 +4,14 @@ import { rpc } from '../src/rpc'
 import * as store from '../src/store'
 import { Updates } from '../src/ui/Updates'
 
-test('Пилюли обновлений: видны только доступные, кнопка запускает задание и показывает итог', async () => {
+test('Карточка обновлений: видны только доступные, кнопка запускает задание и показывает итог', async () => {
   vi.spyOn(store, 'canWrite').mockReturnValue(true)
   vi.spyOn(store, 'load').mockResolvedValue(undefined as never)
   const status = vi.spyOn(rpc, 'updateStatus').mockResolvedValue({ core: { installed: true, version: '2.4.1', latest: '2.4.2', available: true }, ui: { version: '0.1.0-r27', latest: '0.1.0-r27', available: false }, job: null })
   const run = vi.spyOn(rpc, 'updateRun').mockResolvedValue({ job: 'j1' })
   vi.spyOn(rpc, 'pluginJob').mockResolvedValueOnce({ state: 'running', message: 'Обновляю плагины ядра…' }).mockResolvedValue({ state: 'done' })
   render(<Updates />)
-  await screen.findByText('steer 2.4.2'); await screen.findByText('доступно, сейчас 2.4.1')
+  await screen.findByText('steer 2.4.2'); await screen.findByText('сейчас 2.4.1')
   expect(screen.queryByText(/SteerUI/)).toBeNull()
   status.mockResolvedValue({ core: { installed: true, version: '2.4.2', latest: '2.4.2', available: false }, ui: { available: false }, job: null })
   fireEvent.click(screen.getByRole('button', { name: 'Обновить' }))

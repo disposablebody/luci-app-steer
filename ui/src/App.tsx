@@ -91,9 +91,10 @@ export default function App() {
             <a class="sr-nav-item" href="https://t.me/ssplify" target="_blank" rel="noopener noreferrer"><Icon name="chat" size={18} />Чат в Telegram</a>
             <a class="sr-nav-item" href="https://pay.cloudtips.ru/p/fb925110" target="_blank" rel="noopener noreferrer"><Icon name="heart" size={18} />Поддержать проект</a>
           </div>
-          <div class="sr-core an-glass">
-            <div class="sr-core-label">ядро</div>
-            <div>{noCore ? 'steer не установлен' : <>steer {core?.version ?? '—'} · {core ? (core.running ? 'работает' : 'остановлен') : '…'}</>}</div>
+          {/* Версия ядра уже в шапке рядом с логотипом. Здесь только лампа состояния. */}
+          <div class="sr-core">
+            <span class={`sr-dot ${noCore || (core && !core.running) ? 'bad' : core ? 'ok' : ''}`} />
+            <span>{noCore ? 'steer не установлен' : core ? (core.running ? 'ядро работает' : 'ядро остановлено') : 'ядро: проверяю'}</span>
           </div>
         </div>
       </aside>
