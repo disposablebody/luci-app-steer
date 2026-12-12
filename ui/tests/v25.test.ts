@@ -19,3 +19,11 @@ describe('steer 2.5.0 в панели', () => {
     expect(daily?.what).toBe('4 попытки не помогли')
   })
 })
+
+describe('пометки об откате', () => {
+  it('обогнанная или установленная версия — не откат', () => {
+    expect(coreAtLeast('2.5.0', '2.4.10')).toBe(true)
+    expect(coreAtLeast('2.4.10', '2.4.10')).toBe(true)
+    expect(coreAtLeast('2.4.9', '2.4.10')).toBe(false)
+  })
+})

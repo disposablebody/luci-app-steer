@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { canWrite, edit, load, useStore } from '../store'
-import { str } from '../model'
+import { coreAtLeast, str } from '../model'
 import { hasMethod, rpc, RpcError, type Check, type Diag, type PluginRow, type PluginStatus } from '../rpc'
 import { Block, Btn, Beta, IconBtn, Modal, Page, State, SvcIco } from '../ui/kit'
 import type { Spec } from '../rpc'
@@ -324,8 +324,9 @@ function RawSpec() {
 
 /* Версия плагина и что с ней: обновление, откатившиеся версии (bad_versions) и повтор. */
 function PluginVer({ v, r, busy, w, onUpdate }: { v: string; r?: PluginRow; busy: boolean; w: boolean; onUpdate: () => void }) {
-  /* Пометка об откате на версии, которая сейчас стоит (поставлена вручную после отката), устарела. */
-  const bad = Object.entries(r?.bad_versions ?? {}).filter(([ver]) => ver !== v)
+  /* Откат важен, пока откатившаяся версия новее установленной. Пометки о версии, которая уже стоит или
+   * обогнана (менеджер хранит их и после обновления), — история, их не показываем. */
+  const bad = Object.entries(r?.bad_versions ?? {}).filter(([ver]) => !coreAtLeast(v, ver))
   const note = [r?.update && `есть ${r.update}${r.update_security ? ', важное' : ''}`, ...bad.map(([ver]) => `${ver} откатилась`)].filter(Boolean) as string[]
   const why = [r?.update_security && 'Обновление с исправлениями безопасности', ...bad.map(([ver, t]) => `${ver}: ${t}`)].filter(Boolean).join('\n')
   return (
