@@ -237,6 +237,15 @@
 .sr .sr-steps-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0 2px; }
 .sr .sr-steps-head .sr-state { display: inline-flex; align-items: center; gap: 6px; }
 .sr .sr-steps-member { font-size: 12px; color: var(--an-text-muted); padding-top: 8px; }
+.sr .sr-steps-sum { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 8px 0; background: none; border: 0; border-top: 1px solid var(--an-glass-border); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sr .sr-steps-sum:first-child { border-top: 0; }
+.sr .sr-steps-sum .sr-muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.sr .sr-steps-sum-t { font-weight: 500; flex: none; }
+.sr .sr-steps-sum > svg { margin-left: auto; flex: none; color: var(--an-text-muted); transition: transform .15s ease; }
+.sr .sr-steps-sum[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.sr .sr-steps-sum:focus-visible { outline: 2px solid var(--an-accent, currentColor); outline-offset: 2px; border-radius: 6px; }
+.sr .sr-nodes-note { display: grid; gap: 4px; }
+.sr .sr-nodes-note .sr-mono { white-space: pre-line; }
 .sr .sr-steps-log { padding-top: 8px; border-top: 1px solid var(--an-glass-border); }
 .sr .sr-steps-log summary { cursor: pointer; font-size: 13px; color: var(--an-text-secondary); padding: 4px 0; }
 .sr .sr-steps-log > div { padding: 2px 0; }
@@ -388,6 +397,10 @@
 @media (max-width: 900px) { .sr-plugins { grid-template-columns: 1fr; } }
 .sr-plugin { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--an-glass-border); background: var(--an-glass-tint); min-height: 38px; }
 .sr-plugin.off { border-style: dashed; background: transparent; }
+.sr-plugin { flex-wrap: wrap; }
+.sr-plugins { align-items: start; }
+.sr-plugin-sub { display: flex; align-items: center; gap: 8px; flex-basis: 100%; min-width: 0; padding-left: 28px; }
+.sr-plugin-sub > .sr-small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr-plugin-name { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr-plugin.off .sr-plugin-name { font-weight: 500; color: var(--an-text-secondary); }
 .sr-plugin-rm { opacity: 0; transition: opacity .12s; }
@@ -768,3 +781,7 @@ button.sr-svc:disabled { cursor: default; }
 }
 .sr .sr-details > summary svg { transition: transform 260ms var(--sr-spring); }
 @media (prefers-reduced-motion: reduce) { .sr .sr-details > summary svg { transition: none; } }
+/* Параметры узлов (2.5.0): короткие числовые поля по два в ряд, подпись Xray мелким моно под полем. */
+.sr .sr-grid-2 { display: grid; gap: 12px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 600px) { .sr .sr-grid-2 { grid-template-columns: 1fr; } }
+.sr .sr-grid-2 .sr-field input::placeholder { font-family: inherit; }

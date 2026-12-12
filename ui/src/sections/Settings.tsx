@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { canWrite, edit, load, useStore } from '../store'
 import { str } from '../model'
-import { rpc, RpcError, type Check, type Diag } from '../rpc'
+import { hasMethod, rpc, RpcError, type Check, type Diag, type PluginRow, type PluginStatus } from '../rpc'
 import { Block, Btn, Beta, IconBtn, Modal, Page, State, SvcIco } from '../ui/kit'
 import type { Spec } from '../rpc'
 import pkg from '../../package.json'
@@ -190,7 +190,9 @@ function Lists() {
 }
 
 /* ── Плагины: установка и удаление из семени ядра (plugin_install / plugin_remove / plugin_job) ── */
-type Job = { id: string; plugin: string; verb: 'install' | 'remove'; state: 'running' | 'done' | 'failed'; log?: string; message?: string }
+type Verb = 'install' | 'remove' | 'update' | 'migrate'
+type Job = { id: string; plugin: string; verb: Verb; state: 'running' | 'done' | 'failed'; log?: string; message?: string; action?: string; updated?: string }
+const VERB: Record<Verb, string> = { install: 'Установка', remove: 'Удаление', update: 'Обновление', migrate: 'Совместное обновление' }
 function Plugins() {
   const st = useStore()
   const w = canWrite()
@@ -199,22 +201,29 @@ function Plugins() {
   const known = new Set(PLUGINS.map((p) => p.id))
   const extra = Object.keys(have).filter((k) => !known.has(k))
   const [job, setJob] = useState<Job | null>(null)
+  /* steer 2.5.0: локальное состояние менеджера — доступные обновления и версии, которые откатились. */
+  const [ps, setPs] = useState<PluginStatus | null>(null)
+  useEffect(() => { if (hasMethod('plugin_status')) rpc.pluginStatus().then(setPs, () => setPs(null)) }, [st.state?.plugins])
+  const row = (id: string) => ps?.plugins.find((x) => x.id === id)
   useEffect(() => {
     if (!job || job.state !== 'running') return
     const t = window.setTimeout(async () => {
       try {
         const r = await rpc.pluginJob(job.id)
-        setJob({ ...job, state: r.state, log: r.log_tail, message: [r.message, r.detail].filter(Boolean).join(': ') })
+        setJob({ ...job, state: r.state, log: r.log_tail, message: [r.message, r.detail].filter(Boolean).join(': '), action: r.action ?? (r.code === 'plugin.lib_abi_breaks' ? 'plugin_migrate' : undefined),
+          updated: r.updated ? (r.updated.length ? r.updated.map((u) => `${u.id} ${u.version}`).join(', ') : 'менять нечего') : undefined })
         if (r.state !== 'running') await load(true)
       } catch (e) { setJob({ ...job, state: 'failed', message: e instanceof Error ? e.message : String(e) }) }
     }, 1200)
     return () => clearTimeout(t)
   }, [job])
-  const start = async (id: string, verb: 'install' | 'remove') => {
+  const start = async (id: string, verb: Verb) => {
     if (verb === 'remove' && !confirm(`Удалить плагин «${id}»?`)) return
+    if (verb === 'migrate' && !confirm('Обновить библиотеку net1 и все плагины, которые от неё зависят, одним переходом? Подключения на пару секунд перезапустятся')) return
     setJob({ id: '', plugin: id, verb, state: 'running' })
     try {
-      const r = verb === 'install' ? await rpc.pluginInstall(id) : await rpc.pluginRemove(id)
+      const r = verb === 'install' ? await rpc.pluginInstall(id) : verb === 'remove' ? await rpc.pluginRemove(id)
+        : verb === 'migrate' ? await rpc.pluginMigrate() : await rpc.pluginUpdate(id === 'all' ? undefined : id)
       if (r.job) setJob({ id: r.job, plugin: id, verb, state: 'running' })
       else { setJob({ id: '', plugin: id, verb, state: 'done' }); await load(true) }
     } catch (e) {
@@ -228,12 +237,14 @@ function Plugins() {
     .sort((x, y) => Number(!x.v) - Number(!y.v))
   const meta = (id: string) => avail?.find((a) => a.id === id)
   return (
-    <Block title="Плагины ядра" count={Object.keys(have).length} note={avail ? 'Протоколы и мосты — плагины ядра. Ставятся из пакета ядра, без интернета (AmneziaWG скачивает модуль ядра).' : 'Этот роутер пока не умеет ставить плагины из панели — скопируйте команду (значок справа) и выполните по SSH.'}>
+    <Block title="Плагины ядра" count={Object.keys(have).length}
+      actions={w && ps?.plugins.some((x) => x.update) ? <Btn sm disabled={busy} onClick={() => void start('all', 'update')}>Обновить все</Btn> : undefined} note={avail ? 'Протоколы и мосты — плагины ядра. Ставятся из пакета ядра, без интернета (AmneziaWG скачивает модуль ядра).' : 'Этот роутер пока не умеет ставить плагины из панели — скопируйте команду (значок справа) и выполните по SSH.'}>
       {job && (
         <div class={`sr-callout${job.state === 'failed' ? ' bad' : ''}`} style={{ marginBottom: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {busy && <span class="sr-spin" />}
-            <span><b>{job.verb === 'install' ? 'Установка' : 'Удаление'} {job.plugin}</b> — {busy ? 'идёт…' : job.state === 'done' ? 'готово' : `ошибка${job.message ? `: ${job.message}` : ''}`}</span>
+            <span><b>{VERB[job.verb]} {job.plugin === 'all' ? 'плагинов' : job.plugin}</b> — {busy ? 'идёт…' : job.state === 'done' ? `готово${job.updated ? `: ${job.updated}` : ''}` : `ошибка${job.message ? `: ${job.message}` : ''}`}</span>
+            {!busy && job.action === 'plugin_migrate' && w && <Btn sm kind="primary" onClick={() => void start('net1', 'migrate')}>Обновить вместе</Btn>}
             {!busy && <span style={{ marginLeft: 'auto' }}><IconBtn icon="x" label="Скрыть" onClick={() => setJob(null)} /></span>}
           </div>
           {job.log && <pre class="sr-mono sr-joblog">{job.log}</pre>}
@@ -250,7 +261,7 @@ function Plugins() {
               <SvcIco sm color={p.color} mark={p.mark} />
               <span class="sr-plugin-name">{p.name}{p.id === 'recheck' && <> <Beta /></>}{m?.needs_network && !p.v && <span class="sr-muted sr-small" style={{ fontWeight: 400 }}> · нужна сеть</span>}</span>
               {p.v ? <>
-                <span class="sr-state ok"><span class="sr-dot ok" />{p.v}</span>
+                <PluginVer v={p.v} r={row(p.id)} busy={busy} w={w && !!avail} onUpdate={() => void start(p.id, 'update')} />
                 {w && avail && <span class="sr-plugin-rm"><IconBtn icon="trash" label={`Удалить ${p.name}`} disabled={busy} onClick={() => void start(p.id, 'remove')} /></span>}
               </> : w && avail ? <Btn sm disabled={busy} onClick={() => void start(p.id, 'install')}>{busy && job?.plugin === p.id ? 'Ставлю…' : 'Установить'}</Btn>
                 : <CmdCopy cmd={`steer plugin install ${p.id}`} />}
@@ -308,5 +319,23 @@ function RawSpec() {
         </div>
       </Modal>}
     </Block>
+  )
+}
+
+/* Версия плагина и что с ней: обновление, откатившиеся версии (bad_versions) и повтор. */
+function PluginVer({ v, r, busy, w, onUpdate }: { v: string; r?: PluginRow; busy: boolean; w: boolean; onUpdate: () => void }) {
+  const bad = Object.entries(r?.bad_versions ?? {})
+  const note = [r?.update && `есть ${r.update}${r.update_security ? ', важное' : ''}`, ...bad.map(([ver]) => `${ver} откатилась`)].filter(Boolean) as string[]
+  const why = [r?.update_security && 'Обновление с исправлениями безопасности', ...bad.map(([ver, t]) => `${ver}: ${t}`)].filter(Boolean).join('\n')
+  return (
+    <>
+      <span class="sr-state ok"><span class="sr-dot ok" />{v}</span>
+      {note.length > 0 && (
+        <span class="sr-plugin-sub">
+          <span class="sr-small sr-muted" title={why || undefined}>{note.join(' · ')}</span>
+          {w && <Btn sm disabled={busy} onClick={onUpdate}>{r?.update ? 'Обновить' : 'Повторить'}</Btn>}
+        </span>
+      )}
+    </>
   )
 }

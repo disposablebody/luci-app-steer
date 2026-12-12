@@ -54,8 +54,10 @@ function Output({ name, many, live, o, editOK, allowForget, open, refresh }: { n
   const rules = (st.draft?.rules ?? []).map((r, i) => ({ r, i })).filter(({ r }) => str(r.out) === name)
   const sites = live?.sites ?? []
   const fixed = sites.filter(s => s.state !== 'none').length
-  const tone = !live ? 'idle' : live.up === false ? 'bad' : live.up ? 'ok' : 'idle'
-  const text = !live ? 'появится после применения' : live.up === false ? (live.info_error === 'not_running' ? 'движок не запущен' : 'не работает') : live.up ? 'работает' : 'состояние неизвестно'
+  /* steer 2.5.0: движок жив, но не ответил панели за 5 с — это не «не запущен». Трафик при этом идёт. */
+  const slow = live?.info_error === 'unavailable'
+  const tone = !live ? 'idle' : slow ? 'warn' : live.up === false ? 'bad' : live.up ? 'ok' : 'idle'
+  const text = !live ? 'появится после применения' : slow ? 'движок не ответил за 5 с' : live.up === false ? (live.info_error === 'not_running' ? 'движок не запущен' : 'не работает') : live.up ? 'работает' : 'состояние неизвестно'
   const propose = (all: boolean) => {
     let index = 0
     edit(d => { d.rules ??= []; index = d.rules.push({ name: 'Под DPI через ReCheck', out: name, to: all ? ['all'] : [] }) - 1 })
@@ -63,6 +65,7 @@ function Output({ name, many, live, o, editOK, allowForget, open, refresh }: { n
   }
   return <>
     <Block title={many ? `ReCheck · ${name}` : 'Сейчас'} actions={<State tone={tone} text={text} />}>
+      {slow && <div class="sr-callout" style={{ marginBottom: 12 }}>Движок занят и не успел ответить панели. Трафик через ReCheck идёт как обычно, сведения обновятся при следующем опросе. Если так держится несколько минут, перезапустите ядро в «Настройках»</div>}
       {live?.counters && <div class="sr-rc-metrics">
         <div><b>{sites.length.toLocaleString('ru-RU')}</b><small>{plural(sites.length, 'сайт изучен', 'сайта изучено', 'сайтов изучено')}</small></div>
         <div><b>{fixed.toLocaleString('ru-RU')}</b><small>с обходом</small></div>

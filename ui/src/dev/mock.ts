@@ -34,7 +34,8 @@ const fresh = new URLSearchParams(location.search).get('core') === 'absent'
 const zmParam = new URLSearchParams(location.search).get('zm')
 let zmPending = !!zmParam
 let coreInstalled = !fresh
-const coreVersion = fresh ? '2.4.1' : '2.3.1'
+const v25 = new URLSearchParams(location.search).get('core') !== '2.4'
+const coreVersion = fresh ? '2.4.1' : v25 ? '2.5.0' : '2.3.1'
 let coreJob: CoreStatus['job']
 let updJob: { id: string; target: 'core' | 'ui'; state: 'running' | 'done' | 'failed'; step: string; message: string } | undefined
 const updDone: Record<string, boolean> = {}
@@ -181,7 +182,7 @@ export const bridge: Bridge = {
     ok:true, mode:coreInstalled ? 'write' : 'no_core', reasons:coreInstalled ? [] : ['Клиент Steer не установлен.'],
     rev:coreInstalled ? (firstApply ? 'absent' : `sha256:${rev}`) : null, spec:coreInstalled ? structuredClone(freshSpec) : null,
     core:{ version:coreInstalled ? coreVersion : null, running:coreInstalled && !firstApply, enabled:coreInstalled }, plugins:{}, plugins_available:[], kinds:coreInstalled ? ['direct','block','interface','group'] : [],
-  } : ({ ok: true, mode: 'write', reasons: [], rev: `sha256:${rev}`, spec: JSON.parse(JSON.stringify(spec)), core: { version: '2.3.1', running: true, enabled: true },
+  } : ({ ok: true, mode: 'write', reasons: [], rev: `sha256:${rev}`, spec: JSON.parse(JSON.stringify(spec)), core: { version: coreVersion, running: true, enabled: true },
     plugins: { ...plugins },
     plugins_available: ['vless', 'warpbox', 'tgws', 'awg', 'hysteria2', 'proxy', 'xsteer', 'obfs', 'net1'].map((id) => ({ id, version: '2.3.0', source: id === 'tgws' ? 'repo' : 'seed', needs_network: id === 'awg' || id === 'tgws', installed: id in plugins })), kinds: [...(plugins.recheck ? ['recheck'] : []), 'direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'warp', 'tgws', 'xsteer'] }),
   live: async () => fresh && firstApply ? {ok:false, code:'status', message:'Служба steer не запущена.'} : live(),
@@ -197,13 +198,15 @@ export const bridge: Bridge = {
   plugin_set: async () => ({ ok: true }),
   warp: async (a) => {
     const cmd = a?.cmd
-    if (cmd === 'caps') return { ok: true, reply: { actions: ['scan', 'apply_candidate', 'unpin', 'repick', 'restart', 'rotate', 'repair_reset'], transports: ['awg', 'masque'], repair_modes: ['legacy', 'off', 'scheduled'] } }
+    if (cmd === 'caps') return { ok: true, reply: { actions: ['scan', 'apply_candidate', 'unpin', 'repick', 'restart', 'rotate', 'repair_reset'], transports: ['awg', 'masque'], repair_modes: ['legacy', 'off', 'scheduled'], ...(v25 ? { registration_policy: { builtin_bootstrap: true, fallback: 'local_key_only' }, bootstrap_profile: 'builtin' } : {}) } }
     if (cmd === 'action') { warpJob = { id: String((a?.args as Record<string, unknown>)?.request_id), polls: 0 }; return { ok: true, reply: { state: 'queued' } } }
     if (cmd === 'job') { warpJob.polls++; return { ok: true, reply: { state: warpJob.polls < 2 ? 'running' : 'done', results: [] } } }
     const n = Number((spec.outputs as Record<string, Record<string, unknown>>).warp?.count ?? 1)
     const geo = [['NL', 'AMS', '162.159.192.7', 2408, 41], ['DE', 'FRA', '188.114.97.3', 4500, 48], ['FI', 'HEL', '162.159.195.12', 500, 57], ['SE', 'ARN', '188.114.98.9', 1701, 63]]
+    const now = Math.floor(Date.now() / 1000)
     return { ok: true, reply: { config_rev: 'r' + rev, phase: 'ready', in_use: true, pick: 'latency', selected: 1, active_job: null,
-      members: Array.from({ length: n }, (_, i) => { const g = geo[i % geo.length]; return { member: i + 1, out: `warp.${i + 1}`, device: `warp.${i + 1}`, impl: 'wireguard', health: i === 2 ? 'unhealthy' : 'healthy', reason: i === 2 ? 'handshake_stale' : null, endpoint: { ip: g[2], port: g[3] }, pin: i === 1 ? { ip: g[2], port: g[3] } : null, geo: { colo: g[1], colo_country: g[0], seen_country: g[0], ip: `104.28.${40 + i}.${17 + i * 3}` }, metrics: { handshake_age_s: 30, rtt_ms: i === 2 ? null : (g[4] as number) + Math.round(Math.random() * 6), rx_bytes: '51688', tx_bytes: '22596' }, capabilities: ['repick', 'restart', 'rotate', 'repair_reset', 'unpin'] } }) } }
+      ...(v25 ? { repair: { mode: 'legacy', max_attempts: 4, members: [{ member: 3, state: 'waiting', attempts: 2, stage: 3, reason: 'handshake_stale', last_result: 'failed', next_attempt_at: now + 720, daily_retry_at: null }] } } : {}),
+      members: Array.from({ length: n }, (_, i) => { const g = geo[i % geo.length]; return { member: i + 1, out: `warp.${i + 1}`, device: `warp.${i + 1}`, impl: 'wireguard', health: i === 2 ? 'unhealthy' : 'healthy', reason: i === 2 ? 'handshake_stale' : v25 && i === 1 ? 'ru_colo_fallback' : null, reason_message: v25 && i === 1 ? 'Работает через Россию' : undefined, registration: v25 && i === 0 ? { via: 'bootstrap', api: 'api.cloudflareclient.com', verified: true } : undefined, endpoint: { ip: g[2], port: g[3] }, pin: i === 1 ? { ip: g[2], port: g[3] } : null, geo: { colo: g[1], colo_country: g[0], seen_country: g[0], ip: `104.28.${40 + i}.${17 + i * 3}` }, metrics: { handshake_age_s: i === 2 ? null : 30, rtt_ms: i === 2 ? null : (g[4] as number) + Math.round(Math.random() * 6), rx_bytes: '51688', tx_bytes: '22596' }, capabilities: ['repick', 'restart', 'rotate', 'repair_reset', 'unpin'] } }) } }
   },
   apply: async (a) => {
     await wait(900)
@@ -233,8 +236,12 @@ export const bridge: Bridge = {
   zm_migrate_undo: async () => { zmPending = true; return { ok: true, backup: 'zm-1796650000-a1b2c3d4e5f6', running: true } },
   subs: async () => ({ ok: true, items: [{ path: 'sub/stresskvn', outputs: ['nl'], known: true, host: 'panel.example.net/…', every: subEvery, at: Math.floor(Date.now() / 1000) - 3 * 3600, ok: true, nodes: 6 }] }),
   sub_set: async (a) => { subEvery = Number(a?.every ?? 0); return { ok: true } },
+  node_settings: async () => ({ ok: true, editable: true, path: 'sub/stresskvn', rev: 'sha256:f1', profiles: [{ packetEncoding: 'xudp', streamSettings: { network: 'xhttp', security: 'tls', xhttpSettings: { mode: 'packet-up', xmux: {}, scMinPostsIntervalMs: '30-50' } } }] }),
+  plugin_status: async () => ({ ok: true, plugins: [{ id: 'net1', version: '1.9.10', state: 'enabled', update: '1.10.0', update_security: true, bad_versions: {}, used_by: ['vless'] }, { id: 'vless', version: '2.4.10', state: 'enabled', update: null, bad_versions: { '2.5.0': 'выход nl не поднялся за 60 с' } }], busy: false }),
+  plugin_update: async (a) => { pjob = { id: 'j' + Date.now(), plugin: String(a?.id ?? 'all'), verb: 'update', polls: 0 }; return { ok: true, job: pjob.id } },
+  plugin_migrate: async () => { pjob = { id: 'j' + Date.now(), plugin: 'net1', verb: 'migrate', polls: 0 }; return { ok: true, job: pjob.id } },
   sub_refresh: async () => ({ ok: true, changed: false, nodes: 6 }),
-  nodes: async () => ({ ok: true, usable: 6, skipped: 1, nodes: ['🇳🇱 Амстердам', '🇩🇪 Франкфурт', '🇫🇮 Хельсинки', '🇷🇺 📱 Мобильный #4', '🇵🇱 📱 Мобильный #9', '🇳🇱 ⚡️ Быстрые до 1 Гбит'].map((name, index) => ({ index, name, cc: name.slice(0, 4).includes('🇳🇱') ? 'NL' : '', type: 'ws', security: 'tls' })) }),
+  nodes: async () => ({ ok: true, usable: 6, skipped: v25 ? 3 : 1, ...(v25 ? { skipped_other: 1, skipped_reasons: [{ reason: 'Неизвестный flow', count: 1, example: 'Paris 1' }, { reason: 'pinnedPeerCertificateChainSha256: хеш цепочки не поддержан', count: 1, example: '' }] } : {}), nodes: ['🇳🇱 Амстердам', '🇩🇪 Франкфурт', '🇫🇮 Хельсинки', '🇷🇺 📱 Мобильный #4', '🇵🇱 📱 Мобильный #9', '🇳🇱 ⚡️ Быстрые до 1 Гбит'].map((name, index) => ({ index, name, cc: name.slice(0, 4).includes('🇳🇱') ? 'NL' : '', type: 'ws', security: 'tls' })) }),
   select: async (a) => { const g = String(a?.group); if (a?.auto) delete pins[g]; else pins[g] = String(a?.member); return { ok: true } },
   plugin_install: async (a) => { pjob = { id: 'j' + Date.now(), plugin: String(a?.id), verb: 'install', polls: 0 }; return { ok: true, job: pjob.id } },
   plugin_remove: async (a) => { const id = String(a?.id); if (id === 'warpbox' || id === 'tgws') return { ok: false, code: 'in_use', message: 'Плагин нужен выходам текущей спеки.', detail: id === 'warpbox' ? 'warp' : 'telegram' }; pjob = { id: 'j' + Date.now(), plugin: id, verb: 'remove', polls: 0 }; return { ok: true, job: pjob.id } },

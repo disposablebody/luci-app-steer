@@ -2,6 +2,7 @@ import { AwgNeed, needsAwg } from '../ui/AwgNeed'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
+import { NodeSettings, SkippedNodes } from './NodeSettings'
 import { arr, bytes, isConnection, isGenerated, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
 import { hasMethod, rpc, type Obj, type SubInfo } from '../rpc'
 import { forgetNodes } from '../nodes'
@@ -173,10 +174,17 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
                   <SubSource name={name} path={str(o.subscription) || `sub/${name}`} />
                   <SubAuto path={str(o.subscription) || `sub/${name}`} />
                   <NarrowedNote name={name} o={o} />
+                  <SkippedNodes name={name} on={!!str(o.subscription) && !st.files[str(o.subscription)]} />
                   <details class="sr-details">
                     <summary><Icon name="chevron" size={16} />Дополнительно <span class="sr-muted sr-small">— несколько узлов сразу, проверка узлов</span></summary>
                     <div class="sr-form" style={{ marginTop: 12 }}><Pool name={name} o={o} /></div>
                   </details>
+                  {['vless', 'hysteria2'].includes(str(o.protocol) || 'vless') && (
+                    <details class="sr-details">
+                      <summary><Icon name="chevron" size={16} />Параметры узлов <span class="sr-muted sr-small">— {str(o.protocol) === 'hysteria2' ? 'порты, окна, отложенное подключение' : 'XHTTP, xmux, UDP'}</span></summary>
+                      <div style={{ marginTop: 12 }}><NodeSettings name={name} protocol={str(o.protocol) || 'vless'} pending={!!st.files[str(o.subscription) || `sub/${name}`]} /></div>
+                    </details>
+                  )}
                 </>
               )}
               {kind === 'interface' && <Obfs name={name} o={o} />}

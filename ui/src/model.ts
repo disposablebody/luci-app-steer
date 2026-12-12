@@ -215,3 +215,11 @@ export function uniqueKey(base: string, taken: Record<string, unknown> | undefin
   while (taken && k in taken) k = `${base}${i++}`
   return k
 }
+
+/** Версия ядра не ниже заданной: «2.5.0» ≤ «2.5.1-r2». Неизвестная версия считается старой. */
+export function coreAtLeast(version: string | null | undefined, want: string): boolean {
+  if (!version) return false
+  const a = version.split(/[.-]/).map((x) => parseInt(x, 10) || 0), b = want.split('.').map(Number)
+  for (let i = 0; i < b.length; i++) { if ((a[i] ?? 0) !== b[i]) return (a[i] ?? 0) > b[i] }
+  return true
+}

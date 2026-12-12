@@ -10,7 +10,8 @@ export interface State {
   mode: Mode; reasons: string[]; rev: string; spec: Spec | null; spec_error?: string
   core: { version: string | null; running: boolean; enabled: boolean }
   plugins: Record<string, string>; kinds: string[]
-  plugins_available?: { id: string; name?: string; version?: string; source?: 'seed' | 'repo'; needs_network?: boolean; installed?: boolean }[]
+  plugins_available?: { id: string; name?: string; version?: string; source?: 'seed' | 'repo'; needs_network?: boolean; installed?: boolean
+    latest?: string; state?: string; update?: string | null; bad_versions?: Record<string, string> }[]
 }
 export interface OutStatus { up?: boolean; failed?: boolean; unavail?: boolean; reason?: string; kind?: string; device?: string; [k: string]: unknown }
 export interface Channel { name: string; out: string; bytes?: number; down_bytes?: number; channels?: string[]; live?: boolean }
@@ -109,7 +110,13 @@ export const rpc = {
   pluginInstall: (id: string) => call<{ job: string }>('plugin_install', { id }),
   pluginRemove: (id: string) => call<{ job?: string }>('plugin_remove', { id }),
   /* Провал задания приходит как {ok:false, state:"failed", code, message, log_tail} — это ответ, а не исключение: журнал нужен человеку. */
-  pluginJob: (job: string) => call<{ state: 'running' | 'done' | 'failed'; phase?: CorePhase; log_tail?: string; version?: string; code?: string; message?: string; detail?: string }>('plugin_job', { job }, (r) => r.state === 'failed'),
+  /* steer 2.5.0: локальное состояние менеджера плагинов, ручной повтор обновления и совместный переход net1. */
+  pluginStatus: () => call<PluginStatus>('plugin_status'),
+  pluginUpdate: (id?: string) => call<{ job: string }>('plugin_update', id ? { id } : {}),
+  pluginMigrate: () => call<{ job: string }>('plugin_migrate'),
+  nodeSettings: (out: string) => call<NodeSettings>('node_settings', { out }),
+  nodeApply: (rev: string, file: { path: string; rev: string; patch: PatchOp[] }) => call<{ rev: string; warn?: string }>('apply', { rev, patch: [], files: [file] }),
+  pluginJob: (job: string) => call<{ state: 'running' | 'done' | 'failed'; phase?: CorePhase; log_tail?: string; version?: string; code?: string; message?: string; detail?: string; action?: string; updated?: { id: string; old?: string; version: string }[] }>('plugin_job', { job }, (r) => r.state === 'failed'),
 }
 
 export type RecheckScope = 'TCP' | 'GV' | 'UDP' | 'RKN'
@@ -138,7 +145,7 @@ export interface RecheckOutput {
     stage?: 'confirmed' | 'provisional' | 'handshake_only' | 'unfit_test' | 'none'; recipe_id?: number; recipe_name?: string
     active_until?: number; retained_until?: number
     saved_probe?: RecheckProbe | null; live_probe?: (RecheckProbe & { at?: number }) | null }[]
-  events?: { at: number | string; target: string; kind: string; text: string }[]; saved_at?: number | string; info_error?: 'not_running'
+  events?: { at: number | string; target: string; kind: string; text: string }[]; saved_at?: number | string; info_error?: 'not_running' | 'unavailable'
   presets?: RecheckPresets
 }
 export interface RecheckPlugin { mode: 'plugin'; outputs: Record<string, RecheckOutput> }
@@ -156,8 +163,15 @@ export interface RecheckPreview {
 }
 /** Подписка и её автообновление: every — секунды (0 — выключено), at — последнее скачивание (unix). */
 export interface SubInfo { path: string; outputs: string[]; known: boolean; host?: string; every: number; at?: number; ok?: boolean; code?: string; message?: string; nodes?: number }
-export interface NodeInfo { index: number; name: string; cc?: string; type?: string; security?: string; excluded?: boolean }
-export interface NodeList { ok?: boolean; code?: string; message?: string; out?: string; usable?: number; skipped?: number; foreign?: number; skipped_reasons?: { reason: string; count: number; example?: string }[]; nodes?: NodeInfo[] }
+export interface NodeInfo { index: number; name: string; cc?: string; type?: string; security?: string; excluded?: boolean
+  /* Hysteria2, 2.5.0: безопасные признаки узла. */
+  hop?: boolean; obfs?: string; pinned?: boolean; insecure?: boolean }
+export interface PluginRow { id: string; version?: string; state?: string; why?: string | null; enabled?: boolean; pinned?: boolean; pinned_version?: string | null
+  auto_update?: boolean; update?: string | null; update_security?: boolean; bad_versions?: Record<string, string>; used_by?: string[] }
+export interface PluginStatus { plugins: PluginRow[]; auto?: { window?: string; last_check?: number | null; next?: number | null }; busy?: boolean }
+export type NodeProfile = { [k: string]: Json }
+export interface NodeSettings { editable: boolean; path?: string; rev?: string; profiles?: NodeProfile[] }
+export interface NodeList { ok?: boolean; code?: string; message?: string; out?: string; usable?: number; skipped?: number; foreign?: number; skipped_reasons?: { reason: string; count: number; example?: string }[]; skipped_other?: number; nodes?: NodeInfo[] }
 
 /** The migration RPCs never return config text, client addresses, or subscription URLs. */
 export interface ZmMigrateScan {
