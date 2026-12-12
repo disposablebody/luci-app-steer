@@ -9,6 +9,83 @@
 `steer spec source --json`) и правит его точечно. Неизвестные ключи никогда не теряются: бэкенд
 не «пересобирает» спеку, а накладывает патч на текущий файл.
 
+## 2.5.0
+
+Дополнения к v2. Новые поля необязательны. Отсутствие значения у 2.4.x означает «нет данных». В примерах длинные ответы сокращены. Имена в скобках — методы `rpc.ts`.
+
+### WARP
+
+`warp` сохраняет оболочку `{ok,reply}` и все поля ядра, включая ошибки и `job.results`. Примеры запросов и ответов в порядке вызова
+
+```json
+{"cmd":"caps"}
+{"ok":true,"reply":{"schema":1,"ok":true,"actions":["repair_reset","repick","rotate"],"repair_modes":["legacy","off","scheduled"],"registration_policy":{"min_interval_s":120,"router_max_24h":12,"member_rotate_min_s":86400,"builtin_bootstrap":true,"fallback":"local_key_only"},"bootstrap_profile":"builtin"}}
+{"cmd":"status","args":{"out":"cf"}}
+{"ok":true,"reply":{"ok":true,"config_rev":"abc","members":[{"member":1,"health":"healthy","reason":"ru_colo_fallback","reason_message":"Работает через Россию","registration":{"via":"bootstrap","api":"api.cloudflareclient.com","verified":true}}],"repair":{"mode":"scheduled","max_attempts":4,"members":[{"member":2,"state":"waiting","attempts":4,"stage":4,"reason":"key_rejected","last_result":"failed","next_attempt_at":1796389500,"daily_retry_at":1796389500}]}}}
+{"cmd":"action","args":{"out":"cf","action":"repair_reset","member":2,"config_rev":"abc","request_id":"0123456789abcdef0123456789abcdef"}}
+{"ok":true,"reply":{"ok":true,"schema":1}}
+```
+
+`ru_colo_fallback` — «Работает через Россию», в том числе при `healthy`. `registration.via` — путь регистрации, включая `direct`, имя выхода, `bootstrap` или null. В caps панель добавляет `bootstrap_profile` при наличии `builtin_bootstrap`. Это приоритет настройки (`file` при наличии bootstrap.reg, иначе `builtin` или `disabled`), без проверки содержимого файла. Факт использования подтверждает только ядро. Для ремонта 2.5 панель дополняет активные строки `stage` (1–4, текущая попытка при running, иначе предстоящая, не выше max_attempts). При waiting после исчерпания лимита `daily_retry_at` равен известному `next_attempt_at`. Время в секундах Unix, null — срок неизвестен.
+
+`plugin_get {"id":"warpbox"}` → `{"ok":true,"settings":{"registration_policy":{"builtin_bootstrap":false}},"schema":{"properties":{"registration_policy":{"type":"object"}}}}`. `plugin_set {"id":"warpbox","settings":{"registration_policy":{"builtin_bootstrap":true,"router_max_24h":6}}}` → `{"ok":true}`. Меняются только переданные поля политики, затем reload. Границы по установленной схеме, min_interval_s 120–86400, router_max_24h 1–12, member_rotate_min_s 86400, fallback local_key_only или allow_external_key. Не отправлять builtin_bootstrap при отсутствии в схеме.
+
+`apply.patch` для `kind:warp`
+
+```json
+[{"op":"set","path":["outputs","cf","repair"],"value":{"mode":"scheduled","delay_s":300,"max_attempts":4,"rotate_from":3}}]
+```
+
+У scheduled обязательна задержка 1–10800 с, max_attempts 1–4 и rotate_from 3 или null необязательны. У legacy AWG допустима только задержка (по умолчанию 300 с), у legacy MASQUE и off только mode. В 2.4.x оставить прежние варианты 1800/3600/10800 с у scheduled.
+
+### Менеджер плагинов
+
+`state.plugins_available[]` дополнительно возвращает поля установленного плагина и `latest` из поиска, если известна. `plugin_status {}` (read, `pluginStatus()`) читает локальный `plugin status --json`, без сетевого поиска. Примеры
+
+```json
+{"ok":true,"plugins_available":[{"id":"vless","name":"VLESS","installed":true,"source":"repo","needs_network":true,"version":"2.4.10","latest":"2.5.0","state":"enabled","update":null,"bad_versions":{"2.5.0":"Таймаут проверки выхода"}}]}
+{"ok":true,"plugins":[{"id":"net1","version":"1.9.10","state":"enabled","why":null,"enabled":true,"pinned":false,"pinned_version":null,"auto_update":true,"update":"1.10.0","update_security":true,"bad_versions":{},"used_by":["vless"]}],"auto":{"window":"03:00-05:00","last_check":null,"next":null},"busy":false}
+```
+
+`bad_versions` — версия → причина отката, `update` — допустимое обновление или null. При ошибке менеджера `plugin_status` возвращает `code:"plugin_status"`.
+
+- `plugin_update {"id":"vless"}` или `plugin_update {}` (write, `pluginUpdate(id?)`) запускает ручной `steer plugin update [id] --json`. Это и есть повтор после старого группового отката. Решение о снятии пометок принимает менеджер. Одиночная блокировка может сохраниться.
+- `plugin_migrate {}` (write, `pluginMigrate()`) запускает `steer plugin migrate --json` для совместного перехода библиотеки и зависимостей. Только по явному запросу.
+- Оба возвращают `{"ok":true,"job":"8a12145e-f850-4bce-b83a-941839846440"}`, ошибки как у plugin_install. Опрос через `plugin_job`, затем перечитать state и plugin_status. При отказе ABI показать действие `plugin_migrate`. Пустой updated означает отсутствие замен.
+
+```json
+{"ok":true,"state":"done","log_tail":"Готово.","updated":[{"id":"net1","old":"1.9.10","version":"1.10.0"}]}
+{"ok":false,"state":"failed","code":"plugin.lib_abi_breaks","message":"Несовместимый ABI библиотеки. Выполните steer plugin migrate.","action":"plugin_migrate","log_tail":"…"}
+```
+
+### Подписки и параметры узлов
+
+`nodes {"out":"eu"}` сохраняет нумерацию ядра для всех форматов, включая Clash/Mihomo. `skipped_other` — число пропусков сверх списка причин. Значения из неизвестного flow не раскрываются. Для HY2 доступны безопасные признаки узла.
+
+```json
+{"ok":true,"out":"eu","usable":0,"foreign":1,"skipped":3,"skipped_other":1,"nodes":[],"skipped_reasons":[{"reason":"Неизвестный flow","count":1,"example":"Paris 1"},{"reason":"pinnedPeerCertificateChainSha256: хеш цепочки не поддержан","count":1,"example":""}]}
+{"ok":true,"out":"hy","usable":1,"foreign":0,"skipped":0,"skipped_reasons":[],"nodes":[{"index":0,"name":"DE 1","cc":"DE","type":"hysteria2","security":"tls","hop":true,"obfs":"gecko","pinned":true,"insecure":false}]}
+```
+
+`subs.items[]` дополнительно содержит `skipped`, `foreign` последнего успешного sub-fetch, если известны. Его `nodes` считает только VLESS. Для количества HY2 используйте `nodes({out}).usable`.
+
+Схемы steer 2.5.0 запрещают ключи узла непосредственно в `outputs.*` (`additionalProperties:false`). В спеке остаётся `{"kind":"tunnel","protocol":"vless","subscription":"sub/eu"}`. Настройки хранятся в самом файле узлов. Для локальных файлов до 1 МиБ доступен `node_settings {"out":"eu"}` (read, `nodeSettings(out)`). Форматы редактирования — Xray JSON с VLESS и строки hy2:// или hysteria2://. У других форматов и файлов с URL ответ `{"ok":true,"editable":false}`. Для импорта всех форматов остаётся `apply.files[].text` или `url`. Примеры чтения и точечной записи
+
+```json
+{"ok":true,"editable":true,"path":"sub/eu","rev":"sha256:…","profiles":[{"packetEncoding":"xudp","streamSettings":{"network":"xhttp","security":"tls","tlsSettings":{"serverName":"example.org"},"xhttpSettings":{"mode":"packet-up","xmux":{"maxConcurrency":4,"cMaxReuseTimes":10,"hMaxRequestTimes":"600-900","hMaxReusableSecs":"1800-3000","hKeepAlivePeriod":45},"scMinPostsIntervalMs":"30-50","xPaddingBytes":"100-1000","headers":{"X-Test":"one"},"downloadSettings":{"address":"example.org","port":443,"network":"xhttp","security":"tls","tlsSettings":{"serverName":"example.org"},"xhttpSettings":{"path":"/down","xmux":{"maxConnections":2}}}}}}]}
+{"rev":"sha256:…","patch":[],"files":[{"path":"sub/eu","rev":"sha256:…","patch":[{"op":"set","path":[0,"streamSettings","xhttpSettings","xmux","maxConcurrency"],"value":6}]}]}
+{"ok":true,"editable":true,"path":"sub/hy","rev":"sha256:…","profiles":[{"ports":"443,2000-3000","hopInterval":30,"initStreamReceiveWindow":16384,"maxStreamReceiveWindow":8388608,"initConnReceiveWindow":65536,"maxConnReceiveWindow":16777216,"maxIdleTimeout":30,"keepAlivePeriod":10,"fastOpen":true,"lazy":true,"disablePathMTUDiscovery":false,"congestion":"reno","obfs":"gecko","pinSHA256":["abababababababababababababababababababababababababababababababab"]}]}
+```
+
+Внешний rev — ревизия спеки. Внутренний rev — ревизия файла из node_settings. Внутренний patch принимает set/del относительно `profiles` по индексу в файле среди профилей данного протокола, включая непригодные. Это отдельная нумерация от `nodes.index`. Патч затрагивает все выходы с этим файлом. Остальные ключи сохраняются. Ответ как у apply, `conflict` при смене ревизии, `patch` при ошибке поля или значения, `file` при недоступном файле. В одном элементе files только один из patch, text, url.
+
+- VLESS — `packetEncoding` равен `"xudp"` или `""`, удаление возвращает автовыбор. В `streamSettings` также доступны `grpcSettings:{"serviceName":"svc","authority":"example.org","multiMode":true,"user_agent":"client"}`, `tlsSettings.echConfigList` (base64), `realitySettings:{"serverName":"example.org","publicKey":"…","shortId":"ab12","fingerprint":"chrome"}`. У REALITY также password (синоним publicKey), mldsa65Verify. Для XHTTP xmux по умолчанию включён в 2.5.0, пустой объект использует умолчания Xray. Лимиты и интервал — целые 0…2147483647 или строки «от-до», hKeepAlivePeriod — целое со знаком. Нельзя два положительных maxConnections и maxConcurrency. xPaddingBytes до 65535. Заголовки строковые, без Host. У downloadSettings обязателен адрес, порт 1–65535 и network xhttp или splithttp. Запрещены вложенное скачивание и stream-one со скачиванием.
+- HY2 — до восьми портов или диапазонов 1–65535, hopInterval 5–3600 с, окна 16384–67108864 байт, начальное ≤ максимального, maxIdleTimeout 4–120 с, keepAlivePeriod 2–60 с (ядро ограничит третью простоя), congestion bbr/reno. obfs plain/salamander/gecko, `obfs-password` 4–128 байт только на запись. pinSHA256 — 1–4 отпечатка листа по 32 байта в hex. Удаление поля возвращает умолчание.
+
+### ReCheck, демон и DNS
+
+`recheck_status {}` → `{"ok":true,"mode":"plugin","outputs":{"adaptive":{"up":true,"info_error":"unavailable"}}}` при таймауте движка 5 с. `recheck_forget {"output":"adaptive"}` в этом случае возвращает `{"ok":false,"code":"unavailable","message":"Движок ReCheck недоступен."}`. Отличать от not_running. `live.status` и `dns_log` сохраняют поля ядра без фильтрации, включая сведения об устаревании замеров, если они есть. Отдельной настройки conntrack в схеме нет.
+
 ## Чтение
 
 ### `state` → состояние для первого экрана
