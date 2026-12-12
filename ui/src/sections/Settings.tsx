@@ -210,7 +210,7 @@ function Plugins() {
     const t = window.setTimeout(async () => {
       try {
         const r = await rpc.pluginJob(job.id)
-        setJob({ ...job, state: r.state, log: r.log_tail, message: [r.message, r.detail].filter(Boolean).join(': '), action: r.action ?? (r.code === 'plugin.lib_abi_breaks' ? 'plugin_migrate' : undefined),
+        setJob({ ...job, state: r.state, log: r.log_tail, message: [r.message, r.detail].filter(Boolean).join(': '), action: r.action ?? (r.code === 'plugin.lib_abi_breaks' || r.plugin_code === 'plugin.lib_abi_breaks' ? 'plugin_migrate' : undefined),
           updated: r.updated ? (r.updated.length ? r.updated.map((u) => `${u.id} ${u.version}`).join(', ') : 'менять нечего') : undefined })
         if (r.state !== 'running') await load(true)
       } catch (e) { setJob({ ...job, state: 'failed', message: e instanceof Error ? e.message : String(e) }) }
