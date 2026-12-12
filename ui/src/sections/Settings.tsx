@@ -324,7 +324,8 @@ function RawSpec() {
 
 /* Версия плагина и что с ней: обновление, откатившиеся версии (bad_versions) и повтор. */
 function PluginVer({ v, r, busy, w, onUpdate }: { v: string; r?: PluginRow; busy: boolean; w: boolean; onUpdate: () => void }) {
-  const bad = Object.entries(r?.bad_versions ?? {})
+  /* Пометка об откате на версии, которая сейчас стоит (поставлена вручную после отката), устарела. */
+  const bad = Object.entries(r?.bad_versions ?? {}).filter(([ver]) => ver !== v)
   const note = [r?.update && `есть ${r.update}${r.update_security ? ', важное' : ''}`, ...bad.map(([ver]) => `${ver} откатилась`)].filter(Boolean) as string[]
   const why = [r?.update_security && 'Обновление с исправлениями безопасности', ...bad.map(([ver, t]) => `${ver}: ${t}`)].filter(Boolean).join('\n')
   return (
