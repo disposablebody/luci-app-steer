@@ -62,8 +62,8 @@ assert all(p.read_bytes()[:4] != b'\x7fELF' for p in files)
 groups = json.loads((share / 'rpcd/acl.d/luci-app-steer.json').read_text())
 acl = groups['luci-app-steer']
 assert set(groups) == {'luci-app-steer'}
-assert acl['read'] == {'ubus': {'steer-ui': ['state', 'zm_migrate_scan', 'zm_migrate_preview', 'live', 'diag', 'nodes', 'node_settings', 'subs', 'explain', 'dns_log', 'catalog', 'plugin_get', 'plugin_status', 'plugin_job', 'warp', 'recheck_status', 'recheck_catalog', 'awg_status', 'core_status', 'update_status', 'xsteer_pending', 'xsteer_status', 'xsteer_nodes']}}
-assert acl['write'] == {'ubus': {'steer-ui': ['apply', 'warp', 'plugin_set', 'plugin_install', 'plugin_remove', 'plugin_update', 'plugin_migrate', 'fetch_lists', 'sub_set', 'sub_refresh', 'engine', 'select', 'recheck_set', 'recheck_forget', 'awg_install', 'core_install', 'update_run', 'zm_migrate_apply', 'zm_migrate_undo', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup']}}
+assert acl['read'] == {'ubus': {'steer-ui': ['state', 'zm_migrate_scan', 'zm_migrate_preview', 'live', 'diag', 'nodes', 'node_settings', 'subs', 'explain', 'dns_log', 'catalog', 'plugin_get', 'plugin_status', 'plugin_job', 'warp', 'recheck_status', 'recheck_catalog', 'awg_status', 'core_status', 'update_status', 'xsteer_pending', 'xsteer_status', 'xsteer_nodes', 'dns_map', 'awg_options']}}
+assert acl['write'] == {'ubus': {'steer-ui': ['apply', 'warp', 'plugin_set', 'plugin_install', 'plugin_remove', 'plugin_update', 'plugin_migrate', 'fetch_lists', 'sub_set', 'sub_refresh', 'engine', 'select', 'recheck_set', 'recheck_forget', 'awg_install', 'core_install', 'update_run', 'zm_migrate_apply', 'zm_migrate_undo', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'amnezia_preview', 'amnezia_import', 'amnezia_cleanup']}}
 menu = json.loads((share / 'luci/menu.d/luci-app-steer.json').read_text())
 assert menu['admin/services/steer']['depends']['acl'] == ['luci-app-steer']
 PY
@@ -71,6 +71,11 @@ PY
         # Inspect the object rpcd would register without starting rpcd or contacting a router.
         "${UCODE:-ucode}" -L "$payload/usr/share/ucode" -e '
             const methods=loadfile(ARGV[0])()["steer-ui"];
+            assert(join(",",keys(methods.dns_map.args))=="name,ip,channel,limit,cursor");
+            assert(join(",",keys(methods.awg_options.args))=="out,draft");
+            assert(join(",",keys(methods.amnezia_preview.args))=="data");
+            assert(join(",",keys(methods.amnezia_import.args))=="data,drafts");
+            assert(type(methods.amnezia_cleanup.args.drafts)=="array");
             assert(join(",",keys(methods.xsteer_import.args))=="out,data,pin,draft");
             assert(join(",",keys(methods.xsteer_enroll.args))=="out,draft");
             assert(join(",",keys(methods.xsteer_rebuild.args))=="out,rev");
@@ -79,7 +84,7 @@ PY
             assert(!length(keys(methods.xsteer_pending.args)));
             for (let method in ["xsteer_status","xsteer_nodes","xsteer_probe","xsteer_enroll"])
                 assert(methods[method].args.out==="");
-            for (let method in ["xsteer_import","xsteer_enroll","xsteer_select","xsteer_probe","xsteer_rebuild","xsteer_cleanup"])
+            for (let method in ["amnezia_preview","amnezia_import","amnezia_cleanup","xsteer_import","xsteer_enroll","xsteer_select","xsteer_probe","xsteer_rebuild","xsteer_cleanup"])
                 assert(methods[method].call({args:{},info:{acl:{user:"nobody"}}}).code=="auth");
             assert(methods.node_settings.args.out==="" && methods.plugin_update.args.id==="");
             for (let method in ["plugin_update", "plugin_migrate"])

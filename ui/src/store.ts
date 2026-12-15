@@ -5,7 +5,7 @@ import { syncGenerated } from './route'
 import { forgetNodes } from './nodes'
 import { recheckDraftError } from './recheckConfig'
 import { xsError } from './xsteer'
-import { mixedRule } from './model'
+import { coreAtLeast, mixedRule } from './model'
 
 /* Одно хранилище на экран: исходное дерево спеки с роутера (base), черновик (draft), который
  * правят разделы, файлы к применению и живое состояние. Изменения копятся в черновике и уходят
@@ -41,32 +41,37 @@ const EMPTY: Spec = { version: 2, outputs: {}, lists: {}, rules: [] }
 
 // Persist only random receipt IDs. Save the ID before sending the invitation so
 // a lost response or page reload can be cleaned up without knowing a file path.
-const receiptPrefix = 'steer-ui:xs-draft:'
-const imports = new Map<string, { out: string; conf?: string }>()
-export function beginImport(out: string) {
+const receiptPrefix = { xs: 'steer-ui:xs-draft:', az: 'steer-ui:az-draft:' }
+type ImportType = keyof typeof receiptPrefix
+const imports = new Map<string, { out: string; conf?: string; type: ImportType }>()
+export function beginImport(out: string, type: ImportType = 'xs') {
   const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
-  imports.set(id, { out })
-  try { sessionStorage.setItem(receiptPrefix + id, '1') } catch { /* server expiry still works */ }
+  imports.set(id, { out, type })
+  try { sessionStorage.setItem(receiptPrefix[type] + id, '1') } catch { /* server expiry still works */ }
   return id
 }
-function forgetImport(id: string) {
-  imports.delete(id)
-  try { sessionStorage.removeItem(receiptPrefix + id) } catch { /* storage disabled */ }
+export function awgDraft(path: string) {
+  return [...imports].find(([, v]) => v.type === 'az' && v.conf === path)?.[0]
 }
-async function cleanupImports(ids: string[]) {
+function forgetImport(id: string, type: ImportType = 'xs') {
+  imports.delete(id)
+  try { sessionStorage.removeItem(receiptPrefix[type] + id) } catch { /* storage disabled */ }
+}
+async function cleanupImports(ids: string[], type: ImportType = 'xs') {
+  const cleanup = type === 'az' ? rpc.amneziaCleanup : rpc.xsCleanup
   for (const id of ids) imports.delete(id)
   try {
-    if (!ids.length) await rpc.xsCleanup([])
+    if (!ids.length) await cleanup([])
     for (let i = 0; i < ids.length; i += 128) {
       const batch = ids.slice(i, i + 128)
-      await rpc.xsCleanup(batch)
-      for (const id of batch) forgetImport(id)
+      await cleanup(batch)
+      for (const id of batch) forgetImport(id, type)
     }
   } catch {
-    // Keep the IDs for the next page load.
-    if (ids.length) set({ applyError: { message: 'Не удалось удалить черновик xsteer. При открытии страницы панель повторит попытку.' } })
+    if (ids.length) set({ applyError: { message: 'Не удалось удалить черновик подключения. При открытии страницы панель повторит попытку.' } })
   }
 }
+export function cancelAmnezia(ids: string[]) { return cleanupImports(ids, 'az') }
 export function finishImport(id: string, conf?: string) {
   const entry = imports.get(id)
   if (!conf) { forgetImport(id); return false } // pending enrollment has its own lifecycle
@@ -80,14 +85,14 @@ function releaseImports(draft: Spec | null, saved = false) {
   if (!imports.size) return
   const outputs = draft?.outputs ?? {}
   const used = new Set(Object.entries(outputs).map(([out, o]) => {
-    const path = o.conf ?? (o.kind === 'xsteer' ? 'xsteer/' + out + '.conf' : '')
+    const path = o.conf ?? o.subscription ?? (o.kind === 'xsteer' ? 'xsteer/' + out + '.conf' : '')
     return String(path).replace(/^\/etc\/steer\//, '').replace(/^\.\//, '')
   }))
   const imported = new Set([...imports.values()].map(i => i.conf))
-  const remove: string[] = []
-  for (const [id, { out, conf }] of imports) {
+  const remove: Record<ImportType, string[]> = { xs: [], az: [] }
+  for (const [id, { out, conf, type }] of imports) {
     if (conf && used.has(conf)) {
-      if (saved) forgetImport(id)
+      if (saved) forgetImport(id, type)
       continue
     }
     if (draft && !saved) {
@@ -96,20 +101,26 @@ function releaseImports(draft: Spec | null, saved = false) {
       // Allow intermediate edits to the path until replacement, deletion or revert.
       if (o?.kind === 'xsteer' && !imported.has(String(o.conf)) && !equal(o, s.base?.outputs?.[out])) continue
     }
-    remove.push(id)
+    remove[type].push(id)
   }
-  if (remove.length) void cleanupImports(remove)
+  if (remove.xs.length) void cleanupImports(remove.xs)
+  if (remove.az.length) void cleanupImports(remove.az, 'az')
 }
 
 export async function openPanel() {
   await load()
-  if (s.loadError || !canWrite() || !hasMethod('xsteer_cleanup')) return
-  const stale = Object.keys(sessionStorage).filter(k => k.startsWith(receiptPrefix)).map(k => k.slice(receiptPrefix.length))
-    .filter(id => /^[0-9a-f]{32}$/.test(id) && !imports.has(id))
-  const allowed = await rpc.xsAccess('xsteer_cleanup').catch(() => null)
-  if (!allowed?.access) return
-  if (stale.length) await cleanupImports(stale)
-  await cleanupImports([]) // age-based sweep for closed tabs
+  if (s.loadError || !canWrite()) return
+  for (const type of ['xs', 'az'] as const) {
+    if (type === 'az' && !coreAtLeast(s.state?.core.version, '2.7.0')) continue
+    if (!hasMethod(type === 'az' ? 'amnezia_cleanup' : 'xsteer_cleanup')) continue
+    const prefix = receiptPrefix[type]
+    const stale = Object.keys(sessionStorage).filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length))
+      .filter(id => /^[0-9a-f]{32}$/.test(id) && !imports.has(id))
+    const allowed = await (type === 'az' ? rpc.amneziaAccess('amnezia_cleanup') : rpc.xsAccess('xsteer_cleanup')).catch(() => null)
+    if (!allowed?.access) continue
+    if (stale.length) await cleanupImports(stale, type)
+    await cleanupImports([], type)
+  }
 }
 
 export async function load(keepDraft = false) {
@@ -144,8 +155,18 @@ export function edit(fn: (d: Spec) => void) {
   const d = clone(s.draft)
   fn(d)
   syncGenerated(d)
-  set({ draft: d, applyError: null })
+  const files = { ...s.files }
+  for (const f of Object.values(files)) {
+    if ('awg' in f && !Object.entries(d.outputs ?? {}).some(([name, o]) => o.kind === 'awg' &&
+      String(o.conf ?? 'awg/' + name + '.conf').replace(/^\/etc\/steer\//, '').replace(/^\.\//, '') === f.path)) delete files[f.path]
+  }
+  set({ draft: d, files, applyError: null })
   releaseImports(d)
+}
+export function removeFile(path: string) {
+  const files = { ...s.files }
+  delete files[path]
+  set({ files, applyError: null })
 }
 export function addFile(f: FileOp) { set({ files: { ...s.files, [f.path]: f } }) }
 

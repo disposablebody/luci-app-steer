@@ -4,6 +4,8 @@
 
 var bundle;
 var methodArgs = {
+	dns_map: ['name', 'ip', 'channel', 'limit', 'cursor'], awg_options: ['out', 'draft'],
+	amnezia_preview: ['data'], amnezia_import: ['data', 'drafts'], amnezia_cleanup: ['drafts'],
 	xsteer_pending: [], xsteer_status: ['out'], xsteer_nodes: ['out'], xsteer_import: ['out', 'data', 'pin', 'draft'], xsteer_enroll: ['out', 'draft'], xsteer_cleanup: ['drafts'], xsteer_rebuild: ['out', 'rev'], xsteer_select: ['out', 'choice', 'rev'], xsteer_probe: ['out'],
 	zm_migrate_scan: [], zm_migrate_preview: [], zm_migrate_apply: ['plan', 'confirm'], zm_migrate_undo: ['backup', 'confirm'],
 	recheck_status: [], recheck_catalog: ['scope', 'label'], recheck_forget: ['output'],
@@ -49,7 +51,7 @@ return view.extend({
 		Object.keys(methodArgs).forEach(function(method) {
 			var keys = methodArgs[method];
 			var migration = method === 'zm_migrate_apply' || method === 'zm_migrate_undo';
-			var longCall = migration || method.indexOf('xsteer_') === 0 || ['zm_migrate_preview', 'sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install'].indexOf(method) >= 0;
+			var longCall = migration || method.indexOf('amnezia_') === 0 || method.indexOf('xsteer_') === 0 || ['zm_migrate_preview', 'sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install'].indexOf(method) >= 0;
 			var call = rpc.declare({ object: 'steer-ui', method: method, params: keys, reject: true, nobatch: longCall });
 			bridge[method] = function(args) {
 				var values = keys.map(function(key) { return args && args[key]; });
@@ -65,7 +67,7 @@ return view.extend({
 		var access = rpc.declare({ object: 'session', method: 'access', params: ['scope', 'object', 'function'], reject: true });
 		bridge.write_access = function(args) {
 			var method = args && args.method;
-			return L.env ? access('ubus', 'steer-ui', ['engine', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'zm_migrate_apply', 'zm_migrate_undo', 'core_install', 'plugin_update', 'plugin_migrate', 'update_run', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget'].indexOf(method) >= 0 ? method : 'apply') : undefined;
+			return L.env ? access('ubus', 'steer-ui', ['engine', 'amnezia_preview', 'amnezia_import', 'amnezia_cleanup', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'zm_migrate_apply', 'zm_migrate_undo', 'core_install', 'plugin_update', 'plugin_migrate', 'update_run', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget'].indexOf(method) >= 0 ? method : 'apply') : undefined;
 		};
 		var dispose;
 		var observer = new MutationObserver(function() {

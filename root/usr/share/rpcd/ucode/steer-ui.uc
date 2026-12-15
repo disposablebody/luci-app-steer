@@ -13,13 +13,15 @@ platform.recheck=(method,args,done)=>{
 };
 const recheck=proxy(platform);
 const signatures={...recheck_signatures,
+    dns_map:{name:'',ip:'',channel:'',limit:0,cursor:''},awg_options:{out:'',draft:''},
+    amnezia_preview:{data:''},amnezia_import:{data:'',drafts:[]},amnezia_cleanup:{drafts:[]},
     xsteer_pending:{},xsteer_status:{out:''},xsteer_nodes:{out:''},xsteer_import:{out:'',data:'',pin:'',draft:''},xsteer_enroll:{out:'',draft:''},xsteer_cleanup:{drafts:[]},xsteer_rebuild:{out:'',rev:''},xsteer_select:{out:'',choice:'',rev:''},xsteer_probe:{out:''},
     zm_migrate_scan:{},zm_migrate_preview:{},zm_migrate_apply:{plan:"",confirm:false},zm_migrate_undo:{backup:"",confirm:false},core_install:{},core_status:{},update_status:{force:false},update_run:{target:''},awg_install:{},awg_status:{},state:{},live:{},diag:{},nodes:{out:''},explain:{target:''},dns_log:{},catalog:{},node_settings:{out:''},plugin_status:{},plugin_update:{id:''},plugin_migrate:{},plugin_job:{job:''},plugin_install:{id:''},plugin_remove:{id:''},plugin_get:{id:''},warp:{cmd:'',args:{}},apply:{rev:'',patch:[],files:[]},plugin_set:{id:'',settings:{}},subs:{},sub_set:{path:'',every:0},sub_refresh:{path:''},fetch_lists:{},select:{group:'',member:'',auto:false},engine:{action:''}};
 const object={};
 function handler(name) {
     return req=>{
         try {
-            const a=req.args, mutation=index(['xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup','zm_migrate_apply','zm_migrate_undo','core_install','update_run','awg_install','apply','select','plugin_install','plugin_remove','plugin_update','plugin_migrate','plugin_set','fetch_lists','sub_set','sub_refresh','engine','recheck_set','recheck_forget'],name)>=0 || (name=='warp' && a.cmd=='action');
+            const a=req.args, mutation=index(['amnezia_preview', 'amnezia_import', 'amnezia_cleanup', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup','zm_migrate_apply','zm_migrate_undo','core_install','update_run','awg_install','apply','select','plugin_install','plugin_remove','plugin_update','plugin_migrate','plugin_set','fetch_lists','sub_set','sub_refresh','engine','recheck_set','recheck_forget'],name)>=0 || (name=='warp' && a.cmd=='action');
             const invoke=()=>name in recheck_signatures ? recheck(name,a,v=>req.reply(v)) : methods[name](a);
             if (mutation) {
                 const sid=a.ubus_rpc_session;

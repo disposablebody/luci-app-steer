@@ -2,6 +2,7 @@
 # NDJSON protocol fixture for the actual platform adapter. Never touches host networking.
 set -eu
 case "$1" in
+ amnezia-import) exec "${FAKE_STEER%/*}/fake-amnezia" "$@";;
  xsteer-*) exec "${FAKE_STEER%/*}/fake-xsteer" "$@";;
  help) test "$2" = sub-fetch && test -f "$FIX/has-sub-fetch" || exit 2; echo 'steer sub-fetch';;
  sub-fetch)

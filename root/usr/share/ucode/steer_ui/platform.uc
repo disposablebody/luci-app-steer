@@ -7,6 +7,14 @@ export function decode(s) { try { return json(s); } catch (_) { return null; } }
 export function fail(code, message, detail) {
     return {ok:false, code, message, ...(detail ? {detail:substr(detail,0,4096)} : {})};
 };
+export function since(v,minor) {
+    const m=type(v)=='string' && match(v,/^([0-9]+)\.([0-9]+)\.[0-9]+([-+].*)?$/);
+    return m && (int(m[1],10)>2 || (int(m[1],10)==2 && int(m[2],10)>=minor));
+};
+export function core_version(p) {
+    const r=p.exec(['version','--json']);
+    return r.code===0 ? decode(r.text)?.core : null;
+};
 function quote(s) {
     if (type(s) != 'string' || index(s, chr(0)) >= 0) die('invalid word');
     return "'" + replace(s, /'/g, "'\\''") + "'";
@@ -162,6 +170,19 @@ export function adapter(opts) {
             const input=bootstrap ? pin+'\n'+data+'\n' : data;
             const n=fp.write(input), rc=fp.close();
             return n===length(input) ? rc : -1;
+        },
+        // Only the JSON summary or a diagnostic goes to an anonymous tmpfs
+        // file. The link/config is streamed directly to the importer.
+        amnezia:(data,dir)=>{
+            const reply=fs.mkstemp();
+            if (!reply) return {code:-1};
+            const argv=[cli,'amnezia-import',...(dir ? [dir] : [])];
+            const fp=fs.popen('umask 077; exec /usr/bin/timeout -k 1 15 '+join(' ',map(argv,quote))+
+                ' >/proc/self/fd/'+reply.fileno()+' 2>&1','w');
+            if (!fp) { reply.close(); return {code:-1}; }
+            const n=fp.write(data), code=fp.close(), text=reply.read(16385);
+            reply.close();
+            return {code:n===length(data) ? code : -1,text:length(text)<=16384 ? text : null};
         },
         xs:(cmd,args)=>run([cli,'xsteer-'+cmd,...args],null,cmd=='enroll' || cmd=='probe' ? 35 : 6,false,null,true),
         exec:args=>run([cli,...args]), engine:act=>run([init,act],null,30).code,

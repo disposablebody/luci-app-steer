@@ -262,3 +262,27 @@ test('Сеанс LuCI без записи видит каталог без ко�
   fireEvent.click(screen.getByRole('group', { name: 'Каталог нод' }).querySelector('button')!)
   expect(await screen.findByRole('option', { name: /Париж/ })).toBeTruthy()
 })
+
+test('Steer 2.7 меняет путь в памяти, показывает подтверждённую ноду и не перезапускает выход', async () => {
+  const result = { ok: true, out: 'xs', accepted: true, country: 'FR', node: 'paris.example.xst', transport: 'tcp', rtt_us: 28400 }
+  const select = vi.fn(async () => result), rebuild = vi.fn(async () => ({ ...result, country: '', node: 'new.test.xst' }))
+  const engine = vi.fn(), save = vi.fn()
+  vi.stubGlobal('confirm', vi.fn())
+  const state = await open(false, { engine, apply: save,
+    xsteer_status: async () => ({ protocol: 2, up: true, node: 'berlin.example.xst' }), xsteer_select: select, xsteer_rebuild: rebuild }, '2.7.0-r1')
+  const before = structuredClone(draft())
+  await screen.findByText(/Берлин · berlin.example.xst · DE/)
+  fireEvent.click(screen.getByRole('group', { name: 'Каталог нод' }).querySelector('button')!)
+  fireEvent.click(screen.getByRole('option', { name: 'Страна · FR' }))
+  fireEvent.click(button('Выбрать ноду'))
+  expect(select).toHaveBeenCalledWith({ out: 'xs', choice: 'FR', rev: state.rev })
+  await screen.findByText(/Париж · paris.example.xst · FR/)
+  expect(screen.getByText('28,4 мс')).toBeTruthy()
+  fireEvent.click(button('Перестроить путь'))
+  await screen.findByText('new.test.xst')
+  expect(rebuild).toHaveBeenCalledWith({ out: 'xs', rev: state.rev })
+  expect(confirm).not.toHaveBeenCalled()
+  expect(engine).not.toHaveBeenCalled()
+  expect(save).not.toHaveBeenCalled()
+  expect(draft()).toEqual(before)
+})

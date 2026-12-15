@@ -1,6 +1,7 @@
 'use strict';
 import * as fs from 'fs';
-import {decode,fail,local_text} from 'steer_ui.platform';
+import {decode,fail,local_text,core_version,since} from 'steer_ui.platform';
+import {token,remember,referenced,cleanup,private_file} from 'steer_ui.drafts';
 import {put} from 'steer_ui.files';
 import {installed} from 'steer_ui.plugin_catalog';
 
@@ -14,16 +15,11 @@ function choice(s) {
     return plain(s,253) && (match(s,/^[A-Z]{2}$/) ||
         (s!='auto' && length(s)>=2 && match(s,/^[a-z0-9]/) && !match(s,/[^a-z0-9.-]/)));
 }
-function modern(v) {
-    const m=type(v)=='string' && match(v,/^([0-9]+)\.([0-9]+)\.[0-9]+([-+].*)?$/);
-    return m && (int(m[1])>2 || (int(m[1])==2 && int(m[2])>=6));
-}
-function upgrade(p) {
-    const r=p.exec(['version','--json']);
-    if (r.code!==0 || !modern(decode(r.text)?.core))
+function upgrade(p,version) {
+    if (!since(version,6))
         return fail('upgrade','Для xsteer 2 обновите Steer до 2.6.0 или новее.');
     const list=installed(p) ?? [], plugin=filter(list,v=>v.id=='xsteer')[0];
-    if (!modern(plugin?.version)) return fail('plugin','Установите xsteer 2.6.0 или новее и net1 от 1.12.0.');
+    if (!since(plugin?.version,6)) return fail('plugin','Установите xsteer 2.6.0 или новее и net1 от 1.12.0.');
     return null;
 }
 // state is a projection. apply patches the unredacted source and leaves untouched fields intact.
@@ -61,13 +57,9 @@ export function check_xsteer(p,before,after) {
                 return fail('tls','Укажите имя TLS или выберите legacy без имени и файла CA.');
         }
     }
-    return (v2 ? upgrade(p) : null) ?? {ok:true,changed};
+    return (v2 ? upgrade(p,core_version(p)) : null) ?? {ok:true,changed};
 };
-function profile(p,path) {
-    const st=fs.lstat(path);
-    return st?.type=='file' && st.uid===p.owner && (st.mode & 511)==384 && st.nlink==1 &&
-        st.size>0 && st.size<=maxConf && fs.realpath(path)==path;
-}
+function profile(p,path) { return private_file(p,path,maxConf); }
 function relative(p,out,o) {
     const path=o.conf ?? 'xsteer/'+out+'.conf';
     if (type(path)!='string') return '';
@@ -75,82 +67,6 @@ function relative(p,out,o) {
     return replace(rel,/^\.\//,'');
 }
 function pending(p,out) { return p.base+'/xsteer/.'+out+'.pending'; }
-// Only an import can issue a receipt. A .conf name alone never authorizes
-// removal. Keep receipts on the same filesystem across rpcd/router restarts.
-const receiptPrefix='.steer-ui-draft-', maxAge=86400;
-function token(s) { return plain(s,32) && length(s)==32 && !match(s,/[^a-f0-9]/); }
-function receipt(p,key) { return p.base+'/xsteer/'+receiptPrefix+key; }
-function remember(p,key,conf,tmp) {
-    const sha=p.sha(tmp); if (!sha) return false;
-    const path=receipt(p,key), fp=fs.open(path,'wxe',384);
-    if (!fp) return false;
-    const text=sprintf('%J',{conf,sha,inode:fs.lstat(tmp).inode});
-    const n=fp.write(text);
-    if (fp.close() && n===length(text)) return true;
-    fs.unlink(path); return false;
-}
-function referenced(p,spec,except) {
-    const refs={};
-    for (let name in keys(spec.outputs ?? {})) {
-        if (name===except) continue;
-        const o=spec.outputs[name];
-        for (let file in [o?.conf ?? (o?.kind=='xsteer' ? 'xsteer/'+name+'.conf' : null),o?.bootstrap_file,o?.tls_ca_file]) {
-            if (type(file)!='string' || !length(file)) continue;
-            const path=index(file,'/')===0 ? file : p.base+'/'+file;
-            refs[fs.realpath(path) ?? replace(path,/\/\.\//g,'/')]=true;
-        }
-    }
-    return refs;
-}
-function read_receipt(p,key) {
-    const mark=receipt(p,key);
-    if (!profile(p,mark)) return null;
-    const row=decode(local_text(mark,512));
-    if (!plain(row?.conf,128) || !match(row.conf,/^xsteer\/[A-Za-z0-9_][A-Za-z0-9_.-]*\.conf$/)) return null;
-    const path=p.target(row.conf);
-    return path ? {...row,path,mark} : null;
-}
-function receipts(p) {
-    if (!p.target('xsteer/probe')) return [];
-    const files=fs.lsdir(p.base+'/xsteer') ?? [];
-    return filter(map(files,f=>index(f,receiptPrefix)===0 ? substr(f,length(receiptPrefix)) : null),token);
-}
-// Called only after a confirmed save, while apply still owns the lock.
-export function xs_commit(p,spec) {
-    const ids=receipts(p); if (!length(ids)) return;
-    const refs=referenced(p,spec);
-    for (let key in ids) {
-        const row=read_receipt(p,key);
-        if (row && refs[row.path]) fs.unlink(row.mark);
-    }
-};
-export function xs_cleanup(p,s,a) {
-    const drafts=a?.drafts;
-    if (type(drafts)!='array' || length(drafts)>128 || length(filter(drafts,k=>!token(k)))) return bad();
-    const dir=p.base+'/xsteer';
-    if (!fs.lstat(dir)) return {ok:true};
-    if (!p.target('xsteer/probe')) return io();
-    const sweep=!length(drafts), ids=sweep ? receipts(p) : drafts;
-    if (!length(ids)) return {ok:true};
-    const refs=referenced(p,s.spec ?? {});
-    for (let key in ids) {
-        const st=fs.lstat(receipt(p,key));
-        if (!st || (sweep && st.mtime>time()-maxAge)) continue;
-        const row=read_receipt(p,key);
-        if (!row) { if (!sweep) return io(); continue; }
-        const file=fs.lstat(row.path);
-        if (file && !refs[row.path]) {
-            if (!profile(p,row.path) || row.inode!==file.inode || row.sha!==p.sha(row.path)) {
-                if (!sweep) return io();
-                continue;
-            }
-            if (s.rev ? p.rev()!==s.rev : fs.lstat(p.base+'/spec.yaml')) return fail('conflict','Настройки изменились. Обновите страницу.');
-            if (!profile(p,row.path) || fs.lstat(row.path)?.inode!==row.inode || !fs.unlink(row.path)) return io();
-        }
-        if (!fs.unlink(row.mark)) return io();
-    }
-    return {ok:true};
-};
 export function xs_pending(p) {
     const dir=p.base+'/xsteer', outputs=[];
     if (p.target('xsteer/probe')) for (let f in (fs.lsdir(dir) ?? [])) {
@@ -200,7 +116,7 @@ export function xs_import(p,s,a,enroll) {
     const v2=enroll || (type(data)=='string' && index(data,'xs2://2/')===0);
     const link=!enroll && type(data)=='string' && match(data,/^xs:\/\//i);
     if (!enroll && !valid_input(data,pin,v2,link)) return bad();
-    if (v2) { const err=upgrade(p); if (err) return err; }
+    if (v2) { const err=upgrade(p,core_version(p)); if (err) return err; }
     const dir=p.base+'/xsteer', request=pending(p,out);
     if (!p.target('xsteer/'+out+'.conf',[])) return io();
     if (enroll && !profile(p,request)) return fail('no_request','Нет сохранённой заявки. Проверьте имя подключения.');
@@ -235,7 +151,7 @@ export function xs_import(p,s,a,enroll) {
     });
     // A failed /bin/ln can mean the link was made but its reply was lost.
     // Verify the same receipt after fresh() has removed the temporary link.
-    if (!result.ok && marked) xs_cleanup(p,s,{drafts:[draft]});
+    if (!result.ok && marked) cleanup(p,s,{drafts:[draft]});
     return result;
 };
 
@@ -251,7 +167,7 @@ function identity(v) {
     if (index(['auto','tcp','quic'],v?.transport)>=0) row.transport=v.transport;
     return row;
 }
-function status(p,out,path,modern) {
+function status(p,out,path,modern,diagnostics) {
     let result={ok:true,protocol:1}, err;
     if (modern) {
         const r=p.xs('status',[path]), v=decode(r.text);
@@ -267,6 +183,16 @@ function status(p,out,path,modern) {
     if (!modern && cfg?.schema!==1) return rejected(r,'status','Не удалось получить состояние xsteer 1.');
     if (live?.out===out && type(live.up)=='bool') {
         result.up=live.up;
+        if (diagnostics && result.protocol===2) {
+            for (let k in ['resets','dropped','last_down_code','last_down_conn'])
+                if (type(live[k])=='int' && live[k]>=0) result[k]=live[k];
+            const drops={};
+            for (let k in ['late','duplicate','expired','decrypt','queue','kernel','tun','other']) {
+                const n=live.drops?.[k];
+                if (type(n)=='int' && n>=0) drops[k]=n;
+            }
+            if (length(keys(drops))) result.drops=drops;
+        }
         if (live.up) {
             if (result.protocol===1) {
                 if (type(live.stream)=='bool') result.stream=live.stream;
@@ -320,19 +246,17 @@ export function xs_query(p,s,a,cmd) {
     if (!id(out) || s.spec?.outputs?.[out]?.kind!='xsteer') return bad();
     const o=s.spec.outputs[out], path=p.target(relative(p,out,o));
     if (!path || !profile(p,path)) return io();
-    const err=upgrade(p);
+    const version=core_version(p), err=upgrade(p,version);
     if (err && cmd!='status') return err;
-    const r=cmd=='status' ? status(p,out,path,!err) : cmd=='nodes' ? nodes(p,path) : probe(p,path);
+    const r=cmd=='status' ? status(p,out,path,!err,since(version,7)) : cmd=='nodes' ? nodes(p,path) : probe(p,path);
     if (s.rev!==p.rev()) return fail('conflict','Настройки изменились. Обновите страницу.');
     return r;
 };
 // In 2.6.0 sch_path() expands relative paths but keeps "./". The supervisor
 // signs the expanded {conf} bytes. Change only this helper's signature, without
 // changing the file it opens, its initial node or its pinning policy.
-export function xs_rebuild(p,spec,a) {
+function xs_rebuild(p,spec,a) {
     const out=a?.out, o=spec.outputs?.[out];
-    if (!id(out) || o?.kind!='xsteer') return bad();
-    const err=upgrade(p); if (err) return err;
     const rel=relative(p,out,o), path=p.target(rel);
     if (!path || !profile(p,path)) return io();
     const r=p.ctl('helper',[out]), h=decode(r?.stdout);
@@ -348,10 +272,8 @@ export function xs_rebuild(p,spec,a) {
 };
 // Called under apply's lock after the revision check. The profile may also be
 // refreshed by the plugin itself, so guard its bytes independently of spec.yaml.
-export function xs_select(p,spec,a) {
+function xs_select(p,spec,a) {
     const out=a?.out, pick=a?.choice, o=spec.outputs?.[out];
-    if (!id(out) || o?.kind!='xsteer' || (pick!='auto' && !choice(pick))) return bad();
-    const err=upgrade(p); if (err) return err;
     const patch=[], base=['outputs',out];
     // The CLI has no "auto" node. Restore the plugin's own path selection.
     if (pick=='auto') {
@@ -375,4 +297,32 @@ export function xs_select(p,spec,a) {
         push(patch,{op:'set',path:[...base,'node'],value:pick},{op:'set',path:[...base,'fixed_endpoint'],value:true});
         return {patch,files:[{path:rel,text,rev}]};
     });
+};
+// The running client owns its catalog and selection. A negative or lost ACK
+// must never trigger the 2.6 file rewrite or a second connection attempt.
+export function xs_path(p,spec,a,select) {
+    const out=a?.out, pick=a?.choice;
+    if (!id(out) || spec.outputs?.[out]?.kind!=='xsteer' ||
+        (select && pick!=='auto' && !choice(pick))) return bad();
+    const version=core_version(p), err=upgrade(p,version);
+    if (err) return err;
+    if (!since(version,7)) return select ? xs_select(p,spec,a) : xs_rebuild(p,spec,a);
+    if (p.rev()!==a.rev) return fail('conflict','Настройки изменились. Обновите страницу.');
+    const r=p.ctl('xsteer-path',select ? [out,pick] : [out],null,25);
+    if (!r || r.error=='timeout' || match(r.stderr ?? '',/тайм-аут|время ожидания|срок ожидания|не ответил/i))
+        return fail('timeout','Нет подтверждения от клиента. Проверьте состояние выхода перед повтором.');
+    if (r.code!==0 || r.error) {
+        if (match(r.stderr ?? '',/нет подходящей ноды/))
+            return fail('choice','В каталоге нет подходящей ноды. Проверьте страну и транспорт.');
+        if (match(r.stderr ?? '',/нет работающего клиента|нужен запущенный клиент/))
+            return fail('helper','Нужен работающий клиент xsteer 2 с поддержкой xsteer-path под управлением демона.');
+        if (match(r.stderr ?? '',/сначала примените спеку/)) return fail('conflict','Параметры клиента изменились. Примените настройки.');
+        return fail('path','Не удалось сменить путь. Проверьте работу клиента xsteer 2, каталог и транспорт.');
+    }
+    const v=decode(r.stdout);
+    if (v?.out!==out || v.accepted!==true || !plain(v.node,253) || !match(v.node,/^[a-z0-9][a-z0-9.-]*$/) ||
+        !plain(v.country,2) || (v.country!=='' && !match(v.country,/^[A-Z]{2}$/)) ||
+        index(['tcp','quic'],v.transport)<0 || !number(v.rtt_us))
+        return fail('path','Демон не подтвердил новый путь. Проверьте состояние выхода.');
+    return {ok:true,rev:a.rev,out,accepted:true,node:v.node,country:v.country,transport:v.transport,rtt_us:v.rtt_us};
 };

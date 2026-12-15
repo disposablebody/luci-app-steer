@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {reads,plugins,source,mode,panel_mode,core_error} from 'steer_ui.read';
-import {fail,decode,local_text} from 'steer_ui.platform';
+import {fail,decode,local_text,core_version,since} from 'steer_ui.platform';
 import {apply,locked,error} from 'steer_ui.apply';
 import {transaction,put} from 'steer_ui.files';
 import {subs,sub_set,refresh} from 'steer_ui.subs';
@@ -13,7 +13,10 @@ import {core_status,core_install} from 'steer_ui.core';
 import {update_status,update_run} from 'steer_ui.update';
 import {zm_scan,zm_preview,zm_apply,zm_undo} from 'steer_ui.zm_migrate';
 import {awg_status,awg_install} from 'steer_ui.awg';
-import {xs_pending,xs_import,xs_cleanup,xs_query,xs_select,xs_rebuild} from 'steer_ui.xsteer';
+import {xs_pending,xs_import,xs_query,xs_path} from 'steer_ui.xsteer';
+import {cleanup} from 'steer_ui.drafts';
+import {awg_options} from 'steer_ui.awg_options';
+import {amnezia} from 'steer_ui.amnezia';
 function bad() { return fail('invalid_args','Проверьте параметры запроса.'); }
 function id(s) { return type(s)=='string' && length(s)<=63 && index(s,chr(0))<0 && !!match(s,/^[a-zA-Z0-9_]/) && !match(s,/[^a-zA-Z0-9_.-]/); }
 function settings(p,name) {
@@ -157,15 +160,20 @@ export function api(p) {
         plugin_remove:a=>write(spec=>start_job(p,spec,'remove',a.id),true),
         plugin_status:()=>plugin_status(p),
         node_settings:a=>node_settings(p,a),
+        awg_options:a=>awg_options(p,source(p),a),
+        amnezia_preview:a=>profile_write(s=>amnezia(p,s,a,true)),
+        amnezia_import:a=>profile_write(s=>amnezia(p,s,a,false)),
+        amnezia_cleanup:a=>profile_write(s=>since(core_version(p),7) ? cleanup(p,s,a,true) :
+            fail('upgrade','Для импорта AmneziaVPN нужен Steer от 2.7.0.')),
         xsteer_pending:()=>xs_pending(p),
         xsteer_import:a=>profile_write(s=>xs_import(p,s,a,false)),
         xsteer_enroll:a=>profile_write(s=>xs_import(p,s,a,true)),
-        xsteer_cleanup:a=>profile_write(s=>xs_cleanup(p,s,a)),
+        xsteer_cleanup:a=>profile_write(s=>cleanup(p,s,a)),
         xsteer_status:a=>xs_query(p,source(p),a,'status'),
         xsteer_nodes:a=>xs_query(p,source(p),a,'nodes'),
         xsteer_probe:a=>write((spec,rev)=>xs_query(p,{spec,rev},a,'probe')),
-        xsteer_select:a=>apply(p,{rev:a.rev},spec=>xs_select(p,spec,a)),
-        xsteer_rebuild:a=>apply(p,{rev:a.rev},spec=>xs_rebuild(p,spec,a)),
+        xsteer_select:a=>apply(p,{rev:a.rev},spec=>xs_path(p,spec,a,true)),
+        xsteer_rebuild:a=>apply(p,{rev:a.rev},spec=>xs_path(p,spec,a,false)),
         plugin_update:a=>write(()=>manage_plugins(p,'update',a ?? {}),true),
         plugin_migrate:a=>write(()=>manage_plugins(p,'migrate',a ?? {}),true),
         catalog:()=>catalog(p),plugin_get:a=>settings(p,a.id),apply:a=>apply(p,a),

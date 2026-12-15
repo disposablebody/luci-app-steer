@@ -17,11 +17,15 @@ usr/share/steer-ui/Onest-OFL.txt
 usr/share/steer-ui/TwemojiCountryFlags-LICENSE.md
 usr/share/steer-ui/catalog.json
 usr/share/steer-ui/fw-if-members.uc
+usr/share/ucode/steer_ui/amnezia.uc
 usr/share/ucode/steer_ui/api.uc
 usr/share/ucode/steer_ui/apply.uc
 usr/share/ucode/steer_ui/awg.uc
+usr/share/ucode/steer_ui/awg_options.uc
 usr/share/ucode/steer_ui/catalog.uc
 usr/share/ucode/steer_ui/core.uc
+usr/share/ucode/steer_ui/dns_map.uc
+usr/share/ucode/steer_ui/drafts.uc
 usr/share/ucode/steer_ui/files.uc
 usr/share/ucode/steer_ui/node_options.uc
 usr/share/ucode/steer_ui/node_settings.uc

@@ -2,10 +2,12 @@ import { AwgNeed, needsAwg } from '../ui/AwgNeed'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
+import { AmneziaImport } from './Amnezia'
+import { AwgFields, AwgState } from './Awg'
 import { XsImportForm, XsFields, XsPanel } from './Xsteer'
 import { xsKeys, xsUpgrade } from '../xsteer'
 import { NodeSettings, SkippedNodes } from './NodeSettings'
-import { arr, bytes, isConnection, isGenerated, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
+import { arr, bytes, coreAtLeast, isConnection, isGenerated, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
 import { hasMethod, rpc, type Obj, type SubInfo } from '../rpc'
 import { forgetNodes } from '../nodes'
 import { removalNote, removeConnection, rulesUsing } from '../route'
@@ -37,6 +39,7 @@ export default function ConnEditor({ name, onBack }: { name: string | null; onBa
 
 function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: string) => void }) {
   const st = useStore()
+  const modern = coreAtLeast(st.state?.core.version, '2.7.0')
   const [kind, setKind] = useState<NewKind | null>(null)
   const [title, setTitle] = useState('')
   const [conf, setConf] = useState('')
@@ -45,7 +48,7 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
   const [sub, setSub] = useState('')
   const [dev, setDev] = useState('')
   const kinds = new Set(st.state?.kinds ?? [])
-  const id = uniqueKey(safeId(title || (kind === 'awg' ? 'wg' : kind === 'xsteer' ? 'xs' : kind === 'tunnel' ? proto : kind === 'interface' ? dev : 'group') || 'out', 'out'), st.draft?.outputs)
+  const id = uniqueKey(safeId(title || (kind === 'awg' ? modern ? 'amnezia' : 'wg' : kind === 'xsteer' ? 'xs' : kind === 'tunnel' ? proto : kind === 'interface' ? dev : 'group') || 'out', 'out'), st.draft?.outputs)
   const ok = kind === 'awg' ? /\[Interface\]/i.test(conf) && /\[Peer\]/i.test(conf)
     : kind === 'tunnel' ? (src === 'url' ? /^https?:\/\/\S+$/.test(sub.trim()) : /:\/\//.test(sub))
     : kind === 'interface' ? !!dev : kind === 'group'
@@ -71,13 +74,13 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
           <h1 class="sr-page-title">{kind ? TYPES.find((t) => t.k === kind)!.title : 'Новое подключение'}</h1>
         </div>
       </div>
-      {needsAwg(kind) && <AwgNeed />}
+      {needsAwg(kind) && !modern && <AwgNeed />}
       {!kind ? (
         <div class="sr-grid sr-grid-3">
           {TYPES.map((t) => {
             const off = (t.k === 'xsteer' && !kinds.has('xsteer')) || (t.k === 'tunnel' && !kinds.has('tunnel')) || (t.k === 'warp' && !kinds.has('warp')) || (t.k === 'tgws' && !kinds.has('tgws'))
             const upgrade = t.k === 'xsteer' && xsUpgrade(st.state)
-            const hint = upgrade ? (off ? '' : 'Ссылка xs:// или .conf. ') + upgrade
+            const hint = t.k === 'awg' && modern ? 'AmneziaVPN vpn:// или .conf · AWG, VLESS, Shadowsocks' : upgrade ? (off ? '' : 'Ссылка xs:// или .conf. ') + upgrade
               : off ? 'Установите плагин в настройках' : t.text
             return (
               <button type="button" key={t.k} class="sr-tile" disabled={off} style={{ textAlign: 'left', ...(off ? { opacity: 0.5 } : {}) }}
@@ -93,7 +96,7 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
         <Block>
           <div class="sr-form">
             <Field label="Название" hint={`Имя в настройках: ${id}`}><input value={title} placeholder="Например: Нидерланды" onInput={(e) => setTitle((e.target as HTMLInputElement).value)} /></Field>
-            {kind === 'awg' && (
+            {kind === 'awg' && !modern && (
               <Field label="Файл конфигурации" hint="WireGuard и AmneziaWG (Jc, Jmin, S1, H1… внутри [Interface]) — одинаково.">
                 <textarea rows={9} class="sr-mono" value={conf} placeholder={'[Interface]\nPrivateKey = …\nAddress = 10.0.0.2/32\n\n[Peer]\nPublicKey = …\nEndpoint = vpn.example.net:51820\nAllowedIPs = 0.0.0.0/0'} onInput={(e) => setConf((e.target as HTMLTextAreaElement).value)} />
                 <label class="sr-btn sm" style={{ alignSelf: 'flex-start', marginTop: 6 }}><Icon name="upload" size={14} />Загрузить .conf<input type="file" accept=".conf,text/plain" style={{ display: 'none' }} onChange={(e) => readFile((e.target as HTMLInputElement).files?.[0])} /></label>
@@ -117,7 +120,8 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
               </Field>
             )}
             {kind === 'group' && <p class="sr-small sr-sec">Группа соберётся из ваших подключений — состав и способ выбора настроите на следующем шаге.</p>}
-            {kind === 'xsteer' ? <XsImportForm name={id} onCreated={onCreated} /> :
+            {kind === 'awg' && modern ? <AmneziaImport name={id} onCreated={onCreated} /> :
+              kind === 'xsteer' ? <XsImportForm name={id} onCreated={onCreated} /> :
               <div><Btn kind="primary" disabled={!ok} onClick={create}>Добавить подключение</Btn></div>}
           </div>
         </Block>
@@ -136,6 +140,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
   const b = outBytes(name, st.live)
   const users = rulesUsing(st.draft, name)
   const kind = str(o.kind)
+  const modernAwg = kind === 'awg' && coreAtLeast(st.state?.core.version, '2.7.0')
   const others = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x) && !isGenerated(n))
   const remove = () => {
     const note = removalNote(st.draft, st.live, name)
@@ -143,6 +148,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
     edit((d) => { removeConnection(d, name) }); onBack()
   }
   const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags', 'ipv6', 'prefix', 'tolerance', 'interval', 'silence', 'insecure', 'url', 'idle_timeout', 'default', 'weights', 'obfs', 'stream', 'stream_port'])
+  if (kind === 'awg') known.add('userspace')
   if (kind === 'recheck') for (const k of ['interface','strict','persist','watch-active','probe-resource','cache-limit','family-limit','predict-limit','queue-len','priors','ca']) known.add(k)
   if (kind === 'xsteer') for (const k of xsKeys) known.add(k)
   const extra = Object.keys(o).filter((k) => !known.has(k))
@@ -156,7 +162,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><State tone={s.tone} text={s.text} /><span class="sr-muted sr-small">↓ {bytes(b.down)} ↑ {bytes(b.up)}</span></div>
       </div>
-      {needsAwg(kind) && <AwgNeed />}
+      {needsAwg(kind) && (!modernAwg || o.userspace === 'off') && <AwgNeed kernelOnly={modernAwg} />}
       <div class="sr-cols">
         <div class="sr-stack">
           <Block title={<>Подключение{kind === 'tunnel' && <VariantsBadge name={name} o={o} />}</>}>
@@ -166,7 +172,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
                   {[str(o.device), ...(st.live?.ifaces ?? []).map((i) => i.name).filter((n) => n !== str(o.device) && !/^(lo|br-lan)$/.test(n))].map((n) => <option key={n} value={n}>{n}</option>)}
                 </Select></Field>
               )}
-              {kind === 'awg' && <AwgConf name={name} conf={str(o.conf) || `awg/${name}.conf`} />}
+              {modernAwg ? <AwgFields name={name} o={o} /> : kind === 'awg' && <AwgConf name={name} conf={str(o.conf) || `awg/${name}.conf`} />}
               {kind === 'tunnel' && (
                 <>
                   <Field label="Протокол"><Select disabled={!w} value={str(o.protocol)} onChange={(e) => set('protocol', (e.target as HTMLSelectElement).value)}>{PROTOCOLS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
@@ -200,6 +206,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
           )}
         </div>
         <div class="sr-stack">
+          {modernAwg && <AwgState status={st.live?.status?.outputs?.[name]?.awg} />}
           {kind === 'xsteer' && <XsPanel name={name} o={o} />}
           {kind !== 'recheck' && <Block title="Если подключение упало">
             <Seg full value={str(o.on_fail) || 'drop'} disabled={!w} onChange={(v) => set('on_fail', v === 'drop' ? undefined : v)}

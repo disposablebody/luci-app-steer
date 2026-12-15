@@ -58,12 +58,12 @@ export function useAwg() {
   return { status, error, progress, canInstall, ensure, refresh: () => { setError(''); setRetry(n => n + 1) } }
 }
 
-export function AwgNotice({ awg }: { awg: ReturnType<typeof useAwg> }) {
+export function AwgNotice({ awg, kernelOnly }: { awg: ReturnType<typeof useAwg>; kernelOnly?: boolean }) {
   const { status, error, progress } = awg
   if ((!status || status.loaded) && !error && !progress) return null
   return <div class={`sr-callout${error ? ' bad' : ''}`} role="status" style={{ marginBottom: 12 }}>
     {status && !status.loaded && <>
-      <p><b>Нужен модуль AmneziaWG — без него WARP и AmneziaWG не поднимутся.</b></p>
+      <p><b>{kernelOnly ? 'Для режима off нужен модуль AmneziaWG. Для обычного профиля подходит и WireGuard.' : 'Модуль AmneziaWG не загружен. Он нужен для WARP с транспортом AWG и для AmneziaWG на Steer до 2.7.0.'}</b></p>
       {status.available !== false && <Btn disabled={!awg.canInstall} onClick={() => void awg.ensure()}>Установить AmneziaWG</Btn>}
       <p class="sr-small">Пакеты сборки <a href={project} target="_blank" rel="noopener noreferrer">Slava-Shchipunov/awg-openwrt</a> с GitHub под вашу прошивку ({status.board.version ?? 'версия неизвестна'}, {status.board.target ?? 'плата неизвестна'}). Они не подписаны OpenWrt.</p>
       {status.reason && <p>{status.reason}</p>}
@@ -71,4 +71,4 @@ export function AwgNotice({ awg }: { awg: ReturnType<typeof useAwg> }) {
     {progress && <p>{progress}</p>}{error && <p>{error} <Btn sm onClick={awg.refresh}>Обновить статус</Btn></p>}
   </div>
 }
-export function AwgNeed() { return <AwgNotice awg={useAwg()} /> }
+export function AwgNeed({ kernelOnly }: { kernelOnly?: boolean }) { return <AwgNotice awg={useAwg()} kernelOnly={kernelOnly} /> }

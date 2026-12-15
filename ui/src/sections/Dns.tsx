@@ -2,8 +2,9 @@ import { useEffect, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { Icon } from '../icons'
 import { canWrite, edit, getStore, useStore } from '../store'
-import { arr, isConnection, isGenerated, outTitle, safeId, str, uniqueKey } from '../model'
-import { rpc, type DnsUp, type Obj, type Spec } from '../rpc'
+import { DnsBindings } from './DnsBindings'
+import { arr, coreAtLeast, isConnection, isGenerated, outTitle, safeId, str, uniqueKey } from '../model'
+import { hasMethod, rpc, type DnsUp, type Obj, type Spec } from '../rpc'
 import { Block, Btn, Field, IconBtn, Modal, Page, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Num } from '../ui/Num'
@@ -170,6 +171,8 @@ export default function Dns() {
         </Block>
       </div>
 
+      {coreAtLeast(st.state?.core.version, '2.7.0') && hasMethod('dns_map') && st.base?.dns?.export_map !== false && dns.export_map !== false &&
+        <DnsBindings key={st.state?.rev} />}
       {add && <AddServer onClose={() => setAdd(false)} />}
       {cfg && <ServerCfg name={cfg} onClose={() => setCfg(null)} />}
     </Page>

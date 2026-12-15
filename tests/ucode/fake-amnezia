@@ -1,0 +1,45 @@
+#!/bin/sh
+set -eu
+test "$1" = amnezia-import
+test "$#" = 1 || { test "$#" = 2 && test -d "$2"; }
+data=$(cat)
+case "$data" in
+    vpn://subscription*) echo 'это ключ подписки Amnezia NEVER' >&2; exit 2;;
+    vpn://unsupported*) echo 'протокол OpenVPN не поддерживается NEVER' >&2; exit 2;;
+    vpn://bad*) echo 'NEVER' >&2; exit 2;;
+    vpn://broken*) echo '{"outputs":{"amnezia-1":{"kind":"awg","conf":"/tmp/NEVER"}}}'; exit 0;;
+    vpn://NEVER*|'[Interface]'*) ;;
+    *) exit 1;;
+esac
+wg=''; vl=''; ss=''
+if test "$#" = 2; then
+    cat > "$2/amnezia-1.conf" <<'CONF'
+[Interface]
+PrivateKey=NEVER
+Address = 10.77.0.2/32
+Jc=3
+H1=100-199
+HeaderProtectionKey=NEVER
+I5=<b 0xaaff><r 10>
+[Peer]
+PublicKey=NEVER
+RelayKey=NEVER
+RelayPath=abcd
+PersistentKeepalive=12-20
+[Peer]
+PublicKey=NEVER2
+AdvancedSecurity=on
+CONF
+    wg=",\"conf\":\"$2/amnezia-1.conf\""
+    if test "${data#vpn://}" != "$data"; then
+        echo 'NEVER VLESS' > "$2/amnezia-2.sub"
+        echo 'NEVER SS' > "$2/amnezia-3.sub"
+        vl=",\"subscription\":\"$2/amnezia-2.sub\""
+        ss=",\"subscription\":\"$2/amnezia-3.sub\""
+    fi
+fi
+printf '{"outputs":{"amnezia-1":{"kind":"awg","extra":"NEVER"%s}' "$wg"
+if test "${data#vpn://}" != "$data"; then
+    printf ',"amnezia-2":{"kind":"tunnel","protocol":"vless"%s},"amnezia-3":{"kind":"tunnel","protocol":"shadowsocks"%s}' "$vl" "$ss"
+fi
+echo '}}'

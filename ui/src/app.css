@@ -798,3 +798,11 @@ button.sr-svc:disabled { cursor: default; }
 .sr-xs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sr-xs-status .sr-row > :last-child { min-width: 0; text-align: right; overflow-wrap: anywhere; }
 .sr-xs-status .sr-form, .sr-xs-status .sr-callout, .sr-xs-details > .sr-form { margin-top: 12px; }
+.sr-xs-details .sr-form-2 .sr-field > span { overflow-wrap: anywhere; }
+
+.sr .sr-dns-bindings { margin: 14px 0; overflow-x: auto; }
+.sr .sr-dns-bindings table { width: 100%; border-collapse: collapse; }
+.sr .sr-dns-bindings :is(th, td) { text-align: left; padding: 8px; border-bottom: 1px solid var(--an-glass-border); }
+.sr .sr-dns-bindings td:not(:nth-child(4)) { min-width: 90px; overflow-wrap: anywhere; }
+.sr .sr-dns-bindings small { display: block; color: var(--an-text-muted); }
+.sr .sr-dns-bindings + .sr-xs-actions { justify-content: flex-end; }

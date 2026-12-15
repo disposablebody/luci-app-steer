@@ -2,7 +2,9 @@
 import * as fs from 'fs';
 import {MiB,decode,fail,safe_rel,https} from 'steer_ui.platform';
 import {transaction,put} from 'steer_ui.files';
-import {check_xsteer,xs_commit} from 'steer_ui.xsteer';
+import {check_xsteer} from 'steer_ui.xsteer';
+import {check_awg,patch_awg} from 'steer_ui.awg_options';
+import {commit_drafts} from 'steer_ui.drafts';
 import {patch_nodes} from 'steer_ui.node_settings';
 import {sub_store,sub_refs,record,stage_store,rejection} from 'steer_ui.subs';
 import {active_job} from 'steer_ui.plugin_jobs';
@@ -173,7 +175,7 @@ export function apply(p,a,prepare) {
         // Server-side operations may need the locked source to prepare their patch.
         if (prepare) {
             a=prepare(decode(raw));
-            if (a.ok===false) return a;
+            if (type(a.ok)=='bool') return a; // live command already completed under the lock
         }
         const tree=patch_tree(raw,a.patch), body=tree.encode(tree.data), files=a.files ?? [];
         if (length(body)>MiB || type(files)!='array' || length(files)>32) return error('file');
@@ -181,14 +183,19 @@ export function apply(p,a,prepare) {
         if (length(filter(a.patch,op=>op.path[0]=='outputs'))) {
             const before=decode(raw), after=decode(body), xs=check_xsteer(p,before,after);
             if (!xs.ok) return xs;
+            const awg=check_awg(p,before,after);
+            if (awg) return awg;
             changedProfile=xs.changed;
             validate_repairs(before,after);
         }
         // A parser diagnostic can quote an inline trust value or the contents
         // of a staged profile. Ordinary rule edits keep their core diagnostics.
-        const privateOutput=changedProfile || length(filter(values(tree.data.outputs ?? {}),o=>o?.kind=='xsteer' &&
+        const imported=length(filter(values(tree.data.outputs ?? {}),o=>
+            (type(o?.conf)=='string' && match(o.conf,/(^|\/)awg\/az-/)) ||
+            (type(o?.subscription)=='string' && match(o.subscription,/(^|\/)sub\/az-/))));
+        const privateOutput=imported || changedProfile || length(filter(values(tree.data.outputs ?? {}),o=>o?.kind=='xsteer' &&
             ('provider_root' in o || 'certificate' in o))) ||
-            length(filter(files,f=>type(f?.path)=='string' && index(f.path,'xsteer/')===0));
+            length(filter(files,f=>type(f?.path)=='string' && match(f.path,/^(xsteer|awg)\//)));
         const db=sub_store(p), refs=sub_refs(tree.data);
         let dirty=false;
         for (let path in keys(db)) if (!(path in refs)) { delete db[path]; dirty=true; }
@@ -198,13 +205,17 @@ export function apply(p,a,prepare) {
         try {
             for (let f in files) {
                 if (type(f)!='object' || !path_ok(f.path) || f.path in seen ||
-                    length(filter(['text','url','patch'],k=>k in f))!=1) die('file');
+                    length(filter(['text','url','patch','awg'],k=>k in f))!=1) die('file');
                 seen[f.path]=true;
                 if ('url' in f && !https(f.url)) die('file');
                 if ('text' in f && (type(f.text)!='string' || length(f.text)>MiB)) die('file');
                 if ('url' in f && index(f.path,'lists/')===0 && fs.lstat(p.target(f.path) ?? '')?.type=='file') continue;
                 const r=tx.stage(f.path);
-                if ('patch' in f) {
+                if ('awg' in f) {
+                    const text=patch_awg(p,tree.data,f);
+                    if (!put(r.tmp,text)) die('io');
+                    push(patched,{dst:r.dst,rev:f.rev});
+                } else if ('patch' in f) {
                     if (boot || !r.old) die('file');
                     const text=patch_nodes(p,tree.data,refs,db,f,source_tree);
                     if (!put(r.tmp,text)) die('io');
@@ -231,9 +242,18 @@ export function apply(p,a,prepare) {
             }
             const s=tx.stage('spec.yaml',boot); if ((!boot && !s.old) || !put(s.tmp,body)) die('io');
             let checkFile=s.tmp;
-            if (length(keys(paths))) { checkFile=tx.scratch(p.base); if (!put(checkFile,tree.encode(staged_refs(tree.data,paths)))) die('io'); }
+            if (length(keys(paths))) {
+                const staged=staged_refs(tree.data,paths);
+                for (let name in keys(staged.outputs ?? {})) {
+                    const o=staged.outputs[name], tmp=paths['awg/'+name+'.conf'];
+                    if (o?.kind=='awg' && !o.conf && tmp) o.conf=tmp;
+                }
+                checkFile=tx.scratch(p.base);
+                if (!put(checkFile,tree.encode(staged))) die('io');
+            }
             const check=boot ? null : p.ctl('check',[],checkFile);
-            if (boot) {
+            if (boot && length(filter(patched,r=>p.sha(r.dst)!==r.rev))) result=conflict(p);
+            else if (boot) {
                 result=bootstrap(p,tx,s,checkFile);
                 uncertain=result.code=='unknown';
             } else if (check?.code!==0 || check.error) result=error('check',privateOutput ? null : reason(check));
@@ -277,7 +297,8 @@ export function apply(p,a,prepare) {
         if (uncertain) return error('unknown');
         tx.clean();
         if (privateOutput && result?.detail) delete result.detail;
-        if (result?.ok && changedProfile) xs_commit(p,tree.data);
+        if (result?.ok && imported) commit_drafts(p,tree.data,true);
+        if (result?.ok && changedProfile) commit_drafts(p,tree.data);
         // A path rebuild changes neither devices nor firewall membership.
         if (result?.ok && !(prepare && a.rebuild)) {
             const fw=p.firewall();

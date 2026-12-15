@@ -192,3 +192,33 @@ p.ctl=(cmd,args,input)=>cmd=='check' ? {code:1,stderr:'NEVER'} : ctl(cmd,args,in
 assert(change({stream:true,stream_port:1}).code=='check'); p.ctl=ctl;
 assert(!length(filter(fs.lsdir(dir),v=>index(v,'.steer-ui.')===0)));
 print('xsteer: stdin, drafts, cleanup, approval, ACL modes, status, nodes, selection, rebuild, rollback and probe: OK\n');
+version='2.7.0-r1';
+save(base+'/status','{"protocol":2,"device_until":4102444800}');
+save(base+'/peers','{"out":"home","up":true,"resets":1,"dropped":3,"last_down_code":3,"last_down_conn":0,"last_down":"NEVER","drops":{"late":2,"tun":1,"kernel":"NEVER","unknown":"NEVER"}}');
+r=status(); assert(r.resets==1 && r.dropped==3 && r.last_down_code==3 && r.last_down_conn===0 && r.drops.tun==1,r);
+const saved=fs.readfile(spec), profile=fs.readfile(path), calls=[];
+const answer={out,accepted:true,node:'paris.test.xst',country:'FR',transport:'quic',rtt_us:28400,secret:'NEVER'};
+let reply={code:0,stdout:sprintf('%J',answer)};
+p.ctl=(cmd,args,input,seconds)=>{
+    if (cmd=='version') return ctl(cmd,args,input);
+    assert(cmd=='xsteer-path' && !input && seconds>15);
+    push(calls,join(' ',args)); return reply;
+};
+assert(rebuild().accepted);
+for (let pick in ['FR','paris.test.xst','auto']) {
+    r=select(pick);
+    assert(r.ok && r.rev===p.rev() && r.node===answer.node && r.country=='FR' && r.transport=='quic' && r.rtt_us===28400,r);
+}
+assert(join('|',calls)=='home|home FR|home paris.test.xst|home auto');
+assert(select('--spec').code=='invalid_args' && select('FR\n').code=='invalid_args');
+assert(m.xsteer_rebuild({out,rev:'old'}).code=='conflict' && length(calls)==4);
+for (let v in [{out:'other'},{accepted:1},{accepted:false},{node:'bad\n'},{country:'fra'},{transport:'auto'},{rtt_us:-1},{rtt_us:'1'}]) {
+    reply.stdout=sprintf('%J',{...answer,...v});
+    assert(rebuild().code=='path');
+}
+reply.stdout='NEVER'; assert(!select('auto').ok);
+reply={code:1,stderr:'NEVER'}; assert(!rebuild().ok);
+reply={code:1,stderr:'истёк срок ожидания ответа клиента NEVER'}; assert(rebuild().code=='timeout');
+reply=null; assert(select('FR').code=='timeout');
+assert(fs.readfile(spec)==saved && fs.readfile(path)==profile && !fs.stat(base+'/service-log'));
+print('xsteer 2.7: live selection, strict response and no fallback: OK\n');

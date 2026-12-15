@@ -150,7 +150,11 @@ function facts(name: string, o: Obj, live: Live | null): string[] {
   if (k === 'warp') { f.push(`${o.count ?? 1} × ${str(o.transport) || 'awg'}`); f.push(...arr(o.countries)) }
   if (k === 'group') f.push(({ order: 'резерв', latency: 'быстрейший', balance: 'баланс', manual: 'вручную' } as Record<string, string>)[str(o.pick) || 'order'] ?? '', arr(o.members).join(' → '))
   if (k === 'interface') f.push(str(o.device))
-  if (k === 'awg') f.push(str(o.conf).replace(/^awg\//, ''))
+  if (k === 'awg') {
+    const file = str(o.conf).replace(/^awg\//, '')
+    if (!/^az-[a-f0-9]{32}\.conf$/.test(file)) f.push(file)
+    if (s.awg?.impl === 'userspace') f.push('TUN')
+  }
   if (k === 'tgws') f.push(str(o.domain))
   if (o.over) f.push(`через ${str(o.over)}`)
   if (s.node) f.push(String(s.node))
@@ -173,7 +177,7 @@ export function ConnCard({ name, o, live, used, names, onOpen }: { name: string;
   const now = r[r.length - 1] ?? { down: 0, up: 0 }
   const st = live?.status?.outputs?.[name] ?? {}
   const rtt = (st.rtt_ms ?? st.latency_ms) as number | undefined
-  const endpoint = str(st.endpoint as string) || (o.kind === 'xsteer' && str(o.node)) || str(o.device) || (str(o.subscription) ? str(o.subscription).replace(/^sub\//, '') : '')
+  const endpoint = str(st.endpoint as string) || (o.kind === 'xsteer' && str(o.node)) || str(o.device) || (str(o.subscription) ? str(o.subscription).replace(/^sub\//, '').replace(/^az-[a-f0-9]{32}\.sub$/, 'AmneziaVPN') : '')
   const [color, mark] = connIcon(o)
   return (
     <div class={`sr-tile sr-conn2${s.tone === 'bad' ? ' is-bad' : ''}`}>

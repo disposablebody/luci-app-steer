@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { equal } from '../diff'
-import { str } from '../model'
+import { coreAtLeast, str } from '../model'
 import { hasMethod, rpc, RpcError, type Obj, type XsNode, type XsRate, type XsStatus } from '../rpc'
 import { beginImport, cancelImport, canWrite, changes, edit, finishImport, load, setFlash, useStore } from '../store'
 import { xsError, xsKeys, xsTrust, xsUpgrade } from '../xsteer'
@@ -190,6 +190,26 @@ export function XsFields({ name, o }: { name: string; o: Obj }) {
 const rate = (n: number) => (n / 1000).toLocaleString('ru-RU') + ' Мбит/с'
 const delay = (n: number) => (n / 1000).toLocaleString('ru-RU') + ' мс'
 
+const reasons = ['', 'Соединение закрыто', 'Ошибка записи', 'Тайм-аут', 'Ошибка записи протокола', 'Ошибка аутентификации',
+  'Ошибка отчёта', 'Истёк срок канала', 'Сбой TUN', 'Ошибка опроса', 'Доступ отозван', 'Сбой QUIC', 'Ошибка маршрута']
+const drops: Record<string, string> = { late: 'Опоздали', duplicate: 'Дубликаты', expired: 'Канал истёк', decrypt: 'Проверка данных',
+  queue: 'Очереди', kernel: 'Сокет Linux', tun: 'Запись в TUN', other: 'Прочие' }
+
+function PathStats({ status }: { status: XsStatus }) {
+  const code = status.last_down_code
+  return <>
+    {status.resets !== undefined && <Row label="Обрывы соединений">{status.resets}</Row>}
+    {!!code && <Row label="Последний обрыв" hint={status.last_down_conn !== undefined ? 'Соединение ' + status.last_down_conn : undefined}>
+      {reasons[code] ?? 'Код ' + code}
+    </Row>}
+    {status.dropped !== undefined && <Row label="Потери пакетов">{status.dropped}</Row>}
+    {status.drops && <details class="sr-details">
+      <summary>Потери по причинам</summary>
+      {Object.entries(drops).map(([key, label]) => status.drops?.[key] !== undefined && <Row key={key} label={label}>{status.drops[key]}</Row>)}
+    </details>}
+  </>
+}
+
 export function XsPanel({ name, o }: { name: string; o: Obj }) {
   const st = useStore(), saved = st.base?.outputs?.[name]
   if (!saved || !equal(saved, o)) return <Block title="Состояние xsteer"><p class="sr-small sr-muted">Примените настройки, чтобы проверить подключение.</p></Block>
@@ -199,6 +219,7 @@ export function XsPanel({ name, o }: { name: string; o: Obj }) {
 
 function XsLive({ name, o }: { name: string; o: Obj }) {
   const st = useStore(), modern = !xsUpgrade(st.state), w = canWrite() && !st.applying
+  const livePath = coreAtLeast(st.state?.core.version, '2.7.0')
   const select = useAccess('xsteer_select'), probe = useAccess('xsteer_probe'), rebuild = useAccess('xsteer_rebuild')
   const [status, setStatus] = useState<XsStatus>(), [nodes, setNodes] = useState<XsNode[]>([])
   const [busy, setBusy] = useState('read'), [error, setError] = useState(''), [catalogError, setCatalogError] = useState('')
@@ -218,22 +239,29 @@ function XsLive({ name, o }: { name: string; o: Obj }) {
   const action = async (what: 'select' | 'probe' | 'rebuild') => {
     if (busy || !w || !st.state) return
     if (what !== 'probe' && changes()) return
-    if (what === 'rebuild' && !confirm(`Перезапустить выход «${name}»? Соединения через него ненадолго прервутся. Панель изменит запись пути к тому же файлу профиля.`)) return
+    if (!livePath && what === 'rebuild' && !confirm(`Перезапустить выход «${name}»? Соединения через него ненадолго прервутся. Панель изменит запись пути к тому же файлу профиля.`)) return
     setBusy(what); setError(''); setProbes([])
     try {
       if (what === 'probe') setProbes((await rpc.xsProbe(name)).results)
       else {
         const r = what === 'select' ? await rpc.xsSelect(name, choice, st.state.rev) : await rpc.xsRebuild(name, st.state.rev)
-        await load(changes() > 0)
-        setFlash(r.warn || (what === 'select' ? 'Выбор применён' : 'Выход «' + name + '» перезапускается'))
+        if (r.accepted) {
+          setStatus(prev => ({ ...prev, protocol: 2, up: true, warning: undefined, node: r.node, active_node: r.node,
+            country: r.country, active_transport: r.transport, rtt_us: r.rtt_us, entry: undefined, path_summary: undefined,
+            rate_kbps: undefined, delivered_kbps: undefined }))
+          setFlash('Подключено · ' + [r.node, r.country, r.transport.toUpperCase(), delay(r.rtt_us)].filter(Boolean).join(' · '))
+        } else {
+          await load(changes() > 0)
+          setFlash(r.warn || (what === 'select' ? 'Выбор применён' : 'Выход «' + name + '» перезапускается'))
+        }
       }
     } catch (e) { setError(reason(e)) } finally { setBusy('') }
   }
   const countries = [...new Set(nodes.map(n => n.country).filter(Boolean))].sort()
   const node = nodes.find(n => n.name && n.name === status?.node)
-  const country = node?.country
+  const country = status?.country ?? node?.country
   const pinned = !!o.node || !!o.fixed_endpoint
-  const selected = choice === 'auto' ? !pinned : o.fixed_endpoint && choice === o.node
+  const selected = livePath ? !st.state?.core.running : choice === 'auto' ? !pinned : o.fixed_endpoint && choice === o.node
   const transport = status?.protocol === 2 && (status.active_transport || str(o.transport) || status.transport)
   const valid = choice === 'auto' || countries.includes(choice) || nodes.some(n => n.name === choice)
   return <Block title="Состояние xsteer" class="sr-xs-status" actions={<Btn sm disabled={!!busy} onClick={refresh}>Обновить</Btn>}>
@@ -253,9 +281,11 @@ function XsLive({ name, o }: { name: string; o: Obj }) {
       {status.rtt_us !== undefined && <Row label="RTT">{delay(status.rtt_us)}</Row>}
       {status.rate_kbps !== undefined && <Row label="Скорость пути">{rate(status.rate_kbps)}</Row>}
       {status.delivered_kbps !== undefined && <Row label="Доставлено">{rate(status.delivered_kbps)}</Row>}
+      {livePath && status.protocol === 2 && <PathStats status={status} />}
       {modern && status.protocol === 2 && <div class="sr-form">
         {catalogError && <p class="sr-small sr-muted">{catalogError}</p>}
-        {(nodes.length > 0 || pinned) && <>
+        {livePath && <p class="sr-small sr-muted">Смена пути действует до перезапуска клиента. Сохранённая начальная нода останется прежней. Во время подключения возможна пауза.</p>}
+        {(livePath || nodes.length > 0 || pinned) && <>
           <Group label="Каталог нод" hint="Звёздочка — выбор в файле. Страна выбирает ноду по нагрузке и RTT.">
             <Select value={choice} disabled={!!busy} onChange={e => setChoice(e.target.value)}>
               <option value="auto">Авто</option>
@@ -269,7 +299,7 @@ function XsLive({ name, o }: { name: string; o: Obj }) {
           </Group>
           {w && select && <div class="sr-xs-actions">
             <Btn sm disabled={!!busy || !!selected || !valid || changes() > 0} onClick={() => action('select')}>
-              {choice === 'auto' ? 'Вернуть авто' : 'Закрепить и применить'}
+              {choice === 'auto' ? 'Вернуть авто' : livePath ? 'Выбрать ноду' : 'Закрепить и применить'}
             </Btn>
           </div>}
         </>}

@@ -239,7 +239,7 @@ function Plugins() {
   const meta = (id: string) => avail?.find((a) => a.id === id)
   return (
     <Block title="Плагины ядра" count={Object.keys(have).length}
-      actions={w && ps?.plugins.some((x) => x.update) ? <Btn sm disabled={busy} onClick={() => void start('all', 'update')}>Обновить все</Btn> : undefined} note={avail ? 'Протоколы и мосты — плагины ядра. Ставятся из пакета ядра, без интернета (AmneziaWG скачивает модуль ядра).' : 'Этот роутер пока не умеет ставить плагины из панели — скопируйте команду (значок справа) и выполните по SSH.'}>
+      actions={w && ps?.plugins.some((x) => x.update) ? <Btn sm disabled={busy} onClick={() => void start('all', 'update')}>Обновить все</Btn> : undefined} note={avail && coreAtLeast(st.state?.core.version, '2.7.0') ? 'Для AmneziaWG и WireGuard в полной сборке Steer доступен TUN. Транспорт AWG в WARP требует модуль Linux.' : avail ? 'Протоколы и мосты — плагины ядра. Ставятся из пакета ядра, без интернета (AmneziaWG скачивает модуль ядра).' : 'Этот роутер пока не умеет ставить плагины из панели — скопируйте команду (значок справа) и выполните по SSH.'}>
       {job && (
         <div class={`sr-callout${job.state === 'failed' ? ' bad' : ''}`} style={{ marginBottom: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

@@ -9,6 +9,8 @@ globalThis.MutationObserver=class {constructor(fn){callback=fn;} observe(){} dis
 globalThis.document={body:{}}; globalThis.window={addEventListener(){}};
 view.render((node,b)=>{bridge=b;return ()=>{};});callback();
 const methods={
+    dns_map: ['name', 'ip', 'channel', 'limit', 'cursor'], awg_options: ['out', 'draft'],
+    amnezia_preview: ['data'], amnezia_import: ['data', 'drafts'], amnezia_cleanup: ['drafts'],
     xsteer_pending: [], xsteer_status: ['out'], xsteer_nodes: ['out'], xsteer_import: ['out', 'data', 'pin', 'draft'], xsteer_enroll: ['out', 'draft'], xsteer_cleanup: ['drafts'], xsteer_rebuild: ['out', 'rev'], xsteer_select: ['out', 'choice', 'rev'], xsteer_probe: ['out'],
     zm_migrate_scan:[],zm_migrate_preview:[],zm_migrate_apply:['plan','confirm'],zm_migrate_undo:['backup','confirm'],
 	recheck_status: [], recheck_catalog: ['scope', 'label'], recheck_forget: ['output'],
@@ -18,13 +20,13 @@ assert.deepEqual(Object.keys(bridge).sort(),[...Object.keys(methods),'write_acce
 for(const [method,params] of Object.entries(methods)){
     const args=Object.fromEntries(params.map((key,i)=>[key,'value'+i]));
     const migration=['zm_migrate_apply','zm_migrate_undo'].includes(method);
-    const longCall=migration || method.startsWith('xsteer_') || ['zm_migrate_preview','sub_refresh','core_status','core_install','update_status','awg_install','awg_status'].includes(method);
+    const longCall=migration || method.startsWith('amnezia_') || method.startsWith('xsteer_') || ['zm_migrate_preview','sub_refresh','core_status','core_install','update_status','awg_install','awg_status'].includes(method);
     bridge[method](args); assert.deepEqual(calls.pop(),{object:'steer-ui',method,params,reject:true,nobatch:longCall,timeout:migration?180:longCall?65:20,args:Object.values(args)});
 }
 assert.equal(env.rpctimeout,20);
 bridge.update_status({force:true}); assert.deepEqual(calls.pop().args,[true]);
 bridge.update_status(); assert.deepEqual(calls.pop().args,[undefined]);
 bridge.write_access(); assert.deepEqual(calls.pop().args,['ubus','steer-ui','apply']);
-for (const method of ['engine', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'zm_migrate_apply', 'zm_migrate_undo', 'core_install', 'plugin_update', 'plugin_migrate', 'update_run', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget']) { bridge.write_access({method}); assert.deepEqual(calls.pop().args,['ubus','steer-ui',method]); }
+for (const method of ['engine', 'amnezia_preview', 'amnezia_import', 'amnezia_cleanup', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'zm_migrate_apply', 'zm_migrate_undo', 'core_install', 'plugin_update', 'plugin_migrate', 'update_run', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget']) { bridge.write_access({method}); assert.deepEqual(calls.pop().args,['ubus','steer-ui',method]); }
 bridge.recheck_set({enabled:false}); assert.deepEqual(calls.pop().args,[false,...Array(10).fill(undefined)]);
 console.log('LuCI bridge: all v2 methods and ordered arguments OK');

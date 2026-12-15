@@ -1,9 +1,10 @@
 'use strict';
 import * as fs from 'fs';
 import {zm_source} from 'steer_ui.zm_source';
-import {decode,fail} from 'steer_ui.platform';
+import {decode,fail,core_version} from 'steer_ui.platform';
 import {installed,inventory} from 'steer_ui.plugin_catalog';
 import {mask_xsteer} from 'steer_ui.xsteer';
+import {dns_map} from 'steer_ui.dns_map';
 const limit=1048576, names=['splify2','luci-app-splify2'];
 export function opkg_state(raw) {
     if (!raw || length(raw) > limit || substr(raw, -1) != '\n') return null;
@@ -189,7 +190,7 @@ export function reads(p) {
         state:()=>{
             let s=source(p); const m=panel_mode(p,s);
             if (!s.rev && m[0]=='write') s={rev:absent,spec:emptySpec};
-            const ver=p.exec(['version','--json']), schema=decode(p.exec(['spec-schema','--json']).text);
+            const version=core_version(p), schema=decode(p.exec(['spec-schema','--json']).text);
             const variants=schema?.properties?.outputs?.additionalProperties?.['x-variants'] ?? {}, kinds=[];
             for (let key in keys(variants)) {
                 const k=split(key,':')[0]; if (!variants[key]['x-absent'] && index(kinds,k)<0) push(kinds,k);
@@ -197,7 +198,7 @@ export function reads(p) {
             const inv=inventory(p), versions={};
             for (let id in keys(inv?.own ?? {})) versions[id]=inv.own[id].version;
             mask_xsteer(s.spec);
-            return {ok:true,...s,mode:m[0],reasons:slice(m,1),core:{version:decode(ver.text)?.core,running:p.engine('running')===0,enabled:p.engine('enabled')===0},plugins:versions,plugins_available:inv?.available ?? [],kinds};
+            return {ok:true,...s,mode:m[0],reasons:slice(m,1),core:{version,running:p.engine('running')===0,enabled:p.engine('enabled')===0},plugins:versions,plugins_available:inv?.available ?? [],kinds};
         }, diag,
         live:()=>{
             const v=p.ctl('status'), status=decode(v?.stdout);
@@ -208,6 +209,7 @@ export function reads(p) {
         },
         nodes:a=>subscription_nodes(p,a?.out),
         dns_log:()=>snapshot('dns-log'),
+        dns_map:a=>dns_map(p,source(p),a ?? {}),
         explain:a=>{
             let t=a?.target;
             if (type(t)!='string' || !length(t) || length(t)>1024 || index(t,chr(0))>=0) t=null;

@@ -21,14 +21,32 @@ export interface State {
 export type XsImport = { pending: true } | { pending: false; conf: string; protocol: 1 | 2 }
 export interface XsRate { transport: 'tcp' | 'quic'; rate_kbps: number; rtt_us: number }
 export interface XsStatus {
-  protocol: 1 | 2; up?: boolean; node?: string; active_node?: string; token_label?: string; device_until?: number
+  resets?: number; dropped?: number; drops?: Record<string, number>; last_down_code?: number; last_down_conn?: number
+  protocol: 1 | 2; up?: boolean; node?: string; active_node?: string; country?: string; token_label?: string; device_until?: number
   transport?: 'auto' | XsRate['transport']; active_transport?: XsRate['transport']; hub?: string; stream?: boolean
   rtt_us?: number; rate_kbps?: number; delivered_kbps?: number; path_summary?: string; entry?: string; warning?: string
 }
 export interface XsNode {
   name: string; country: string; display: string; selected: boolean; transports: string[]; load: number; rtt_us: number
 }
-export interface OutStatus { up?: boolean; failed?: boolean; unavail?: boolean; reason?: string; kind?: string; device?: string; [k: string]: unknown }
+export type XsAction = { rev: string; warn?: string; accepted?: false } | {
+  rev: string; accepted: true; out: string; node: string; country: string; transport: XsRate['transport']; rtt_us: number
+}
+export interface DnsFilters { name?: string; ip?: string; channel?: string; limit?: number; cursor?: string }
+export interface DnsMap {
+  schema: 1; running: boolean; next: string | null
+  entries: { name: string; ip: string; family: 4 | 6; source: 'real-ip' | 'fake-ip'; ttl: number | null
+    backend: string | null; channel: string | null; out: string | null }[]
+}
+export type AmneziaKind = { kind: 'awg' } | { kind: 'tunnel'; protocol: 'vless' | 'shadowsocks' }
+export type AmneziaProfile = { kind: 'awg'; conf: string } | { kind: 'tunnel'; protocol: 'vless' | 'shadowsocks'; subscription: string }
+export type AmneziaMethod = 'amnezia_preview' | 'amnezia_import' | 'amnezia_cleanup'
+export type AwgSections = Record<string, string>[]
+export type AwgOptions = { editable: false } | { editable: true; path: string; rev: string; sections: AwgSections }
+export interface AwgLive {
+  live: boolean; impl?: string; peers?: number; rx?: number; tx?: number; handshake_ago?: number | null; endpoint?: string | null
+}
+export interface OutStatus { awg?: AwgLive; up?: boolean; failed?: boolean; unavail?: boolean; reason?: string; kind?: string; device?: string; [k: string]: unknown }
 export interface Channel { name: string; out: string; bytes?: number; down_bytes?: number; channels?: string[]; live?: boolean }
 export interface Live {
   at: number
@@ -54,7 +72,7 @@ export interface Catalog { version: string; entries: CatalogEntry[] }
 export interface DnsUp { name: string; url?: string; proto?: string; via?: string | null; state?: string; ok?: number; fail?: number; last_ms?: number }
 export type PatchOp = { op: 'set'; path: (string | number)[]; value: Json } | { op: 'del'; path: (string | number)[] }
   | { op: 'insert'; path: (string | number)[]; value: Json } | { op: 'move'; path: (string | number)[]; to: number }
-export type FileOp = { path: string; text: string } | { path: string; url: string } | { path: string; rev: string; patch: PatchOp[] }
+export type FileOp = { path: string; rev: string; awg: AwgSections } | { path: string; text: string } | { path: string; url: string } | { path: string; rev: string; patch: PatchOp[] }
 
 export class RpcError extends Error {
   constructor(readonly code: string, message: string, readonly detail?: string, readonly rev?: string) { super(message) }
@@ -70,7 +88,7 @@ async function call<T>(method: string, args?: Record<string, unknown>, keep?: (r
   let r: unknown
   try { r = await fn(args) } catch (e) {
     // Transport errors can echo the request body, including a PIN or a spec patch.
-    if (method.startsWith('xsteer_') || method === 'apply') {
+    if (method.startsWith('xsteer_') || method.startsWith('amnezia_') || method === 'dns_map' || method === 'apply') {
       if (/-32002|Access denied/i.test(String(e))) throw new RpcError('denied', 'Нет доступа. Войдите в LuCI заново.')
       throw new RpcError('transport', 'Нет ответа роутера. Обновите страницу и проверьте состояние.')
     }
@@ -98,6 +116,7 @@ export const rpc = {
   recheckForget: (output?: string) => call<{}>('recheck_forget', output === undefined ? undefined : { output }),
   recheckCatalog: (scope: RecheckScope, label: string) => call<RecheckPreview>('recheck_catalog', { scope, label }),
   recheckAccess: (method: 'apply' | 'recheck_set' | 'recheck_forget') => call<{ access: boolean }>('write_access', { method }),
+  dnsMap: (filters: DnsFilters) => call<DnsMap>('dns_map', { ...filters }),
   dnsLog: () => call<{ upstreams?: DnsUp[]; names?: { name: string; dns?: string; rule?: string; at?: number }[] }>('dns_log'),
   catalog: () => call<Catalog>('catalog'),
   coreStatus: () => call<CoreStatus>('core_status'),
@@ -105,6 +124,11 @@ export const rpc = {
   updateStatus: (force?: boolean) => call<UpdateStatus>('update_status', force ? { force: true } : {}),
   updateRun: (target: 'core' | 'ui') => call<{ job: string }>('update_run', { target }),
   coreAccess: () => call<{ access: boolean }>('write_access', { method: 'core_install' }),
+  awgOptions: (out: string, draft?: string) => call<AwgOptions>('awg_options', { out, ...(draft ? { draft } : {}) }),
+  amneziaPreview: (data: string) => call<{ outputs: AmneziaKind[] }>('amnezia_preview', { data }),
+  amneziaImport: (data: string, drafts: string[]) => call<{ outputs: AmneziaProfile[] }>('amnezia_import', { data, drafts }),
+  amneziaCleanup: (drafts: string[]) => call<{}>('amnezia_cleanup', { drafts }),
+  amneziaAccess: (method: AmneziaMethod) => call<{ access: boolean }>('write_access', { method }),
   awgStatus: () => call<AwgStatus>('awg_status'),
   awgInstall: () => call<{ job: string } | { unchanged: true }>('awg_install'),
   awgAccess: () => call<{ access: boolean }>('write_access', { method: 'awg_install' }),
@@ -118,8 +142,8 @@ export const rpc = {
   xsCleanup: (drafts: string[]) => call<{}>('xsteer_cleanup', { drafts }),
   xsStatus: (out: string) => call<XsStatus>('xsteer_status', { out }),
   xsNodes: (out: string) => call<{ nodes: XsNode[] }>('xsteer_nodes', { out }),
-  xsSelect: (out: string, choice: string, rev: string) => call<{ rev: string; warn?: string }>('xsteer_select', { out, choice, rev }),
-  xsRebuild: (out: string, rev: string) => call<{ rev: string; warn?: string }>('xsteer_rebuild', { out, rev }),
+  xsSelect: (out: string, choice: string, rev: string) => call<XsAction>('xsteer_select', { out, choice, rev }),
+  xsRebuild: (out: string, rev: string) => call<XsAction>('xsteer_rebuild', { out, rev }),
   xsProbe: (out: string) => call<{ results: XsRate[] }>('xsteer_probe', { out }),
   apply: (rev: string, patch: PatchOp[], files: FileOp[]) => call<{ rev: string; warn?: string }>('apply', { rev, patch, files }),
   zmMigrateScan: () => call<ZmMigrateScan>('zm_migrate_scan'),

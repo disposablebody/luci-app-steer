@@ -35,12 +35,22 @@ const zmParam = new URLSearchParams(location.search).get('zm')
 let zmPending = !!zmParam
 let coreInstalled = !fresh
 const v25 = new URLSearchParams(location.search).get('core') !== '2.4'
+const v27 = new URLSearchParams(location.search).get('core') === '2.7'
 const v26 = new URLSearchParams(location.search).get('core') === '2.6'
-const coreVersion = fresh ? '2.4.1' : v26 ? '2.6.0' : v25 ? '2.5.0' : '2.3.1'
+const coreVersion = fresh ? '2.4.1' : v27 ? '2.7.0' : v26 ? '2.6.0' : v25 ? '2.5.0' : '2.3.1'
+const azProfiles = (data: unknown) => [{ kind: 'awg' }, ...(String(data).startsWith('vpn://') ?
+  [{ kind: 'tunnel', protocol: 'vless' }, { kind: 'tunnel', protocol: 'shadowsocks' }] : [])]
+const azPaths = new Map<string, string>()
+let france = false
+function changePath(a?: Record<string, unknown>) {
+  if (a?.choice) france = ['FR', 'paris.example.xst'].includes(String(a.choice))
+  return { rev: 'sha256:' + rev, out: a?.out, accepted: true, node: france ? 'paris.example.xst' : 'berlin.example.xst',
+    country: france ? 'FR' : 'DE', transport: france ? 'tcp' : 'quic', rtt_us: france ? 43000 : 32400 }
+}
 const xsPending = new Set<string>()
-if (v26) {
-  plugins.xsteer = '2.6.0'
-  plugins.net1 = '1.12.0'
+if (v26 || v27) {
+  plugins.xsteer = coreVersion
+  plugins.net1 = v27 ? '1.14.0' : '1.12.0'
   spec.outputs!.xs = { kind: 'xsteer', conf: 'xsteer/xs.conf', transport: 'auto' }
 }
 let coreJob: CoreStatus['job']
@@ -96,7 +106,7 @@ const live = () => {
     ok: true, at: Math.floor(Date.now() / 1000),
     status: {
       features: ['output_tags', 'group_tags', 'group_pin', 'exclude', 'node_only_name', 'node_names'],
-      outputs: withGroups({ ...Object.fromEntries(Object.entries(rcOutputs()).map(([name,r]) => [name,{kind:'recheck',up:r.up,queue:r.queue,watch_queue:r.watch_queue,exits:[],plugin:{id:'recheck',version:plugins.recheck,state:{pid:r.pid,ready:r.ready,epoch:r.epoch,interface:r.interface}}}])), nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443', exits: [{ node: 'nl-ams-3', ip: '203.0.113.41', cc: 'NL' }, { node: 'nl-ams-5', ip: '203.0.113.58', cc: 'NL' }] }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820', exit_ip: '198.51.100.7', exit_cc: 'DE' }, home: { up: false, failed: true, endpoint: 'home.example.org:51820' }, warp: { up: true, rtt_ms: 44, group: { pick: 'latency', selected: 'warp.1' } }, 'warp.1': { up: true, exit_ip: '104.28.40.17', exit_cc: 'NL' }, 'warp.2': { up: true }, telegram: { up: true, rtt_ms: 61 } }),
+      outputs: withGroups({ ...Object.fromEntries(Object.entries(rcOutputs()).map(([name,r]) => [name,{kind:'recheck',up:r.up,queue:r.queue,watch_queue:r.watch_queue,exits:[],plugin:{id:'recheck',version:plugins.recheck,state:{pid:r.pid,ready:r.ready,epoch:r.epoch,interface:r.interface}}}])), nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443', exits: [{ node: 'nl-ams-3', ip: '203.0.113.41', cc: 'NL' }, { node: 'nl-ams-5', ip: '203.0.113.58', cc: 'NL' }] }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820', exit_ip: '198.51.100.7', exit_cc: 'DE' }, home: v27 ? { up: true, awg: { live: true, impl: 'userspace' } } : { up: false, failed: true, endpoint: 'home.example.org:51820' }, warp: { up: true, rtt_ms: 44, group: { pick: 'latency', selected: 'warp.1' } }, 'warp.1': { up: true, exit_ip: '104.28.40.17', exit_cc: 'NL' }, 'warp.2': { up: true }, telegram: { up: true, rtt_ms: 61 } }),
       channels: [
         { name: 'nl_dom', out: 'nl', bytes: ctr('nu', 4.1e8, 9e5, k), down_bytes: ctr('nd', 6.2e10, 3e7, k), channels: ['Видео и соцсети'] },
         { name: 'wg0_dev', out: 'wg0', bytes: ctr('wu', 2.2e8, 1e5, k), down_bytes: ctr('wd', 3.9e9, 2e6, k), channels: ['Телевизор в зале'] },
@@ -215,9 +225,26 @@ export const bridge: Bridge = {
       ...(v25 ? { repair: { mode: 'legacy', max_attempts: 4, members: [{ member: 3, state: 'waiting', attempts: 2, stage: 3, reason: 'handshake_stale', last_result: 'failed', next_attempt_at: now + 720, daily_retry_at: null }] } } : {}),
       members: Array.from({ length: n }, (_, i) => { const g = geo[i % geo.length]; return { member: i + 1, out: `warp.${i + 1}`, device: `warp.${i + 1}`, impl: 'wireguard', health: i === 2 ? 'unhealthy' : 'healthy', reason: i === 2 ? 'handshake_stale' : v25 && i === 1 ? 'ru_colo_fallback' : null, reason_message: v25 && i === 1 ? 'Работает через Россию' : undefined, registration: v25 && i === 0 ? { via: 'bootstrap', api: 'api.cloudflareclient.com', verified: true } : undefined, endpoint: { ip: g[2], port: g[3] }, pin: i === 1 ? { ip: g[2], port: g[3] } : null, geo: { colo: g[1], colo_country: g[0], seen_country: g[0], ip: `104.28.${40 + i}.${17 + i * 3}` }, metrics: { handshake_age_s: i === 2 ? null : 30, rtt_ms: i === 2 ? null : (g[4] as number) + Math.round(Math.random() * 6), rx_bytes: '51688', tx_bytes: '22596' }, capabilities: ['repick', 'restart', 'rotate', 'repair_reset', 'unpin'] } }) } }
   },
+  dns_map: async a => {
+    const rows = [
+      { name: 'video.example', ip: '192.0.2.7', family: 4, source: 'real-ip', ttl: 170, backend: null, channel: 'Видео', out: 'home' },
+      { name: 'cdn.example', ip: 'fdfe:dcba:9876::1', family: 6, source: 'fake-ip', ttl: null, backend: '2001:db8::1', channel: 'Видео', out: 'nl' },
+    ]
+    return { schema: 1, running: true, next: null, entries: rows.filter(r => (!a?.name || a.name === r.name) &&
+      (!a?.ip || a.ip === r.ip || a.ip === r.backend) && (!a?.channel || a.channel === r.channel)) }
+  },
+  amnezia_preview: async a => ({ outputs: azProfiles(a?.data) }),
+  amnezia_import: async a => ({ outputs: azProfiles(a?.data).map((o, i) => {
+    const path = o.kind === 'awg' ? 'awg/preview.conf' : 'sub/preview-' + i + '.sub'
+    azPaths.set((a?.drafts as string[])[i], path)
+    return o.kind === 'awg' ? { ...o, conf: path } : { ...o, subscription: path }
+  }) }),
+  amnezia_cleanup: async a => { for (const id of a?.drafts as string[]) azPaths.delete(id); return { ok: true } },
+  awg_options: async a => ({ editable: true, path: azPaths.get(String(a?.draft)) ?? spec.outputs![String(a?.out)]?.conf,
+    rev: 'sha256:example', sections: [{ Jc: '3', Jmin: '20', Jmax: '40', H1: '100-199' }, { PersistentKeepalive: '25' }] }),
   xsteer_pending: async () => ({ outputs: [...xsPending] }),
   xsteer_cleanup: async () => ({ ok: true }),
-  xsteer_rebuild: async () => ({ rev: 'sha256:' + ++rev }),
+  xsteer_rebuild: async a => v27 ? changePath(a) : ({ rev: 'sha256:' + ++rev }),
   xsteer_import: async a => {
     const out = String(a?.out), v2 = String(a?.data).startsWith('xs2://2/')
     if (v2) xsPending.add(out)
@@ -229,6 +256,8 @@ export const bridge: Bridge = {
   },
   xsteer_status: async a => {
     const o = spec.outputs![String(a?.out)]
+    if (v27) return { protocol: 2, up: true, ...changePath(a), active_transport: changePath(a).transport,
+      active_node: changePath(a).node, resets: 1, last_down_code: 3, dropped: 2, drops: { queue: 2, tun: 0 } }
     return o?.transport ? { protocol: 2, up: true, transport: 'auto', active_transport: 'quic', token_label: 'Дом',
       node: ['FR', 'paris.example.xst'].includes(String(o.node)) ? 'paris.example.xst' : 'berlin.example.xst',
       device_until: 1893456000, rate_kbps: 21800, rtt_us: 32400 } : { protocol: 1, up: true }
@@ -241,6 +270,7 @@ export const bridge: Bridge = {
     ] }
   },
   xsteer_select: async a => {
+    if (v27) return changePath(a)
     const o = spec.outputs![String(a?.out)]
     if (a?.choice === 'auto') { delete o.node; delete o.fixed_endpoint }
     else { o.node = String(a?.choice); o.fixed_endpoint = true }

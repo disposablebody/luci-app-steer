@@ -51,7 +51,7 @@ export function outState(name: string, o: Obj | undefined, live: Live | null): {
   if (!live || !live.status) return { tone: 'idle', text: 'нет данных' }
   if (!st) return { tone: 'idle', text: 'не применён' }
   if (st.unavail) return { tone: 'warn', text: st.reason ? String(st.reason) : 'недоступен' }
-  if (st.failed || st.up === false) return { tone: 'bad', text: 'не отвечает' }
+  if (st.failed || st.up === false || (k === 'awg' && st.awg?.live === false)) return { tone: 'bad', text: 'не отвечает' }
   return { tone: 'ok', text: 'работает' }
 }
 export function outBytes(name: string, live: Live | null): { down: number; up: number } {
@@ -218,7 +218,7 @@ export function uniqueKey(base: string, taken: Record<string, unknown> | undefin
 
 /** Версия ядра не ниже заданной: «2.5.0» ≤ «2.5.1-r2». Неизвестная версия считается старой. */
 export function coreAtLeast(version: string | null | undefined, want: string): boolean {
-  if (!version) return false
+  if (!version || !/^\d+\.\d+\.\d+([-+].*)?$/.test(version)) return false
   const a = version.split(/[.-]/).map((x) => parseInt(x, 10) || 0), b = want.split('.').map(Number)
   for (let i = 0; i < b.length; i++) { if ((a[i] ?? 0) !== b[i]) return (a[i] ?? 0) > b[i] }
   return true
