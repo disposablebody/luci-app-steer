@@ -32,6 +32,7 @@ usr/share/ucode/steer_ui/read.uc
 usr/share/ucode/steer_ui/recheck.uc
 usr/share/ucode/steer_ui/subs.uc
 usr/share/ucode/steer_ui/update.uc
+usr/share/ucode/steer_ui/xsteer.uc
 usr/share/ucode/steer_ui/zm_migrate.uc
 usr/share/ucode/steer_ui/zm_plan.uc
 usr/share/ucode/steer_ui/zm_source.uc

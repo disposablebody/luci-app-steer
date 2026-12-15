@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import {zm_source} from 'steer_ui.zm_source';
 import {decode,fail} from 'steer_ui.platform';
 import {installed,inventory} from 'steer_ui.plugin_catalog';
+import {mask_xsteer} from 'steer_ui.xsteer';
 const limit=1048576, names=['splify2','luci-app-splify2'];
 export function opkg_state(raw) {
     if (!raw || length(raw) > limit || substr(raw, -1) != '\n') return null;
@@ -195,6 +196,7 @@ export function reads(p) {
             }
             const inv=inventory(p), versions={};
             for (let id in keys(inv?.own ?? {})) versions[id]=inv.own[id].version;
+            mask_xsteer(s.spec);
             return {ok:true,...s,mode:m[0],reasons:slice(m,1),core:{version:decode(ver.text)?.core,running:p.engine('running')===0,enabled:p.engine('enabled')===0},plugins:versions,plugins_available:inv?.available ?? [],kinds};
         }, diag,
         live:()=>{

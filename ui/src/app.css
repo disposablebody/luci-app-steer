@@ -794,3 +794,7 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-conn2-facts span, .sr .sr-conn2-facts .sr-proto, .sr .sr-conn2-facts .sr-variants-badge { padding: 0; border: 0; border-radius: 0; background: none; color: var(--an-text-muted); font-size: 12px; font-weight: 400; }
 .sr .sr-conn2-facts .sr-warn-fact { background: none; color: var(--an-warning-ink, #f59e0b); }
 .sr .sr-core { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 8px 12px; color: var(--an-text-secondary); font-size: 13px; }
+
+.sr-xs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sr-xs-status .sr-row > :last-child { min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.sr-xs-status .sr-form, .sr-xs-status .sr-callout, .sr-xs-details > .sr-form { margin-top: 12px; }

@@ -4,6 +4,7 @@ import { clone, diff } from './diff'
 import { syncGenerated } from './route'
 import { forgetNodes } from './nodes'
 import { recheckDraftError } from './recheckConfig'
+import { xsError } from './xsteer'
 import { mixedRule } from './model'
 
 /* Одно хранилище на экран: исходное дерево спеки с роутера (base), черновик (draft), который
@@ -87,6 +88,11 @@ export async function apply() {
   const mixed = mixedRule(s.draft)
   const message = mixed ? `Правило «${mixed}»: списки с портами или протоколом нельзя смешивать с обычными — вынесите их в отдельное правило.` : recheckDraftError(s.draft)
   if (message) { set({ applyError: { message } }); return }
+  for (const [name, o] of Object.entries(s.draft.outputs ?? {})) {
+    if (o.kind !== 'xsteer' || !diff(s.base.outputs?.[name], o).length) continue
+    const err = xsError(o)
+    if (err) { set({ applyError: { message: 'xsteer · ' + name + '. ' + err } }); return }
+  }
   const patch = diff(s.base, s.draft)
   const files = Object.values(s.files)
   if (!patch.length && !files.length) return

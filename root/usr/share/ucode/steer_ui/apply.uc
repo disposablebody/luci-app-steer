@@ -2,6 +2,7 @@
 import * as fs from 'fs';
 import {MiB,decode,fail,safe_rel,https} from 'steer_ui.platform';
 import {transaction,put} from 'steer_ui.files';
+import {check_xsteer} from 'steer_ui.xsteer';
 import {patch_nodes} from 'steer_ui.node_settings';
 import {sub_store,sub_refs,record,stage_store,rejection} from 'steer_ui.subs';
 import {active_job} from 'steer_ui.plugin_jobs';
@@ -148,7 +149,7 @@ function bootstrap(p,tx,s,checkFile) {
     // Persist the terminal state (including rc.d links) before retiring the journal.
     return p.sync() && fs.unlink(marker) ? result : error('unknown');
 }
-export function apply(p,a) {
+export function apply(p,a,prepare) {
     // Mode takes precedence even if no base directory exists to lock.
     const boot=a.rev===absent;
     function gate() {
@@ -169,9 +170,25 @@ export function apply(p,a) {
             if (p.rev()!==rev) return conflict(p);
             raw=src.text;
         }
+        // Server-side operations may need the locked source to prepare their patch.
+        if (prepare) {
+            a=prepare(decode(raw));
+            if (a.ok===false) return a;
+        }
         const tree=patch_tree(raw,a.patch), body=tree.encode(tree.data), files=a.files ?? [];
         if (length(body)>MiB || type(files)!='array' || length(files)>32) return error('file');
-        if (length(filter(a.patch,op=>op.path[0]=='outputs'))) validate_repairs(decode(raw),decode(body));
+        let changedProfile=false;
+        if (length(filter(a.patch,op=>op.path[0]=='outputs'))) {
+            const before=decode(raw), after=decode(body), xs=check_xsteer(p,before,after);
+            if (!xs.ok) return xs;
+            changedProfile=xs.changed;
+            validate_repairs(before,after);
+        }
+        // A parser diagnostic can quote an inline trust value or the contents
+        // of a staged profile. Ordinary rule edits keep their core diagnostics.
+        const privateOutput=changedProfile || length(filter(values(tree.data.outputs ?? {}),o=>o?.kind=='xsteer' &&
+            ('provider_root' in o || 'certificate' in o))) ||
+            length(filter(files,f=>type(f?.path)=='string' && index(f.path,'xsteer/')===0));
         const db=sub_store(p), refs=sub_refs(tree.data);
         let dirty=false;
         for (let path in keys(db)) if (!(path in refs)) { delete db[path]; dirty=true; }
@@ -194,6 +211,7 @@ export function apply(p,a) {
                     push(patched,{dst:r.dst,rev:f.rev});
                 } else if ('text' in f) {
                     if (!put(r.tmp,f.text)) die('io');
+                    if (prepare && f.rev) push(patched,{dst:r.dst,rev:f.rev});
                     if (f.path in db) { delete db[f.path]; dirty=true; }
                 } else if (index(f.path,'sub/')===0) {
                     const fetched=p.subDownload(f.url,r.tmp,deadline-time());
@@ -218,7 +236,7 @@ export function apply(p,a) {
             if (boot) {
                 result=bootstrap(p,tx,s,checkFile);
                 uncertain=result.code=='unknown';
-            } else if (check?.code!==0 || check.error) result=error('check',reason(check));
+            } else if (check?.code!==0 || check.error) result=error('check',privateOutput ? null : reason(check));
             else if (p.rev()!==rev || length(filter(patched,r=>p.sha(r.dst)!==r.rev))) result=conflict(p);
             else if (!permitted(p) || p.ctl('version')?.spec_path!=s.dst) result=error('readonly');
             else {
@@ -236,9 +254,9 @@ export function apply(p,a) {
                 const v=p.ctl('apply',[],candidate);
                 if (p.rev()!==candidateRev && !(v?.saved===false && p.rev()===rev)) die('unknown');
                 if (v?.code===0 && !v.error && v.saved===true && type(v.applied)=='bool') {
-                    uncertain=false; result={ok:true,rev:p.rev(),...(v.stderr ? {warn:v.stderr} : {})};
+                    uncertain=false; result={ok:true,rev:p.rev(),...(v.stderr && !privateOutput ? {warn:v.stderr} : {})};
                 } else if (v && v.saved===false && v.applied===false) {
-                    uncertain=false; result=error('apply',reason(v));
+                    uncertain=false; result=error('apply',privateOutput ? null : reason(v));
                 }
             }
         } catch(e) {
@@ -251,6 +269,7 @@ export function apply(p,a) {
         }
         if (uncertain) return error('unknown');
         tx.clean();
+        if (privateOutput && result?.detail) delete result.detail;
         if (result?.ok) {
             const fw=p.firewall();
             const text=trim(fw.text ?? '');

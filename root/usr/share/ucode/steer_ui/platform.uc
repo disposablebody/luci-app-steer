@@ -149,6 +149,21 @@ export function adapter(opts) {
         // Let the adapter return its own five-second engine timeout first.
         recheckCli:(cmd,out)=>run([cli,cmd,out],null,7,false,'stdout'),
         nodeList:(cmd,out)=>run([cli,cmd,out,'--spec',base+'/spec.yaml'],null,5,false,'stdout'),
+        // Only the child reads the optional PIN. No RPC text in argv, the parent
+        // environment or a temporary input file. xsteer-link prints a private key.
+        xsInput:(cmd,data,pin,path)=>{
+            const bootstrap=cmd=='bootstrap', link=cmd=='link';
+            const words=[cli,'xsteer-'+cmd,...(bootstrap ? [path] : link ? ['-'] : ['--config','-'])];
+            const script='umask 077; set -C; '+
+                (bootstrap ? 'IFS= read -r XSTEER_PIN || exit 1; export XSTEER_PIN; ' : '')+
+                'exec /usr/bin/timeout -k 1 35 '+join(' ',map(words,quote))+' >'+(link ? quote(path) : '/dev/null');
+            const fp=fs.popen('('+script+') 2>/dev/null','w');
+            if (!fp) return -1;
+            const input=bootstrap ? pin+'\n'+data+'\n' : data;
+            const n=fp.write(input), rc=fp.close();
+            return n===length(input) ? rc : -1;
+        },
+        xs:(cmd,args)=>run([cli,'xsteer-'+cmd,...args],null,cmd=='enroll' || cmd=='probe' ? 35 : 6,false,null,true),
         exec:args=>run([cli,...args]), engine:act=>run([init,act],null,30).code,
         objects:()=>bus(), devices:()=>{
             const devices=bus('network.device','status');

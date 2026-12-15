@@ -2,6 +2,8 @@ import { AwgNeed, needsAwg } from '../ui/AwgNeed'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
+import { XsImportForm, XsFields, XsPanel } from './Xsteer'
+import { xsKeys, xsUpgrade } from '../xsteer'
 import { NodeSettings, SkippedNodes } from './NodeSettings'
 import { arr, bytes, isConnection, isGenerated, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
 import { hasMethod, rpc, type Obj, type SubInfo } from '../rpc'
@@ -18,7 +20,7 @@ type NewKind = 'awg' | 'xsteer' | 'tunnel' | 'interface' | 'group'
 const TYPES: { k: NewKind | 'warp' | 'tgws'; title: string; text: string; color: string; mark: string }[] = [
   { k: 'awg', title: 'WireGuard / AmneziaWG', text: 'Вставить или загрузить файл .conf', color: '#88171a', mark: 'WG' },
   { k: 'tunnel', title: 'VLESS, Hysteria2, прокси', text: 'Подписка по ссылке или ссылки узлов', color: '#5e72e4', mark: 'VL' },
-  { k: 'xsteer', title: 'xsteer', text: 'Свой туннель steer с обликом TLS: файл .conf от хаба', color: '#334155', mark: 'XS' },
+  { k: 'xsteer', title: 'xsteer', text: 'Приглашение xs2://2/, ссылка xs:// или .conf', color: '#334155', mark: 'XS' },
   { k: 'interface', title: 'Интерфейс роутера', text: 'Уже настроенный в OpenWrt: wg0, pppoe…', color: '#475569', mark: 'IF' },
   { k: 'group', title: 'Группа', text: 'Резерв по порядку, самый быстрый или баланс', color: '#0f766e', mark: 'GR' },
   { k: 'warp', title: 'Cloudflare WARP', text: 'На вкладке WARP', color: '#f38020', mark: 'CF' },
@@ -44,20 +46,18 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
   const [dev, setDev] = useState('')
   const kinds = new Set(st.state?.kinds ?? [])
   const id = uniqueKey(safeId(title || (kind === 'awg' ? 'wg' : kind === 'xsteer' ? 'xs' : kind === 'tunnel' ? proto : kind === 'interface' ? dev : 'group') || 'out', 'out'), st.draft?.outputs)
-  const ok = kind === 'awg' || kind === 'xsteer' ? /\[Interface\]/i.test(conf) && /\[Peer\]/i.test(conf)
+  const ok = kind === 'awg' ? /\[Interface\]/i.test(conf) && /\[Peer\]/i.test(conf)
     : kind === 'tunnel' ? (src === 'url' ? /^https?:\/\/\S+$/.test(sub.trim()) : /:\/\//.test(sub))
     : kind === 'interface' ? !!dev : kind === 'group'
   const create = () => {
     edit((d) => {
       d.outputs ??= {}
       if (kind === 'awg') d.outputs[id] = { kind: 'awg', conf: `awg/${id}.conf` }
-      if (kind === 'xsteer') d.outputs[id] = { kind: 'xsteer', conf: `xsteer/${id}.conf` }
       if (kind === 'tunnel') d.outputs[id] = { kind: 'tunnel', protocol: proto, subscription: `sub/${id}` }
       if (kind === 'interface') d.outputs[id] = { kind: 'interface', device: dev }
       if (kind === 'group') d.outputs[id] = { kind: 'group', pick: 'order', members: Object.entries(d.outputs).filter(([n, o]) => isConnection(o) && !isGenerated(n) && str(o.kind) !== 'group').slice(0, 2).map(([n]) => n) }
     })
     if (kind === 'awg') addFile({ path: `awg/${id}.conf`, text: conf.trim() + '\n' })
-    if (kind === 'xsteer') addFile({ path: `xsteer/${id}.conf`, text: conf.trim() + '\n' })
     if (kind === 'tunnel') addFile(src === 'url' ? { path: `sub/${id}`, url: sub.trim() } : { path: `sub/${id}`, text: sub.trim() + '\n' })
     onCreated(id)
   }
@@ -76,12 +76,15 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
         <div class="sr-grid sr-grid-3">
           {TYPES.map((t) => {
             const off = (t.k === 'xsteer' && !kinds.has('xsteer')) || (t.k === 'tunnel' && !kinds.has('tunnel')) || (t.k === 'warp' && !kinds.has('warp')) || (t.k === 'tgws' && !kinds.has('tgws'))
+            const upgrade = t.k === 'xsteer' && xsUpgrade(st.state)
+            const hint = upgrade ? (off ? '' : 'Ссылка xs:// или .conf. ') + upgrade
+              : off ? 'Установите плагин в настройках' : t.text
             return (
               <button type="button" key={t.k} class="sr-tile" disabled={off} style={{ textAlign: 'left', ...(off ? { opacity: 0.5 } : {}) }}
                 onClick={() => { if (t.k === 'warp' || t.k === 'tgws') { sessionStorage.setItem('steer-ui:section', t.k === 'warp' ? 'warp' : 'telegram'); location.reload() } else setKind(t.k) }}>
                 <div class="sr-tile-top"><span class="sr-ico" style={{ background: t.color }}>{t.mark}</span><Icon name="chevron" size={16} /></div>
                 <div class="sr-tile-name">{t.title}</div>
-                <div class="sr-small sr-muted">{off ? 'нужен плагин ядра' : t.text}</div>
+                <div class="sr-small sr-muted">{hint}</div>
               </button>
             )
           })}
@@ -93,12 +96,6 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
             {kind === 'awg' && (
               <Field label="Файл конфигурации" hint="WireGuard и AmneziaWG (Jc, Jmin, S1, H1… внутри [Interface]) — одинаково.">
                 <textarea rows={9} class="sr-mono" value={conf} placeholder={'[Interface]\nPrivateKey = …\nAddress = 10.0.0.2/32\n\n[Peer]\nPublicKey = …\nEndpoint = vpn.example.net:51820\nAllowedIPs = 0.0.0.0/0'} onInput={(e) => setConf((e.target as HTMLTextAreaElement).value)} />
-                <label class="sr-btn sm" style={{ alignSelf: 'flex-start', marginTop: 6 }}><Icon name="upload" size={14} />Загрузить .conf<input type="file" accept=".conf,text/plain" style={{ display: 'none' }} onChange={(e) => readFile((e.target as HTMLInputElement).files?.[0])} /></label>
-              </Field>
-            )}
-            {kind === 'xsteer' && (
-              <Field label="Файл конфигурации" hint="Формат как у WireGuard: [Interface] с PrivateKey, Address, SNI и [Peer] хаба с Endpoint адресом. Хаб печатает его сам">
-                <textarea rows={9} class="sr-mono" value={conf} placeholder={'[Interface]\nPrivateKey = …\nAddress = 10.7.0.2/24\nSNI = www.example.com\n\n[Peer]\nPublicKey = …\nEndpoint = 203.0.113.10:443\nAllowedIPs = 0.0.0.0/0'} onInput={(e) => setConf((e.target as HTMLTextAreaElement).value)} />
                 <label class="sr-btn sm" style={{ alignSelf: 'flex-start', marginTop: 6 }}><Icon name="upload" size={14} />Загрузить .conf<input type="file" accept=".conf,text/plain" style={{ display: 'none' }} onChange={(e) => readFile((e.target as HTMLInputElement).files?.[0])} /></label>
               </Field>
             )}
@@ -120,7 +117,8 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
               </Field>
             )}
             {kind === 'group' && <p class="sr-small sr-sec">Группа соберётся из ваших подключений — состав и способ выбора настроите на следующем шаге.</p>}
-            <div><Btn kind="primary" disabled={!ok} onClick={create}>Добавить подключение</Btn></div>
+            {kind === 'xsteer' ? <XsImportForm name={id} onCreated={onCreated} /> :
+              <div><Btn kind="primary" disabled={!ok} onClick={create}>Добавить подключение</Btn></div>}
           </div>
         </Block>
       )}
@@ -146,6 +144,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
   }
   const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags', 'ipv6', 'prefix', 'tolerance', 'interval', 'silence', 'insecure', 'url', 'idle_timeout', 'default', 'weights', 'obfs', 'stream', 'stream_port'])
   if (kind === 'recheck') for (const k of ['interface','strict','persist','watch-active','probe-resource','cache-limit','family-limit','predict-limit','queue-len','priors','ca']) known.add(k)
+  if (kind === 'xsteer') for (const k of xsKeys) known.add(k)
   const extra = Object.keys(o).filter((k) => !known.has(k))
 
   return (
@@ -191,7 +190,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
               {kind === 'group' && <Group name={name} o={o} others={others.filter(([, x]) => o.pick !== 'latency' || x.kind !== 'recheck').map(([n]) => n)} />}
               {kind === 'recheck' && <p class="sr-small sr-sec">Настраивается на вкладке ReCheck.</p>}
               {(kind === 'warp' || kind === 'tgws') && <p class="sr-small sr-sec">Настраивается на вкладке {kind === 'warp' ? 'WARP' : 'Telegram'}.</p>}
-              {kind === 'xsteer' && <Xsteer name={name} o={o} />}
+              {kind === 'xsteer' && <XsFields name={name} o={o} />}
             </div>
           </Block>
           {extra.length > 0 && (
@@ -201,6 +200,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
           )}
         </div>
         <div class="sr-stack">
+          {kind === 'xsteer' && <XsPanel name={name} o={o} />}
           {kind !== 'recheck' && <Block title="Если подключение упало">
             <Seg full value={str(o.on_fail) || 'drop'} disabled={!w} onChange={(v) => set('on_fail', v === 'drop' ? undefined : v)}
               options={[{ v: 'drop', label: 'Не пускать' }, { v: 'direct', label: 'Напрямую' }, { v: 'zapret', label: 'Через zapret' }]} />
@@ -482,17 +482,5 @@ function Obfs({ name, o }: { name: string; o: Obj }) {
       </Field>
     </div>
     {((server && !hostPort(server)) || (listen && !hostPort(listen))) && <p class="sr-small sr-callout bad">Нужен адрес:порт цифрами, например 203.0.113.10:4567</p>}
-  </>
-}
-
-/* xsteer: файл конфигурации и транспорт потока. */
-function Xsteer({ name, o }: { name: string; o: Obj }) {
-  const w = canWrite()
-  return <>
-    <AwgConf name={name} conf={str(o.conf) || `xsteer/${name}.conf`} />
-    <Row label="Поток поверх TCP" hint="Если UDP до хаба режется. Хаб должен принимать поток">
-      <Switch label="Поток поверх TCP" disabled={!w} on={o.stream === true} onChange={(v) => edit((d) => { const x = d.outputs![name]; if (v) x.stream = true; else { delete x.stream; delete x.stream_port } })} />
-    </Row>
-    {o.stream === true && <Num label="Порт потока" hint="Пусто — порт хаба из Endpoint" min={1} max={65535} placeholder="как в Endpoint" disabled={!w} value={o.stream_port} onChange={(v) => setKey(name, 'stream_port', v)} />}
   </>
 }

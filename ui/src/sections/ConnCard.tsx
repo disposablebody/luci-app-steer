@@ -142,6 +142,11 @@ function facts(name: string, o: Obj, live: Live | null): string[] {
     if (act > 1) f.push(`пул ${act} узла`)
     if (o.by) f.push(({ site: 'по сайтам', site_client: 'по сайту и устройству' } as Record<string, string>)[str(o.by)] ?? str(o.by))
   }
+  if (k === 'xsteer') {
+    if (o.transport) f.push(str(o.transport) === 'auto' ? 'Авто' : str(o.transport).toUpperCase())
+    else if (o.stream) f.push('Поток TCP')
+    if (o.fixed_endpoint) f.push('Нода закреплена')
+  }
   if (k === 'warp') { f.push(`${o.count ?? 1} × ${str(o.transport) || 'awg'}`); f.push(...arr(o.countries)) }
   if (k === 'group') f.push(({ order: 'резерв', latency: 'быстрейший', balance: 'баланс', manual: 'вручную' } as Record<string, string>)[str(o.pick) || 'order'] ?? '', arr(o.members).join(' → '))
   if (k === 'interface') f.push(str(o.device))
@@ -168,7 +173,7 @@ export function ConnCard({ name, o, live, used, names, onOpen }: { name: string;
   const now = r[r.length - 1] ?? { down: 0, up: 0 }
   const st = live?.status?.outputs?.[name] ?? {}
   const rtt = (st.rtt_ms ?? st.latency_ms) as number | undefined
-  const endpoint = str(st.endpoint as string) || str(o.device) || (str(o.subscription) ? str(o.subscription).replace(/^sub\//, '') : '')
+  const endpoint = str(st.endpoint as string) || (o.kind === 'xsteer' && str(o.node)) || str(o.device) || (str(o.subscription) ? str(o.subscription).replace(/^sub\//, '') : '')
   const [color, mark] = connIcon(o)
   return (
     <div class={`sr-tile sr-conn2${s.tone === 'bad' ? ' is-bad' : ''}`}>

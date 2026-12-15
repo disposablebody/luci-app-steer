@@ -23,7 +23,10 @@
           "recheck_catalog",
           "awg_status",
           "core_status",
-          "update_status"
+          "update_status",
+          "xsteer_pending",
+          "xsteer_status",
+          "xsteer_nodes"
         ]
       }
     },
@@ -48,7 +51,11 @@
           "core_install",
           "update_run",
           "zm_migrate_apply",
-          "zm_migrate_undo"
+          "zm_migrate_undo",
+          "xsteer_import",
+          "xsteer_enroll",
+          "xsteer_select",
+          "xsteer_probe"
         ]
       }
     }

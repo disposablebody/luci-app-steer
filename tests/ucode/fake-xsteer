@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+# Exercise the real stdin bridge, including an opaque PIN with shell characters.
+case "$*" in *NEVER*|*xs://*|*xs2://*) exit 95;; esac
+echo "$1" >> "$FIX/xs-calls"
+case "$1" in
+ xsteer-bootstrap)
+    test "$#" = 2 && test ! -e "$2" || exit 1
+    IFS= read -r invite
+    test "$invite" = 'xs2://2/NEVER' && test "$XSTEER_PIN" = 'NEVER $(touch bad) \ $HOME' || exit 1
+    printf 'PrivateKey=NEVER\n' > "$2"
+    echo NEVER >&2
+    if test -f "$FIX/wait"; then exit 2; fi;;
+ xsteer-enroll)
+    test "$#" = 3 && test ! -e "$3" && grep -q '^PrivateKey=NEVER$' "$2" || exit 1
+    if test -f "$FIX/wait"; then echo 'заявка ожидает одобрения на хабе NEVER' >&2; exit 2; fi
+    if test -f "$FIX/fail"; then echo 'NEVER revoked' >&2; exit 1; fi
+    cat "$2" > "$3"; echo approved >> "$3";;
+ xsteer-link)
+    test "$#" = 2 && test "$2" = - && test "$(cat)" = 'xs://NEVER' || exit 2
+    printf '[Interface]\nPrivateKey=NEVER\n[Peer]\n';;
+ xsteer-check)
+    test "$#" = 3 && test "$2 $3" = '--config -' && grep -q '^PrivateKey=NEVER$' || exit 2
+    echo NEVER;;
+ xsteer-status)
+    test "$#" = 2 && test -f "$2" || exit 2
+    cat "$FIX/status";;
+ xsteer-peers)
+    test "$#" = 4 && test "$3 $4" = "--spec $FIX/spec.yaml" || exit 2
+    echo '{"schema":1,"peers":[{"key":"NEVER"}]}'
+    cat "$FIX/peers";;
+ xsteer-nodes)
+    test "$#" = 2 && test -f "$2" || exit 2
+    cat "$FIX/nodes";;
+ xsteer-select)
+    test "$#" = 4 && test ! -e "$4" || exit 1
+    case "$3" in FR|n1.test.xst) cat "$2" > "$4"; echo "$3" >> "$4";; *) echo 'NEVER' >&2; exit 1;; esac;;
+ xsteer-probe)
+    test "$#" = 2 && test -f "$2" || exit 2
+    if test -f "$FIX/fail"; then echo 'NEVER хаб не поддерживает режим' >&2; exit 1; fi
+    printf 'TCP 10.08 Мбит/с, RTT 20.79 мс\nQUIC 40.12 Мбит/с, RTT 8.00 мс\n';;
+ *) exit 99;;
+esac

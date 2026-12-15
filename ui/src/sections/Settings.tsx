@@ -5,6 +5,7 @@ import { coreAtLeast, str } from '../model'
 import { hasMethod, rpc, RpcError, type Check, type Diag, type PluginRow, type PluginStatus } from '../rpc'
 import { Block, Btn, Beta, IconBtn, Modal, Page, State, SvcIco } from '../ui/kit'
 import type { Spec } from '../rpc'
+import { xsMasked, xsRestore } from '../xsteer'
 import pkg from '../../package.json'
 
 /* Плагины ядра, которые знает панель: что дают человеку. Порядок — по пользе. */
@@ -15,7 +16,7 @@ const PLUGINS: { id: string; name: string; text: string; color: string; mark: st
   { id: 'awg', name: 'AmneziaWG', text: 'Модуль ядра WireGuard/AmneziaWG', color: '#88171a', mark: 'WG' },
   { id: 'hysteria2', name: 'Hysteria2', text: 'Протокол по QUIC', color: '#8b5cf6', mark: 'HY' },
   { id: 'proxy', name: 'Прокси', text: 'Trojan, Shadowsocks, VMess, SOCKS, HTTP', color: '#0ea5e9', mark: 'PX' },
-  { id: 'xsteer', name: 'xsteer', text: 'Свой туннель steer', color: '#334155', mark: 'XS' },
+  { id: 'xsteer', name: 'xsteer', text: 'Подключение по приглашению или файлу профиля', color: '#334155', mark: 'XS' },
   { id: 'obfs', name: 'Обфускация', text: 'WireGuard поверх поддельного TCP', color: '#64748b', mark: 'OB' },
   { id: 'recheck', name: 'ReCheck', text: 'Подбор обхода DPI для прямого трафика', color: '#64748b', mark: 'RC' },
   { id: 'net1', name: 'Сетевая библиотека', text: 'net1: общая часть протоколов VLESS, Hysteria2, Прокси, xsteer, WARP', color: '#64748b', mark: 'N1' },
@@ -301,12 +302,13 @@ function RawSpec() {
   const take = () => {
     if (!check.spec) return
     const next = check.spec
+    if (st.draft) xsRestore(next, st.draft)
     edit((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, structuredClone(next)) })
     setText(null)
   }
   return (
     <Block title="Настройки целиком" note="Для того, чего нет в формах панели. Справочник ключей — docs/spec-v2.md ядра steer">
-      <Btn sm icon="pencil" disabled={!st.draft} onClick={() => setText(JSON.stringify(st.draft, null, 2))}>{w ? 'Открыть и править' : 'Посмотреть'}</Btn>
+      <Btn sm icon="pencil" disabled={!st.draft} onClick={() => setText(JSON.stringify(xsMasked(st.draft), null, 2))}>{w ? 'Открыть и править' : 'Посмотреть'}</Btn>
       {text !== null && <Modal wide title="Настройки целиком" onClose={() => setText(null)}>
         <div class="sr-form">
           <p class="sr-small sr-sec">Это черновик — тот же, что меняют формы панели. «Готово» кладёт текст в черновик; на роутер он попадёт по «Сохранить и применить», и steer сначала проверит его целиком: если не примет — ничего не изменится, а причина появится внизу.</p>

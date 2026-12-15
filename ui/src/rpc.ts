@@ -18,6 +18,16 @@ export interface State {
   plugins_available?: { id: string; name?: string; version?: string; source?: 'seed' | 'repo'; needs_network?: boolean; installed?: boolean
     latest?: string; state?: string; update?: string | null; bad_versions?: Record<string, string> }[]
 }
+export type XsImport = { pending: true } | { pending: false; conf: string; protocol: 1 | 2 }
+export interface XsRate { transport: 'tcp' | 'quic'; rate_kbps: number; rtt_us: number }
+export interface XsStatus {
+  protocol: 1 | 2; up?: boolean; node?: string; active_node?: string; token_label?: string; device_until?: number
+  transport?: 'auto' | XsRate['transport']; active_transport?: XsRate['transport']; hub?: string; stream?: boolean
+  rtt_us?: number; rate_kbps?: number; delivered_kbps?: number; path_summary?: string; entry?: string; warning?: string
+}
+export interface XsNode {
+  name: string; country: string; display: string; selected: boolean; transports: string[]; load: number; rtt_us: number
+}
 export interface OutStatus { up?: boolean; failed?: boolean; unavail?: boolean; reason?: string; kind?: string; device?: string; [k: string]: unknown }
 export interface Channel { name: string; out: string; bytes?: number; down_bytes?: number; channels?: string[]; live?: boolean }
 export interface Live {
@@ -59,6 +69,11 @@ async function call<T>(method: string, args?: Record<string, unknown>, keep?: (r
   if (!fn) throw new RpcError('transport', `Метод ${method} недоступен`)
   let r: unknown
   try { r = await fn(args) } catch (e) {
+    // Transport errors can echo the request body, including a PIN or a spec patch.
+    if (method.startsWith('xsteer_') || method === 'apply') {
+      if (/-32002|Access denied/i.test(String(e))) throw new RpcError('denied', 'Нет доступа. Войдите в LuCI заново.')
+      throw new RpcError('transport', 'Нет ответа роутера. Обновите страницу и проверьте состояние.')
+    }
     // -32002: сессия LuCI не знает метод. Так бывает сразу после обновления панели: права сессии выдаются при входе.
     if (/-32002|Access denied/i.test(String(e))) throw new RpcError('denied', 'Сессия LuCI не пускает к этому действию: скорее всего, панель обновилась после входа. Выйдите из LuCI и войдите снова.', String(e))
     // Первая строка ошибки LuCI (код ubus или таймаут) нужна, чтобы отличить падение метода от медленной сети.
@@ -96,6 +111,14 @@ export const rpc = {
   pluginGet: (id: string) => call<{ settings: Obj; schema?: Obj }>('plugin_get', { id }),
   pluginSet: (id: string, settings: Obj) => call<{}>('plugin_set', { id, settings }),
   warp: (cmd: 'caps' | 'status' | 'job' | 'action', args?: Obj) => call<{ reply: any }>('warp', { cmd, args: args ?? {} }),
+  xsPending: () => call<{ outputs: string[] }>('xsteer_pending'),
+  xsAccess: (method: 'xsteer_import' | 'xsteer_enroll' | 'xsteer_select' | 'xsteer_probe' | 'engine') => call<{ access: boolean }>('write_access', { method }),
+  xsImport: (out: string, data: string, pin: string) => call<XsImport>('xsteer_import', { out, data, pin }),
+  xsEnroll: (out: string) => call<XsImport>('xsteer_enroll', { out }),
+  xsStatus: (out: string) => call<XsStatus>('xsteer_status', { out }),
+  xsNodes: (out: string) => call<{ nodes: XsNode[] }>('xsteer_nodes', { out }),
+  xsSelect: (out: string, choice: string, rev: string) => call<{ rev: string; warn?: string }>('xsteer_select', { out, choice, rev }),
+  xsProbe: (out: string) => call<{ results: XsRate[] }>('xsteer_probe', { out }),
   apply: (rev: string, patch: PatchOp[], files: FileOp[]) => call<{ rev: string; warn?: string }>('apply', { rev, patch, files }),
   zmMigrateScan: () => call<ZmMigrateScan>('zm_migrate_scan'),
   zmMigratePreview: () => call<ZmMigratePreview>('zm_migrate_preview'),

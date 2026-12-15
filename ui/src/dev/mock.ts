@@ -35,7 +35,14 @@ const zmParam = new URLSearchParams(location.search).get('zm')
 let zmPending = !!zmParam
 let coreInstalled = !fresh
 const v25 = new URLSearchParams(location.search).get('core') !== '2.4'
-const coreVersion = fresh ? '2.4.1' : v25 ? '2.5.0' : '2.3.1'
+const v26 = new URLSearchParams(location.search).get('core') === '2.6'
+const coreVersion = fresh ? '2.4.1' : v26 ? '2.6.0' : v25 ? '2.5.0' : '2.3.1'
+const xsPending = new Set<string>()
+if (v26) {
+  plugins.xsteer = '2.6.0'
+  plugins.net1 = '1.12.0'
+  spec.outputs!.xs = { kind: 'xsteer', conf: 'xsteer/xs.conf', transport: 'auto' }
+}
 let coreJob: CoreStatus['job']
 let updJob: { id: string; target: 'core' | 'ui'; state: 'running' | 'done' | 'failed'; step: string; message: string } | undefined
 const updDone: Record<string, boolean> = {}
@@ -208,11 +215,40 @@ export const bridge: Bridge = {
       ...(v25 ? { repair: { mode: 'legacy', max_attempts: 4, members: [{ member: 3, state: 'waiting', attempts: 2, stage: 3, reason: 'handshake_stale', last_result: 'failed', next_attempt_at: now + 720, daily_retry_at: null }] } } : {}),
       members: Array.from({ length: n }, (_, i) => { const g = geo[i % geo.length]; return { member: i + 1, out: `warp.${i + 1}`, device: `warp.${i + 1}`, impl: 'wireguard', health: i === 2 ? 'unhealthy' : 'healthy', reason: i === 2 ? 'handshake_stale' : v25 && i === 1 ? 'ru_colo_fallback' : null, reason_message: v25 && i === 1 ? 'Работает через Россию' : undefined, registration: v25 && i === 0 ? { via: 'bootstrap', api: 'api.cloudflareclient.com', verified: true } : undefined, endpoint: { ip: g[2], port: g[3] }, pin: i === 1 ? { ip: g[2], port: g[3] } : null, geo: { colo: g[1], colo_country: g[0], seen_country: g[0], ip: `104.28.${40 + i}.${17 + i * 3}` }, metrics: { handshake_age_s: i === 2 ? null : 30, rtt_ms: i === 2 ? null : (g[4] as number) + Math.round(Math.random() * 6), rx_bytes: '51688', tx_bytes: '22596' }, capabilities: ['repick', 'restart', 'rotate', 'repair_reset', 'unpin'] } }) } }
   },
+  xsteer_pending: async () => ({ outputs: [...xsPending] }),
+  xsteer_import: async a => {
+    const out = String(a?.out), v2 = String(a?.data).startsWith('xs2://2/')
+    if (v2) xsPending.add(out)
+    return v2 ? { pending: true } : { pending: false, protocol: 1, conf: 'xsteer/' + out + '.conf' }
+  },
+  xsteer_enroll: async a => {
+    xsPending.delete(String(a?.out))
+    return { pending: false, protocol: 2, conf: 'xsteer/' + a?.out + '.conf' }
+  },
+  xsteer_status: async a => {
+    const o = spec.outputs![String(a?.out)]
+    return o?.transport ? { protocol: 2, up: true, transport: 'auto', active_transport: 'quic', token_label: 'Дом',
+      node: ['FR', 'paris.example.xst'].includes(String(o.node)) ? 'paris.example.xst' : 'berlin.example.xst',
+      device_until: 1893456000, rate_kbps: 21800, rtt_us: 32400 } : { protocol: 1, up: true }
+  },
+  xsteer_nodes: async a => {
+    const fr = ['FR', 'paris.example.xst'].includes(String(spec.outputs![String(a?.out)]?.node))
+    return { nodes: [
+      { name: 'berlin.example.xst', country: 'DE', display: 'Берлин', transports: ['tcp', 'quic'], selected: !fr, load: 44, rtt_us: 32000 },
+      { name: 'paris.example.xst', country: 'FR', display: 'Париж', transports: ['tcp'], selected: fr, load: 20, rtt_us: 43000 },
+    ] }
+  },
+  xsteer_select: async a => {
+    const o = spec.outputs![String(a?.out)]
+    if (a?.choice === 'auto') { delete o.node; delete o.fixed_endpoint }
+    else { o.node = String(a?.choice); o.fixed_endpoint = true }
+    return { rev: 'sha256:' + ++rev }
+  },
+  xsteer_probe: async () => ({ results: [{ transport: 'quic', rtt_us: 32400, rate_kbps: 21800 }] }),
   apply: async (a) => {
     await wait(900)
     if (!coreInstalled || a?.rev !== (firstApply ? 'absent' : `sha256:${rev}`)) return { ok: false, code: 'conflict', message: 'conflict', rev: `sha256:${rev}` }
     applyPatch((fresh ? freshSpec : spec) as Json, a.patch as PatchOp[]); rev++; firstApply = false
-    console.info('[mock apply]', a.patch, a.files)
     return { ok: true, rev: `sha256:${rev}` }
   },
   fetch_lists: async () => { await wait(800); return { ok: true, updated: 3, failed: [] } },
