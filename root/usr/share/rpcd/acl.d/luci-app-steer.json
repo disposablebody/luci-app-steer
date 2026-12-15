@@ -55,7 +55,9 @@
           "xsteer_import",
           "xsteer_enroll",
           "xsteer_select",
-          "xsteer_probe"
+          "xsteer_probe",
+          "xsteer_rebuild",
+          "xsteer_cleanup"
         ]
       }
     }

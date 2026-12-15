@@ -71,9 +71,86 @@ function profile(p,path) {
 function relative(p,out,o) {
     const path=o.conf ?? 'xsteer/'+out+'.conf';
     if (type(path)!='string') return '';
-    return index(path,p.base+'/')===0 ? substr(path,length(p.base)+1) : replace(path,/^\.\//,'');
+    const rel=index(path,p.base+'/')===0 ? substr(path,length(p.base)+1) : path;
+    return replace(rel,/^\.\//,'');
 }
 function pending(p,out) { return p.base+'/xsteer/.'+out+'.pending'; }
+// Only an import can issue a receipt. A .conf name alone never authorizes
+// removal. Keep receipts on the same filesystem across rpcd/router restarts.
+const receiptPrefix='.steer-ui-draft-', maxAge=86400;
+function token(s) { return plain(s,32) && length(s)==32 && !match(s,/[^a-f0-9]/); }
+function receipt(p,key) { return p.base+'/xsteer/'+receiptPrefix+key; }
+function remember(p,key,conf,tmp) {
+    const sha=p.sha(tmp); if (!sha) return false;
+    const path=receipt(p,key), fp=fs.open(path,'wxe',384);
+    if (!fp) return false;
+    const text=sprintf('%J',{conf,sha,inode:fs.lstat(tmp).inode});
+    const n=fp.write(text);
+    if (fp.close() && n===length(text)) return true;
+    fs.unlink(path); return false;
+}
+function referenced(p,spec,except) {
+    const refs={};
+    for (let name in keys(spec.outputs ?? {})) {
+        if (name===except) continue;
+        const o=spec.outputs[name];
+        for (let file in [o?.conf ?? (o?.kind=='xsteer' ? 'xsteer/'+name+'.conf' : null),o?.bootstrap_file,o?.tls_ca_file]) {
+            if (type(file)!='string' || !length(file)) continue;
+            const path=index(file,'/')===0 ? file : p.base+'/'+file;
+            refs[fs.realpath(path) ?? replace(path,/\/\.\//g,'/')]=true;
+        }
+    }
+    return refs;
+}
+function read_receipt(p,key) {
+    const mark=receipt(p,key);
+    if (!profile(p,mark)) return null;
+    const row=decode(local_text(mark,512));
+    if (!plain(row?.conf,128) || !match(row.conf,/^xsteer\/[A-Za-z0-9_][A-Za-z0-9_.-]*\.conf$/)) return null;
+    const path=p.target(row.conf);
+    return path ? {...row,path,mark} : null;
+}
+function receipts(p) {
+    if (!p.target('xsteer/probe')) return [];
+    const files=fs.lsdir(p.base+'/xsteer') ?? [];
+    return filter(map(files,f=>index(f,receiptPrefix)===0 ? substr(f,length(receiptPrefix)) : null),token);
+}
+// Called only after a confirmed save, while apply still owns the lock.
+export function xs_commit(p,spec) {
+    const ids=receipts(p); if (!length(ids)) return;
+    const refs=referenced(p,spec);
+    for (let key in ids) {
+        const row=read_receipt(p,key);
+        if (row && refs[row.path]) fs.unlink(row.mark);
+    }
+};
+export function xs_cleanup(p,s,a) {
+    const drafts=a?.drafts;
+    if (type(drafts)!='array' || length(drafts)>128 || length(filter(drafts,k=>!token(k)))) return bad();
+    const dir=p.base+'/xsteer';
+    if (!fs.lstat(dir)) return {ok:true};
+    if (!p.target('xsteer/probe')) return io();
+    const sweep=!length(drafts), ids=sweep ? receipts(p) : drafts;
+    if (!length(ids)) return {ok:true};
+    const refs=referenced(p,s.spec ?? {});
+    for (let key in ids) {
+        const st=fs.lstat(receipt(p,key));
+        if (!st || (sweep && st.mtime>time()-maxAge)) continue;
+        const row=read_receipt(p,key);
+        if (!row) { if (!sweep) return io(); continue; }
+        const file=fs.lstat(row.path);
+        if (file && !refs[row.path]) {
+            if (!profile(p,row.path) || row.inode!==file.inode || row.sha!==p.sha(row.path)) {
+                if (!sweep) return io();
+                continue;
+            }
+            if (s.rev ? p.rev()!==s.rev : fs.lstat(p.base+'/spec.yaml')) return fail('conflict','Настройки изменились. Обновите страницу.');
+            if (!profile(p,row.path) || fs.lstat(row.path)?.inode!==row.inode || !fs.unlink(row.path)) return io();
+        }
+        if (!fs.unlink(row.mark)) return io();
+    }
+    return {ok:true};
+};
 export function xs_pending(p) {
     const dir=p.base+'/xsteer', outputs=[];
     if (p.target('xsteer/probe')) for (let f in (fs.lsdir(dir) ?? [])) {
@@ -116,9 +193,10 @@ function valid_input(data,pin,v2,link) {
     return match(data,/\[Interface\]/i) && match(data,/\[Peer\]/i) &&
         !match(data,/(^|\n)[ \t]*(ProviderRoot|ListenPort)[ \t]*=/i);
 }
-export function xs_import(p,spec,a,enroll) {
-    const out=a?.out, data=a?.data, pin=a?.pin ?? '';
-    if (!id(out) || (spec.outputs?.[out] && spec.outputs[out].kind!='xsteer')) return bad();
+export function xs_import(p,s,a,enroll) {
+    const spec=s.spec ?? {}, out=a?.out, data=a?.data, pin=a?.pin ?? '';
+    const draft=a?.draft ?? replace(trim(fs.readfile('/proc/sys/kernel/random/uuid',40) ?? ''),/-/g,'');
+    if (!token(draft) || !id(out) || (spec.outputs?.[out] && spec.outputs[out].kind!='xsteer')) return bad();
     const v2=enroll || (type(data)=='string' && index(data,'xs2://2/')===0);
     const link=!enroll && type(data)=='string' && match(data,/^xs:\/\//i);
     if (!enroll && !valid_input(data,pin,v2,link)) return bad();
@@ -128,7 +206,8 @@ export function xs_import(p,spec,a,enroll) {
     if (enroll && !profile(p,request)) return fail('no_request','Нет сохранённой заявки. Проверьте имя подключения.');
     if (!enroll && fs.lstat(request)) return profile(p,request) ?
         fail('pending','Заявка уже отправлена. Продолжите после одобрения.') : io();
-    return fresh(p,dir,tmp=>{
+    let marked=false;
+    const result=fresh(p,dir,tmp=>{
         let r;
         if (enroll) r=p.xs('enroll',[request,tmp]);
         else if (v2 || link) r={code:p.xsInput(v2 ? 'bootstrap' : 'link',data,pin,tmp)};
@@ -145,12 +224,19 @@ export function xs_import(p,spec,a,enroll) {
         if (!profile(p,tmp)) return io();
         // Keep active profiles intact while the user is still editing the draft.
         let conf='xsteer/'+out+'.conf';
-        if (fs.lstat(p.base+'/'+conf) || spec.outputs?.[out]) conf='xsteer/'+out+'-'+split(tmp,'.')[-1]+'.conf';
+        if (fs.lstat(p.base+'/'+conf) || spec.outputs?.[out] || referenced(p,spec)[p.base+'/'+conf])
+            conf='xsteer/'+out+'-'+split(tmp,'.')[-1]+'.conf';
         const dst=p.target(conf);
-        if (!dst || !p.createLink(tmp,dst)) return io();
-        if (enroll && !fs.unlink(request)) { fs.unlink(dst); return io(); }
-        return {ok:true,pending:false,conf,protocol:v2 ? 2 : 1};
+        if (!dst || !remember(p,draft,conf,tmp)) return io();
+        marked=true;
+        if (!p.createLink(tmp,dst)) return io();
+        if (enroll && !fs.unlink(request)) return io();
+        return {ok:true,pending:false,conf,draft,protocol:v2 ? 2 : 1};
     });
+    // A failed /bin/ln can mean the link was made but its reply was lost.
+    // Verify the same receipt after fresh() has removed the temporary link.
+    if (!result.ok && marked) xs_cleanup(p,s,{drafts:[draft]});
+    return result;
 };
 
 function label(s,n) {
@@ -240,6 +326,26 @@ export function xs_query(p,s,a,cmd) {
     if (s.rev!==p.rev()) return fail('conflict','Настройки изменились. Обновите страницу.');
     return r;
 };
+// In 2.6.0 sch_path() expands relative paths but keeps "./". The supervisor
+// signs the expanded {conf} bytes. Change only this helper's signature, without
+// changing the file it opens, its initial node or its pinning policy.
+export function xs_rebuild(p,spec,a) {
+    const out=a?.out, o=spec.outputs?.[out];
+    if (!id(out) || o?.kind!='xsteer') return bad();
+    const err=upgrade(p); if (err) return err;
+    const rel=relative(p,out,o), path=p.target(rel);
+    if (!path || !profile(p,path)) return io();
+    const r=p.ctl('helper',[out]), h=decode(r?.stdout);
+    if (r?.code!==0 || r.error || h?.schema!==1 || h.out!==out || h.helper!=='xsteer' ||
+        (h.plugin && h.plugin!='xsteer') || h.rejected)
+        return fail('helper','Демон не управляет этим выходом xsteer. Служба Steer не перезапускалась.');
+    const current=status(p,out,path,true);
+    if (!current.ok) return current;
+    if (current.protocol!==2) return bad();
+    const prefix=index(o.conf ?? '',p.base+'/')===0 ? p.base+'/' : '';
+    const conf=prefix+(o.conf===prefix+'./'+rel ? rel : './'+rel);
+    return {rebuild:out,patch:[{op:'set',path:['outputs',out,'conf'],value:conf}]};
+};
 // Called under apply's lock after the revision check. The profile may also be
 // refreshed by the plugin itself, so guard its bytes independently of spec.yaml.
 export function xs_select(p,spec,a) {
@@ -254,11 +360,8 @@ export function xs_select(p,spec,a) {
     }
     const rel=relative(p,out,o), path=p.target(rel);
     if (!path || index(rel,'xsteer/')!==0 || !profile(p,path)) return io();
-    for (let n in keys(spec.outputs)) {
-        const other=spec.outputs[n];
-        if (n!=out && other.kind=='xsteer' && relative(p,n,other)==rel)
-            return fail('shared','Профиль используют несколько выходов. Задайте ноду в настройках выхода.');
-    }
+    if (referenced(p,spec,out)[path])
+        return fail('shared','Профиль используют несколько выходов. Задайте ноду в настройках выхода.');
     const rev=p.sha(path), catalog=nodes(p,path);
     if (!rev) return io();
     if (!catalog.ok) return catalog;

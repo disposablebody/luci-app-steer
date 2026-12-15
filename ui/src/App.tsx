@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
-import { apply, canWrite, changes, discard, load, startLive, useStore } from './store'
+import { apply, canWrite, changes, discard, load, openPanel, startLive, useStore } from './store'
 import { rpc } from './rpc'
 import { Beta, Btn, Spin } from './ui/kit'
 import { Updates } from './ui/Updates'
@@ -43,7 +43,7 @@ export default function App() {
   const st = useStore()
   const [section, setSection] = useState<SectionId>(() => (sessionStorage.getItem('steer-ui:section') as SectionId) || 'rules')
   const [again, setAgain] = useState(0)
-  useEffect(() => { void load(); return startLive() }, [])
+  useEffect(() => { void openPanel(); return startLive() }, [])
   useEffect(() => { sessionStorage.setItem('steer-ui:section', section) }, [section])
   const [view, setView] = useState<RulesView>({ page: 'board' })
   const open = (v: RulesView) => { setView(v); setSection('rules') }

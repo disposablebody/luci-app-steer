@@ -13,7 +13,7 @@ import {core_status,core_install} from 'steer_ui.core';
 import {update_status,update_run} from 'steer_ui.update';
 import {zm_scan,zm_preview,zm_apply,zm_undo} from 'steer_ui.zm_migrate';
 import {awg_status,awg_install} from 'steer_ui.awg';
-import {xs_pending,xs_import,xs_query,xs_select} from 'steer_ui.xsteer';
+import {xs_pending,xs_import,xs_cleanup,xs_query,xs_select,xs_rebuild} from 'steer_ui.xsteer';
 function bad() { return fail('invalid_args','Проверьте параметры запроса.'); }
 function id(s) { return type(s)=='string' && length(s)<=63 && index(s,chr(0))<0 && !!match(s,/^[a-zA-Z0-9_]/) && !match(s,/[^a-zA-Z0-9_.-]/); }
 function settings(p,name) {
@@ -144,9 +144,9 @@ export function api(p) {
     function write(fn,pluginStart) { return locked(p,()=>{
         const s=source(p); return mode(p,s)[0]=='write' ? fn(s.spec,s.rev) : error('readonly');
     },pluginStart); }
-    function import_profile(a,enroll) { return locked(p,()=>{
+    function profile_write(fn) { return locked(p,()=>{
         const s=source(p);
-        return panel_mode(p,s)[0]=='write' ? xs_import(p,s.spec ?? {},a,enroll) : error('readonly');
+        return panel_mode(p,s)[0]=='write' ? fn(s) : error('readonly');
     }); }
     return {...r,zm_migrate_scan:()=>zm_scan(p),zm_migrate_preview:()=>zm_preview(p),
         zm_migrate_apply:a=>zm_apply(p,a),zm_migrate_undo:a=>zm_undo(p,a),core_status:()=>core_status(p),core_install:()=>core_install(p),
@@ -158,12 +158,14 @@ export function api(p) {
         plugin_status:()=>plugin_status(p),
         node_settings:a=>node_settings(p,a),
         xsteer_pending:()=>xs_pending(p),
-        xsteer_import:a=>import_profile(a,false),
-        xsteer_enroll:a=>import_profile(a,true),
+        xsteer_import:a=>profile_write(s=>xs_import(p,s,a,false)),
+        xsteer_enroll:a=>profile_write(s=>xs_import(p,s,a,true)),
+        xsteer_cleanup:a=>profile_write(s=>xs_cleanup(p,s,a)),
         xsteer_status:a=>xs_query(p,source(p),a,'status'),
         xsteer_nodes:a=>xs_query(p,source(p),a,'nodes'),
         xsteer_probe:a=>write((spec,rev)=>xs_query(p,{spec,rev},a,'probe')),
         xsteer_select:a=>apply(p,{rev:a.rev},spec=>xs_select(p,spec,a)),
+        xsteer_rebuild:a=>apply(p,{rev:a.rev},spec=>xs_rebuild(p,spec,a)),
         plugin_update:a=>write(()=>manage_plugins(p,'update',a ?? {}),true),
         plugin_migrate:a=>write(()=>manage_plugins(p,'migrate',a ?? {}),true),
         catalog:()=>catalog(p),plugin_get:a=>settings(p,a.id),apply:a=>apply(p,a),

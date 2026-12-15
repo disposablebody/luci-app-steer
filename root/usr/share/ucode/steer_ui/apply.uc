@@ -2,7 +2,7 @@
 import * as fs from 'fs';
 import {MiB,decode,fail,safe_rel,https} from 'steer_ui.platform';
 import {transaction,put} from 'steer_ui.files';
-import {check_xsteer} from 'steer_ui.xsteer';
+import {check_xsteer,xs_commit} from 'steer_ui.xsteer';
 import {patch_nodes} from 'steer_ui.node_settings';
 import {sub_store,sub_refs,record,stage_store,rejection} from 'steer_ui.subs';
 import {active_job} from 'steer_ui.plugin_jobs';
@@ -255,6 +255,13 @@ export function apply(p,a,prepare) {
                 if (p.rev()!==candidateRev && !(v?.saved===false && p.rev()===rev)) die('unknown');
                 if (v?.code===0 && !v.error && v.saved===true && type(v.applied)=='bool') {
                     uncertain=false; result={ok:true,rev:p.rev(),...(v.stderr && !privateOutput ? {warn:v.stderr} : {})};
+                    if (prepare && a.rebuild) {
+                        const helpers=v.changed?.helpers;
+                        if (!v.applied || type(helpers)!='array' || index(helpers,a.rebuild)<0)
+                            result.warn='Настройки записаны, но демон не подтвердил перезапуск выхода. Проверьте его состояние.';
+                        else if (length(helpers)>1)
+                            result.warn='Помимо этого выхода демон применил изменения и для других подключений. Проверьте журнал Steer.';
+                    }
                 } else if (v && v.saved===false && v.applied===false) {
                     uncertain=false; result=error('apply',privateOutput ? null : reason(v));
                 }
@@ -270,7 +277,9 @@ export function apply(p,a,prepare) {
         if (uncertain) return error('unknown');
         tx.clean();
         if (privateOutput && result?.detail) delete result.detail;
-        if (result?.ok) {
+        if (result?.ok && changedProfile) xs_commit(p,tree.data);
+        // A path rebuild changes neither devices nor firewall membership.
+        if (result?.ok && !(prepare && a.rebuild)) {
             const fw=p.firewall();
             const text=trim(fw.text ?? '');
             if (fw.code!==0 || text) result.warn=join('\n',filter([result.warn,fw.code!==0 ? 'Спека сохранена, но зона steer не синхронизирована.' : null,substr(text,0,512)],s=>!!s));

@@ -216,6 +216,8 @@ export const bridge: Bridge = {
       members: Array.from({ length: n }, (_, i) => { const g = geo[i % geo.length]; return { member: i + 1, out: `warp.${i + 1}`, device: `warp.${i + 1}`, impl: 'wireguard', health: i === 2 ? 'unhealthy' : 'healthy', reason: i === 2 ? 'handshake_stale' : v25 && i === 1 ? 'ru_colo_fallback' : null, reason_message: v25 && i === 1 ? 'Работает через Россию' : undefined, registration: v25 && i === 0 ? { via: 'bootstrap', api: 'api.cloudflareclient.com', verified: true } : undefined, endpoint: { ip: g[2], port: g[3] }, pin: i === 1 ? { ip: g[2], port: g[3] } : null, geo: { colo: g[1], colo_country: g[0], seen_country: g[0], ip: `104.28.${40 + i}.${17 + i * 3}` }, metrics: { handshake_age_s: i === 2 ? null : 30, rtt_ms: i === 2 ? null : (g[4] as number) + Math.round(Math.random() * 6), rx_bytes: '51688', tx_bytes: '22596' }, capabilities: ['repick', 'restart', 'rotate', 'repair_reset', 'unpin'] } }) } }
   },
   xsteer_pending: async () => ({ outputs: [...xsPending] }),
+  xsteer_cleanup: async () => ({ ok: true }),
+  xsteer_rebuild: async () => ({ rev: 'sha256:' + ++rev }),
   xsteer_import: async a => {
     const out = String(a?.out), v2 = String(a?.data).startsWith('xs2://2/')
     if (v2) xsPending.add(out)

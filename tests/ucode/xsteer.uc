@@ -11,6 +11,9 @@ const out='home', dir=base+'/xsteer', req=dir+'/.home.pending', path=dir+'/home.
 const invite={out,data:'xs2://2/NEVER',pin:'NEVER $(touch bad) \\ $HOME'};
 const add=a=>safe(m.xsteer_import(a)), enroll=()=>safe(m.xsteer_enroll({out}));
 const select=choice=>safe(m.xsteer_select({out,choice,rev:p.rev()}));
+const rebuild=()=>safe(m.xsteer_rebuild({out,rev:p.rev()}));
+const cleanup=drafts=>safe(m.xsteer_cleanup({drafts}));
+const receipt=r=>dir+'/.steer-ui-draft-'+r.draft;
 const status=()=>safe(m.xsteer_status({out})), nodes=()=>safe(m.xsteer_nodes({out})), probe=()=>safe(m.xsteer_probe({out}));
 const change=o=>safe(m.apply({rev:p.rev(),patch:[{op:'set',path:['outputs',out],value:{kind:'xsteer',...o}}]}));
 save(spec,'{"version":2,"outputs":{"wg":{"kind":"awg"}}}');
@@ -29,12 +32,59 @@ const conf=fs.readfile(dir+'/old.conf');
 assert(index(conf,'PrivateKey=NEVER')>=0 && (fs.stat(dir+'/old.conf').mode & 511)==384);
 assert(add({out:'other',data:conf}).ok && fs.readfile(dir+'/other.conf')==conf);
 assert(!add({out:'broken',data:'xs://bad'}).ok && !fs.stat(dir+'/broken.conf'));
+const old={out:'test',data:'xs://NEVER',draft:'0123456789abcdef0123456789abcdef'};
+for (let key in [null,'','../test','xsteer/test.conf','/etc/passwd',old.draft+'\n',substr(old.draft,1)+chr(0)]) {
+    assert(cleanup([key]).code=='invalid_args');
+    if (key!==null) assert(add({...old,draft:key}).code=='invalid_args');
+}
+assert(cleanup('xsteer/test.conf').code=='invalid_args');
+const draft=add(old), file=base+'/'+draft.conf, mark=receipt(draft);
+assert(draft.draft==old.draft && fs.stat(file) && (fs.stat(mark).mode & 511)==384);
+assert(!add(old).ok && fs.stat(file));
+assert(cleanup([]).ok && fs.stat(file)); // a fresh import may belong to another tab
+const drop=()=>cleanup([old.draft]);
+const hold=p.lock(); assert(drop().code=='busy'); hold.close();
+save(base+'/wrong-source','1'); assert(drop().code=='readonly'); fs.unlink(base+'/wrong-source');
+save(base+'/.steer-ui-pending','1'); assert(drop().code=='readonly'); fs.unlink(base+'/.steer-ui-pending');
+fs.rename(file,file+'.safe'); fs.symlink(file+'.safe',file);
+assert(drop().code=='file' && fs.lstat(file).type=='link' && fs.stat(file+'.safe'));
+fs.unlink(file); fs.rename(file+'.safe',file);
+assert(p.createLink(file,file+'.link') && drop().code=='file' && fs.stat(file)); fs.unlink(file+'.link');
+fs.rename(dir,dir+'.safe'); fs.symlink(dir+'.safe',dir);
+assert(drop().code=='file' && fs.stat(file)); fs.unlink(dir); fs.rename(dir+'.safe',dir);
+fs.rename(mark,mark+'.safe'); fs.symlink(mark+'.safe',mark);
+assert(drop().code=='file' && fs.stat(file)); fs.unlink(mark); fs.rename(mark+'.safe',mark);
+const original=fs.readfile(mark);
+for (let bad in ['xsteer/../spec.yaml',file,'xsteer/sub/test.conf','xsteer/.home.pending','xsteer/./test.conf']) {
+    save(mark,sprintf('%J',{...json(original),conf:bad}));
+    assert(drop().code=='file' && fs.stat(spec) && fs.stat(file));
+}
+save(mark,original);
+save(file,'updated'); assert(drop().code=='file' && fs.readfile(file)=='updated'); save(file,conf);
+fs.rename(file,file+'.safe'); save(file,conf); fs.chmod(file,384);
+assert(drop().code=='file' && fs.stat(file)); fs.unlink(file); fs.rename(file+'.safe',file);
+assert(drop().ok && !fs.lstat(file) && !fs.lstat(mark) && drop().ok);
+const saveSpec=fs.readfile(spec);
+for (let o in [{},{conf:'./'+draft.conf},{conf:file},{conf:'xsteer//test.conf'}]) {
+    assert(add(old).ok);
+    save(spec,sprintf('%J',{version:2,outputs:{test:{kind:'xsteer',...o}}}));
+    assert(drop().ok && fs.stat(file) && !fs.stat(mark));
+    save(spec,saveSpec); assert(drop().ok && fs.stat(file)); fs.unlink(file);
+}
+const link=p.createLink;
+p.createLink=()=>false;
+assert(add(old).code=='file' && !fs.stat(file) && !fs.stat(mark));
+p.createLink=(src,dst)=>{ assert(link(src,dst)); return false; };
+assert(add(old).code=='file' && !fs.stat(file) && !fs.stat(mark)); p.createLink=link;
+assert(add(old).ok && fs.stat(file));
+assert(p.command(['/usr/bin/touch','-d','2 days ago',mark]).code===0);
 version='2.6.0'; plugin='2.5.0'; assert(add(invite).code=='plugin'); plugin='2.6.0';
 const lock=p.lock(); assert(add(invite).code=='busy'); lock.close();
 p.packages=()=>({installed:true}); assert(add(invite).code=='readonly'); p.packages=()=>({installed:false});
 assert(!add({...invite,pin:'bad'}).ok);
 save(base+'/wait','yes');
 let r=add(invite); assert(r.pending,r);
+assert(cleanup([]).ok && !fs.stat(mark) && !fs.stat(file) && fs.stat(dir+'/other.conf') && fs.stat(req));
 assert((fs.stat(req).mode & 511)==384 && !fs.stat(path) && m.xsteer_pending().outputs[0]==out);
 assert(add(invite).code=='pending' && enroll().pending && fs.stat(req));
 fs.unlink(base+'/wait'); save(base+'/fail','yes');
@@ -45,9 +95,43 @@ assert((fs.stat(path).mode & 511)==384 && (fs.stat(dir).mode & 511)==448);
 assert(add(invite).conf!=r.conf && fs.readfile(path)=='PrivateKey=NEVER\napproved\n');
 assert(status().code=='invalid_args');
 assert(change({conf:r.conf,transport:'auto',receive_kbps:0,on_fail:'direct',future:true}).ok);
+assert(!fs.lstat(receipt(r)) && cleanup([r.draft]).ok && fs.stat(path));
 save(base+'/status','{"protocol":2,"transport":"auto","node":"n0.test.xst","token_label":"Дом","device_until":4102444800,"key":"NEVER"}');
 save(base+'/peers','{"out":"home","up":true,"hub_key":"NEVER","transport":"quic","delivered_kbps":7000,"xlink":{"rtt_us":930,"rate_kbps":8000,"entry":"10.1.1.2:443","unknown":"NEVER"},"path_summary":"Путь"}');
 r=status(); assert(r.protocol==2 && r.up && r.token_label=='Дом' && r.node=='n0.test.xst' && r.device_until===4102444800 && r.active_transport=='quic' && r.delivered_kbps==7000 && r.rtt_us==930 && r.rate_kbps==8000 && r.path_summary=='Путь',r);
+assert(m.xsteer_rebuild({out,rev:'old'}).code=='conflict');
+assert(m.xsteer_rebuild({out:'wg',rev:p.rev()}).code=='invalid_args');
+const before=fs.readfile(spec), originalFile=fs.readfile(path);
+assert(rebuild().code=='helper' && fs.readfile(spec)==before);
+let helper={schema:1,out,helper:'xsteer',plugin:'xsteer',up:true,running:true}, helpers=[out];
+p.ctl=(cmd,args,input)=>{
+    if (cmd=='helper') {
+        assert(length(args)==1 && args[0]==out);
+        return {code:0,stdout:sprintf('%J\n',helper)};
+    }
+    const result=ctl(cmd,args,input);
+    if (cmd=='apply') result.changed={helpers};
+    return result;
+};
+helper.out='another'; assert(rebuild().code=='helper'); helper.out=out;
+helper.helper='obfs'; assert(rebuild().code=='helper'); helper.helper='xsteer';
+save(base+'/reject-apply','1'); assert(rebuild().code=='apply' && fs.readfile(spec)==before); fs.unlink(base+'/reject-apply');
+const expected=json(before); expected.outputs.home.conf='./xsteer/home.conf';
+r=rebuild(); assert(r.ok && !r.warn && sprintf('%J',json(fs.readfile(spec)))===sprintf('%J',expected),r);
+assert(status().ok && fs.readfile(path)==originalFile);
+helpers=[]; r=rebuild(); assert(r.ok && r.warn && fs.readfile(spec)==before,r);
+helpers=[out];
+const both=json(before);
+both.outputs.home={...both.outputs.home,conf:path,node:'FR',fixed_endpoint:true};
+both.outputs.second={kind:'xsteer',conf:'xsteer/home.conf',node:'DE'};
+save(spec,sprintf('%J',both));
+r=rebuild(); assert(r.ok && !r.warn,r);
+both.outputs.home.conf=base+'/./xsteer/home.conf';
+assert(sprintf('%J',json(fs.readfile(spec)))===sprintf('%J',both) && fs.readfile(path)==originalFile);
+assert(status().ok && rebuild().ok && json(fs.readfile(spec)).outputs.home.conf==path);
+save(spec,before);
+assert(!fs.stat(base+'/service-log') && !fs.stat(base+'/reloads'));
+p.ctl=ctl;
 save(base+'/peers','{"out":"home","up":false,"last_down":"отозван NEVER"}'); assert(match(status().warning,/отозван/));
 save(base+'/status','{"protocol":2,"device_until":1,"token_label":"xs://NEVER"}'); assert(match(status().warning,/истёк/));
 save(base+'/nodes','*\tn0.test.xst\tDE\t\tquic\t0\t0\n \tn1.test.xst\tFR\tПариж\ttcp quic\t78\t12300\n \tn2.test.xst\t\t\ttcp \t21\t2\n');
@@ -64,8 +148,11 @@ p.ctl=(cmd,args,input)=>{
 assert(select('FR').code=='conflict' && fs.readfile(path)=='PrivateKey=NEVER\nupdated\n');
 p.ctl=ctl; save(path,'PrivateKey=NEVER\napproved\n');
 const previous=fs.readfile(spec), shared=json(previous);
-shared.outputs.second={kind:'xsteer',conf:path}; save(spec,sprintf('%J',shared));
-assert(select('FR').code=='shared'); save(spec,previous);
+for (let other in [path,'./xsteer/home.conf','xsteer//home.conf']) {
+    shared.outputs.second={kind:'xsteer',conf:other}; save(spec,sprintf('%J',shared));
+    assert(select('FR').code=='shared' && fs.readfile(path)=='PrivateKey=NEVER\napproved\n');
+}
+save(spec,previous);
 save(base+'/wrong-source','1');
 assert(probe().code=='readonly' && select('FR').code=='readonly' && enroll().code=='readonly');
 fs.unlink(base+'/wrong-source');
@@ -82,7 +169,7 @@ save(base+'/status','{"protocol":2,"token_label":"xs2://2/NEVER"}');
 save(base+'/peers','{"out":"wrong","up":true,"node":"NEVER"}');
 assert(match(status().warning,/одобрение/));
 save(base+'/status','NEVER'); assert(status().code=='status');
-version='2.5.0'; assert(nodes().code=='upgrade' && probe().code=='upgrade' && select('auto').code=='upgrade');
+version='2.5.0'; assert(nodes().code=='upgrade' && probe().code=='upgrade' && select('auto').code=='upgrade' && rebuild().code=='upgrade');
 save(base+'/peers','{"out":"home","up":true,"hub":"vpn.example:9443","stream":true,"hub_key":"NEVER"}');
 r=status(); assert(r.protocol===1 && r.up && r.stream && r.hub=='vpn.example:9443',r);
 save(base+'/peers','{"out":"home","up":true,"hub":"xs://NEVER","stream":false}');
@@ -104,4 +191,4 @@ assert(json(fs.readfile(spec)).outputs.home.provider_root===trust.provider_root)
 p.ctl=(cmd,args,input)=>cmd=='check' ? {code:1,stderr:'NEVER'} : ctl(cmd,args,input);
 assert(change({stream:true,stream_port:1}).code=='check'); p.ctl=ctl;
 assert(!length(filter(fs.lsdir(dir),v=>index(v,'.steer-ui.')===0)));
-print('xsteer: stdin, profiles, approval, ACL modes, schema, status, nodes, selection, rollback and probe: OK\n');
+print('xsteer: stdin, drafts, cleanup, approval, ACL modes, status, nodes, selection, rebuild, rollback and probe: OK\n');

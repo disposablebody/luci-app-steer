@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
-import { rpc, RpcError, type Catalog, type FileOp, type Live, type Spec, type State } from './rpc'
-import { clone, diff } from './diff'
+import { hasMethod, rpc, RpcError, type Catalog, type FileOp, type Live, type Spec, type State } from './rpc'
+import { clone, diff, equal } from './diff'
 import { syncGenerated } from './route'
 import { forgetNodes } from './nodes'
 import { recheckDraftError } from './recheckConfig'
@@ -39,11 +39,85 @@ export const getStore = () => s
 
 const EMPTY: Spec = { version: 2, outputs: {}, lists: {}, rules: [] }
 
+// Persist only random receipt IDs. Save the ID before sending the invitation so
+// a lost response or page reload can be cleaned up without knowing a file path.
+const receiptPrefix = 'steer-ui:xs-draft:'
+const imports = new Map<string, { out: string; conf?: string }>()
+export function beginImport(out: string) {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+  imports.set(id, { out })
+  try { sessionStorage.setItem(receiptPrefix + id, '1') } catch { /* server expiry still works */ }
+  return id
+}
+function forgetImport(id: string) {
+  imports.delete(id)
+  try { sessionStorage.removeItem(receiptPrefix + id) } catch { /* storage disabled */ }
+}
+async function cleanupImports(ids: string[]) {
+  for (const id of ids) imports.delete(id)
+  try {
+    if (!ids.length) await rpc.xsCleanup([])
+    for (let i = 0; i < ids.length; i += 128) {
+      const batch = ids.slice(i, i + 128)
+      await rpc.xsCleanup(batch)
+      for (const id of batch) forgetImport(id)
+    }
+  } catch {
+    // Keep the IDs for the next page load.
+    if (ids.length) set({ applyError: { message: 'Не удалось удалить черновик xsteer. При открытии страницы панель повторит попытку.' } })
+  }
+}
+export function finishImport(id: string, conf?: string) {
+  const entry = imports.get(id)
+  if (!conf) { forgetImport(id); return false } // pending enrollment has its own lifecycle
+  if (!entry || !s.draft || s.applying || !canWrite()) return false
+  entry.conf = conf
+  return true
+}
+export function cancelImport(id: string) { return cleanupImports([id]) }
+
+function releaseImports(draft: Spec | null, saved = false) {
+  if (!imports.size) return
+  const outputs = draft?.outputs ?? {}
+  const used = new Set(Object.entries(outputs).map(([out, o]) => {
+    const path = o.conf ?? (o.kind === 'xsteer' ? 'xsteer/' + out + '.conf' : '')
+    return String(path).replace(/^\/etc\/steer\//, '').replace(/^\.\//, '')
+  }))
+  const imported = new Set([...imports.values()].map(i => i.conf))
+  const remove: string[] = []
+  for (const [id, { out, conf }] of imports) {
+    if (conf && used.has(conf)) {
+      if (saved) forgetImport(id)
+      continue
+    }
+    if (draft && !saved) {
+      if (!conf) continue // request in flight
+      const o = outputs[out]
+      // Allow intermediate edits to the path until replacement, deletion or revert.
+      if (o?.kind === 'xsteer' && !imported.has(String(o.conf)) && !equal(o, s.base?.outputs?.[out])) continue
+    }
+    remove.push(id)
+  }
+  if (remove.length) void cleanupImports(remove)
+}
+
+export async function openPanel() {
+  await load()
+  if (s.loadError || !canWrite() || !hasMethod('xsteer_cleanup')) return
+  const stale = Object.keys(sessionStorage).filter(k => k.startsWith(receiptPrefix)).map(k => k.slice(receiptPrefix.length))
+    .filter(id => /^[0-9a-f]{32}$/.test(id) && !imports.has(id))
+  const allowed = await rpc.xsAccess('xsteer_cleanup').catch(() => null)
+  if (!allowed?.access) return
+  if (stale.length) await cleanupImports(stale)
+  await cleanupImports([]) // age-based sweep for closed tabs
+}
+
 export async function load(keepDraft = false) {
   set({ loading: !s.state, loadError: null })
   try {
     const st = await rpc.state()
     const base = st.spec ? clone(st.spec) : (st.mode === 'write' ? clone(EMPTY) : null)
+    if (!keepDraft) releaseImports(null)
     set({ state: st, base, draft: keepDraft && s.draft ? s.draft : clone(base), loading: false, files: keepDraft ? s.files : {} })
   } catch (e) {
     set({ loading: false, loadError: e instanceof Error ? e.message : String(e) })
@@ -71,6 +145,7 @@ export function edit(fn: (d: Spec) => void) {
   fn(d)
   syncGenerated(d)
   set({ draft: d, applyError: null })
+  releaseImports(d)
 }
 export function addFile(f: FileOp) { set({ files: { ...s.files, [f.path]: f } }) }
 
@@ -81,7 +156,10 @@ export function changes(): number {
   return keys.size + Object.keys(s.files).length
 }
 
-export function discard() { set({ draft: clone(s.base), files: {}, applyError: null }) }
+export function discard() {
+  set({ draft: clone(s.base), files: {}, applyError: null })
+  releaseImports(null)
+}
 
 export async function apply() {
   if (!s.state || !s.base || !s.draft) return
@@ -99,6 +177,7 @@ export async function apply() {
   set({ applying: true, applyError: null })
   try {
     const r = await rpc.apply(s.state.rev, patch, files)
+    releaseImports(s.draft, true)
     forgetNodes()
     set({ applying: false, files: {}, flash: r.warn || 'Применено' })
     await load()

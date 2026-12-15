@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { equal } from '../diff'
 import { str } from '../model'
 import { hasMethod, rpc, RpcError, type Obj, type XsNode, type XsRate, type XsStatus } from '../rpc'
-import { canWrite, changes, edit, load, setFlash, useStore } from '../store'
+import { beginImport, cancelImport, canWrite, changes, edit, finishImport, load, setFlash, useStore } from '../store'
 import { xsError, xsKeys, xsTrust, xsUpgrade } from '../xsteer'
 import { Block, Btn, Field, Group, Row, Seg, Spin, State, Switch } from '../ui/kit'
 import { Num } from '../ui/Num'
@@ -30,8 +30,10 @@ export function XsImportForm({ name, onCreated }: { name: string; onCreated?: (n
   const v2 = data.startsWith('xs2://2/'), old = /^xs:\/\//i.test(data)
   const config = /\[Interface\]/i.test(data) && /\[Peer\]/i.test(data)
   const requests = pending.filter(n => onCreated ? !(n in (st.draft?.outputs ?? {})) : n === name)
-  const begin = useAccess('xsteer_import'), resume = useAccess('xsteer_enroll')
-  const mayImport = (waiting ? resume : begin) && !busy && !st.applying
+  const begin = useAccess('xsteer_import'), resume = useAccess('xsteer_enroll'), cleanup = useAccess('xsteer_cleanup')
+  const mayImport = cleanup && (waiting ? resume : begin) && !busy && !st.applying
+  const mounted = useRef(true)
+  useEffect(() => () => { mounted.current = false }, [])
   useEffect(() => {
     if (upgrade || !w || !hasMethod('xsteer_pending')) return
     let done = false
@@ -48,14 +50,21 @@ export function XsImportForm({ name, onCreated }: { name: string; onCreated?: (n
     try { accept(await f.text()) } catch { setError('Не удалось прочитать файл.') }
   }
   const run = async () => {
+    if (!mayImport) return
     const out = waiting || name
+    const id = beginImport(out)
     setBusy(true); setError('')
     try {
-      const result = await (waiting ? rpc.xsEnroll(out) : rpc.xsImport(out, data, v2 ? pin : ''))
+      const result = await (waiting ? rpc.xsEnroll(out, id) : rpc.xsImport(out, data, v2 ? pin : '', id))
       setData(''); setPin('')
       if (result.pending) {
+        finishImport(id)
         if (waiting) setError('Заявка ещё не одобрена. Проверьте позже.')
         setWaiting(out); setPending(cur => [...new Set([...cur, out])]); return
+      }
+      if (!mounted.current || !result.conf || !finishImport(id, result.conf)) {
+        await cancelImport(id)
+        return
       }
       setWaiting(''); setPending(cur => cur.filter(n => n !== out))
       edit(d => {
@@ -70,6 +79,7 @@ export function XsImportForm({ name, onCreated }: { name: string; onCreated?: (n
       })
       onCreated?.(out)
     } catch (e) {
+      await cancelImport(id)
       setError(reason(e))
       if (e instanceof RpcError && e.code === 'pending') { setWaiting(out); setData(''); setPin('') }
     } finally { setBusy(false) }
@@ -101,7 +111,7 @@ export function XsImportForm({ name, onCreated }: { name: string; onCreated?: (n
           {busy ? 'Импортирую…' : 'Импортировать'}
         </Btn>
       </div>
-      <p class="sr-small sr-muted">{begin ? 'Профиль сохранится на роутере сразу. Настройки выхода — после применения.' : 'Для импорта нужны права на запись.'}</p>
+      <p class="sr-small sr-muted">{begin && cleanup ? 'До применения профиль хранится на роутере как черновик. Отмена правок удалит его.' : 'Для импорта нужны права на запись.'}</p>
       {onCreated && <div><Btn sm disabled={!w || busy} onClick={() => {
         edit(d => { d.outputs ??= {}; d.outputs[name] = { kind: 'xsteer' } })
         onCreated(name)
@@ -189,7 +199,7 @@ export function XsPanel({ name, o }: { name: string; o: Obj }) {
 
 function XsLive({ name, o }: { name: string; o: Obj }) {
   const st = useStore(), modern = !xsUpgrade(st.state), w = canWrite() && !st.applying
-  const select = useAccess('xsteer_select'), probe = useAccess('xsteer_probe'), restart = useAccess('engine')
+  const select = useAccess('xsteer_select'), probe = useAccess('xsteer_probe'), rebuild = useAccess('xsteer_rebuild')
   const [status, setStatus] = useState<XsStatus>(), [nodes, setNodes] = useState<XsNode[]>([])
   const [busy, setBusy] = useState('read'), [error, setError] = useState(''), [catalogError, setCatalogError] = useState('')
   const [probes, setProbes] = useState<XsRate[]>([])
@@ -205,21 +215,17 @@ function XsLive({ name, o }: { name: string; o: Obj }) {
     } catch (e) { setError(reason(e)) } finally { setBusy('') }
   }
   useEffect(() => { void refresh() }, [name, modern])
-  const action = async (what: 'select' | 'probe' | 'restart') => {
+  const action = async (what: 'select' | 'probe' | 'rebuild') => {
     if (busy || !w || !st.state) return
-    if (what === 'restart' && !confirm('Перезапустить Steer? Все подключения на роутере ненадолго прервутся.')) return
+    if (what !== 'probe' && changes()) return
+    if (what === 'rebuild' && !confirm(`Перезапустить выход «${name}»? Соединения через него ненадолго прервутся. Панель изменит запись пути к тому же файлу профиля.`)) return
     setBusy(what); setError(''); setProbes([])
     try {
       if (what === 'probe') setProbes((await rpc.xsProbe(name)).results)
-      if (what === 'select') {
-        const r = await rpc.xsSelect(name, choice, st.state.rev)
+      else {
+        const r = what === 'select' ? await rpc.xsSelect(name, choice, st.state.rev) : await rpc.xsRebuild(name, st.state.rev)
         await load(changes() > 0)
-        setFlash(r.warn || 'Выбор применён')
-      }
-      if (what === 'restart') {
-        await rpc.engine('restart')
-        setFlash('Steer перезапускается')
-        await refresh()
+        setFlash(r.warn || (what === 'select' ? 'Выбор применён' : 'Выход «' + name + '» перезапускается'))
       }
     } catch (e) { setError(reason(e)) } finally { setBusy('') }
   }
@@ -265,13 +271,13 @@ function XsLive({ name, o }: { name: string; o: Obj }) {
             <Btn sm disabled={!!busy || !!selected || !valid || changes() > 0} onClick={() => action('select')}>
               {choice === 'auto' ? 'Вернуть авто' : 'Закрепить и применить'}
             </Btn>
-            {changes() > 0 && <span class="sr-small sr-muted">Сначала примените или отмените правки.</span>}
           </div>}
         </>}
         {w && <div class="sr-xs-actions">
           {probe && <Btn sm disabled={!!busy} onClick={() => action('probe')}>Измерить путь</Btn>}
-          {restart && <Btn sm disabled={!!busy || !st.state?.core.running} onClick={() => action('restart')}>Перестроить путь</Btn>}
+          {rebuild && <Btn sm disabled={!!busy || !st.state?.core.running || changes() > 0} onClick={() => action('rebuild')}>Перестроить путь</Btn>}
         </div>}
+        {w && (select || rebuild) && changes() > 0 && <span class="sr-small sr-muted">Сначала примените или отмените правки.</span>}
         {probes.length > 0 && <div>
           <p class="sr-small sr-muted">Замер по файлу профиля</p>
           {probes.map(r => <Row key={r.transport} label={r.transport.toUpperCase()}>{delay(r.rtt_us)} · {rate(r.rate_kbps)}</Row>)}

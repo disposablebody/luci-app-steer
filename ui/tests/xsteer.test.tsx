@@ -2,12 +2,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/pr
 import { afterEach, expect, test, vi } from 'vitest'
 import { bridge } from '../src/dev/mock'
 import { rpc, setBridge, type Bridge, type Spec, type State } from '../src/rpc'
-import { getStore, load } from '../src/store'
+import { apply, discard, edit, getStore, load, openPanel } from '../src/store'
 import { connections, routeOf, rulesUsing, setRoute } from '../src/route'
 import { xsError, xsMasked, xsRestore } from '../src/xsteer'
 import ConnEditor from '../src/sections/ConnEditor'
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); discard(); sessionStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+const draftId = expect.stringMatching(/^[0-9a-f]{32}$/)
 const draft = () => getStore().draft!.outputs!.xs
 async function open(create: boolean, extra: Bridge = {}, version = '2.6.0') {
   const state = await bridge.state() as State
@@ -33,13 +34,13 @@ test('Приглашение и PIN не попадают в черновик, �
   await waitFor(() => expect(button('Импортировать').disabled).toBe(false))
   fireEvent.click(button('Импортировать'))
   await screen.findByText(/Ждём одобрения/)
-  expect(start).toHaveBeenCalledWith({ out: 'xs', data: 'xs2://2/NEVER', pin: '1234' })
+  expect(start).toHaveBeenCalledWith({ out: 'xs', data: 'xs2://2/NEVER', pin: '1234', draft: draftId })
   expect(draft()).toBeUndefined()
   fireEvent.click(button('Проверить одобрение'))
   await screen.findByText(/ещё не одобрена/)
   fireEvent.click(button('Проверить одобрение'))
   await waitFor(() => expect(draft()).toEqual({ kind: 'xsteer', conf: 'xsteer/new.conf', transport: 'auto' }))
-  expect(enroll).toHaveBeenCalledWith({ out: 'xs' })
+  expect(enroll).toHaveBeenCalledWith({ out: 'xs', draft: draftId })
   expect(start).toHaveBeenCalledTimes(1)
   expect(getStore().files).toEqual({})
   expect(document.body.textContent).not.toContain('NEVER')
@@ -51,7 +52,7 @@ test('Продолжение после перезагрузки доступн�
   fireEvent.click(await screen.findByText(/Продолжить заявку/))
   fireEvent.click(button('Проверить одобрение'))
   await waitFor(() => expect(getStore().draft?.outputs?.saved?.conf).toBe('xsteer/saved.conf'))
-  expect(enroll).toHaveBeenCalledWith({ out: 'saved' })
+  expect(enroll).toHaveBeenCalledWith({ out: 'saved', draft: draftId })
 })
 
 test('Steer 2.5 принимает xs://, но не xs2 и не параметры новой версии', async () => {
@@ -70,8 +71,9 @@ test('Steer 2.5 принимает xs://, но не xs2 и не параметр
 })
 
 test('Файл с приглашением, импорт без PIN и непрозрачная ошибка транспорта', async () => {
-  const start = vi.fn(async () => { throw Error('xs2://2/NEVER') })
-  await open(true, { xsteer_import: start })
+  const start = vi.fn().mockRejectedValue(Error('xs2://2/NEVER'))
+  const remove = vi.fn(async () => ({}))
+  await open(true, { xsteer_import: start, xsteer_cleanup: remove })
   const upload = document.querySelector('input[type=file]')!
   Object.defineProperty(upload, 'files', { value: [new File(['xs2://2/NEVER\n'], 'invite.txt')] })
   fireEvent.input(upload)
@@ -79,8 +81,9 @@ test('Файл с приглашением, импорт без PIN и непр�
   await waitFor(() => expect(button('Импортировать').disabled).toBe(false))
   fireEvent.click(button('Импортировать'))
   expect((await screen.findByRole('alert')).textContent).not.toContain('NEVER')
-  expect(start).toHaveBeenCalledWith({ out: 'xs', data: 'xs2://2/NEVER', pin: '' })
-  await expect(rpc.xsImport('xs', 'xs2://2/NEVER', '')).rejects.toMatchObject({ code: 'transport', detail: undefined })
+  expect(start).toHaveBeenCalledWith({ out: 'xs', data: 'xs2://2/NEVER', pin: '', draft: draftId })
+  expect(remove).toHaveBeenCalledWith({ drafts: [start.mock.calls[0][0].draft] })
+  await expect(rpc.xsImport('xs', 'xs2://2/NEVER', '', '0'.repeat(32))).rejects.toMatchObject({ code: 'transport', detail: undefined })
 })
 
 test('Для клиента xsteer 1 видны хаб и режим, каталог не запрашивается', async () => {
@@ -92,6 +95,97 @@ test('Для клиента xsteer 1 видны хаб и режим, катал
   expect(await screen.findByText('vpn.example:9443')).toBeTruthy()
   expect(screen.getByText('Поток TCP')).toBeTruthy()
   expect(nodes).not.toHaveBeenCalled()
+})
+
+async function importLink(conf: string) {
+  input(/Приглашение или профиль/, 'xs://NEVER')
+  await waitFor(() => expect(button('Импортировать').disabled).toBe(false))
+  fireEvent.click(button('Импортировать'))
+  await waitFor(() => expect(draft()?.conf).toBe(conf))
+}
+
+test('Повторный импорт и отмена удаляют только черновики по их номерам', async () => {
+  const start = vi.fn().mockResolvedValueOnce({ pending: false, protocol: 1, conf: 'xsteer/one.conf' })
+    .mockResolvedValueOnce({ pending: false, protocol: 1, conf: 'xsteer/two.conf' })
+  const remove = vi.fn(async () => ({}))
+  await open(false, { xsteer_import: start, xsteer_cleanup: remove })
+  await importLink('xsteer/one.conf')
+  expect(remove).not.toHaveBeenCalled()
+  await importLink('xsteer/two.conf')
+  const [first, second] = start.mock.calls.map(([a]) => a.draft)
+  expect(first).not.toBe(second)
+  expect(remove).toHaveBeenNthCalledWith(1, { drafts: [first] })
+  discard()
+  expect(remove).toHaveBeenNthCalledWith(2, { drafts: [second] })
+  expect(draft().conf).toBe('xsteer/xs.conf')
+})
+
+test('Удаление нового выхода чистит профиль, успешное применение сохраняет его', async () => {
+  const start = vi.fn().mockResolvedValue({ pending: false, protocol: 1, conf: 'xsteer/new.conf' })
+  const remove = vi.fn(async () => ({}))
+  await open(true, { xsteer_import: start, xsteer_cleanup: remove })
+  await importLink('xsteer/new.conf')
+  edit(s => { delete s.outputs!.xs })
+  expect(remove).toHaveBeenCalledWith({ drafts: [start.mock.calls[0][0].draft] })
+  cleanup()
+  await open(true, { xsteer_import: start, xsteer_cleanup: remove, apply: async () => ({ ok: true }) })
+  await importLink('xsteer/new.conf')
+  await apply()
+  discard()
+  expect(remove).toHaveBeenCalledTimes(1)
+})
+
+test('Отказ ядра оставляет профиль для исправления до явной отмены', async () => {
+  const start = vi.fn().mockResolvedValue({ pending: false, protocol: 1, conf: 'xsteer/new.conf' })
+  const remove = vi.fn(async () => ({}))
+  await open(true, { xsteer_import: start, xsteer_cleanup: remove, apply: async () => ({ ok: false, code: 'check' }) })
+  await importLink('xsteer/new.conf')
+  await apply()
+  expect(getStore().applyError).toBeTruthy()
+  expect(draft().conf).toBe('xsteer/new.conf')
+  expect(remove).not.toHaveBeenCalled()
+  discard()
+  expect(remove).toHaveBeenCalledWith({ drafts: [start.mock.calls[0][0].draft] })
+})
+
+test('Уход из формы во время импорта не оставляет файл и не создаёт выход', async () => {
+  let finish!: (value: unknown) => void
+  const start = vi.fn().mockReturnValue(new Promise(resolve => { finish = resolve }))
+  const remove = vi.fn(async () => ({}))
+  await open(true, { xsteer_import: start, xsteer_cleanup: remove })
+  input(/Приглашение или профиль/, 'xs://NEVER')
+  await waitFor(() => expect(button('Импортировать').disabled).toBe(false))
+  fireEvent.click(button('Импортировать'))
+  cleanup()
+  finish({ pending: false, protocol: 1, conf: 'xsteer/new.conf' })
+  await waitFor(() => expect(remove).toHaveBeenCalledWith({ drafts: [start.mock.calls[0][0].draft] }))
+  expect(draft()).toBeUndefined()
+})
+
+test('Открытие панели повторяет неудачную отмену и запускает сбор сирот только с правом записи', async () => {
+  const start = vi.fn().mockResolvedValue({ pending: false, protocol: 1, conf: 'xsteer/new.conf' })
+  const remove = vi.fn().mockRejectedValueOnce(Error('lost')).mockResolvedValue({})
+  await open(true, { xsteer_import: start, xsteer_cleanup: remove })
+  await importLink('xsteer/new.conf')
+  expect(JSON.stringify(sessionStorage)).not.toContain('NEVER')
+  discard()
+  await waitFor(() => expect(getStore().applyError?.message).toContain('удалить черновик'))
+  await openPanel()
+  expect(remove).toHaveBeenNthCalledWith(2, { drafts: [start.mock.calls[0][0].draft] })
+  expect(remove).toHaveBeenNthCalledWith(3, { drafts: [] })
+  setBridge({ ...bridge, write_access: async () => ({ access: false }), xsteer_cleanup: remove })
+  await openPanel()
+  expect(remove).toHaveBeenCalledTimes(3)
+})
+
+test('Ошибка перестроения не приводит к перезапуску Steer', async () => {
+  const engine = vi.fn()
+  await open(false, { engine, xsteer_status: async () => ({ protocol: 2, up: true }),
+    xsteer_rebuild: async () => ({ ok: false, code: 'helper', message: 'Выход недоступен' }) })
+  vi.stubGlobal('confirm', vi.fn(() => true))
+  fireEvent.click(await screen.findByText('Перестроить путь'))
+  expect(await screen.findByText('Выход недоступен')).toBeTruthy()
+  expect(engine).not.toHaveBeenCalled()
 })
 
 test('Параметры, общие ключи выхода и правила со списками сохраняются вместе', async () => {
@@ -137,15 +231,18 @@ test('Ручное доверие проверяется и скрыто в по
 
 test('Состояние, замер, выбор страны с ревизией и подтверждение перестроения', async () => {
   const select = vi.fn(async () => ({ ok: true })), engine = vi.fn(async () => ({ running: true }))
-  const state = await open(false, { xsteer_status: async () => ({ protocol: 2, up: true, node: 'berlin.example.xst', token_label: 'Дом' }), xsteer_select: select, engine })
+  const rebuild = vi.fn(async () => ({ ok: true }))
+  const state = await open(false, { xsteer_status: async () => ({ protocol: 2, up: true, node: 'berlin.example.xst', token_label: 'Дом' }), xsteer_select: select, xsteer_rebuild: rebuild, engine })
   await screen.findByText(/Берлин · berlin.example.xst · DE/)
   fireEvent.click(button('Измерить путь'))
   await screen.findByText('Замер по файлу профиля')
   vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true))
   fireEvent.click(button('Перестроить путь'))
-  expect(engine).not.toHaveBeenCalled()
+  expect(rebuild).not.toHaveBeenCalled()
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('выход «xs»'))
   fireEvent.click(button('Перестроить путь'))
-  expect(engine).toHaveBeenCalledWith({ action: 'restart' })
+  expect(rebuild).toHaveBeenCalledWith({ out: 'xs', rev: state.rev })
+  expect(engine).not.toHaveBeenCalled()
   await screen.findByText(/Берлин · berlin.example.xst · DE/)
   fireEvent.click((await screen.findByRole('group', { name: 'Каталог нод' })).querySelector('button')!)
   fireEvent.click(screen.getByRole('option', { name: 'Страна · FR' }))

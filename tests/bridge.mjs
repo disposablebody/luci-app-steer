@@ -9,7 +9,7 @@ globalThis.MutationObserver=class {constructor(fn){callback=fn;} observe(){} dis
 globalThis.document={body:{}}; globalThis.window={addEventListener(){}};
 view.render((node,b)=>{bridge=b;return ()=>{};});callback();
 const methods={
-    xsteer_pending: [], xsteer_status: ['out'], xsteer_nodes: ['out'], xsteer_import: ['out', 'data', 'pin'], xsteer_enroll: ['out'], xsteer_select: ['out', 'choice', 'rev'], xsteer_probe: ['out'],
+    xsteer_pending: [], xsteer_status: ['out'], xsteer_nodes: ['out'], xsteer_import: ['out', 'data', 'pin', 'draft'], xsteer_enroll: ['out', 'draft'], xsteer_cleanup: ['drafts'], xsteer_rebuild: ['out', 'rev'], xsteer_select: ['out', 'choice', 'rev'], xsteer_probe: ['out'],
     zm_migrate_scan:[],zm_migrate_preview:[],zm_migrate_apply:['plan','confirm'],zm_migrate_undo:['backup','confirm'],
 	recheck_status: [], recheck_catalog: ['scope', 'label'], recheck_forget: ['output'],
 	recheck_set: ['enabled', 'wan', 'strict', 'persist', 'watch_active', 'cache_limit', 'family_limit', 'predict_limit', 'resources', 'catalog_priors', 'catalog_label'],
@@ -25,6 +25,6 @@ assert.equal(env.rpctimeout,20);
 bridge.update_status({force:true}); assert.deepEqual(calls.pop().args,[true]);
 bridge.update_status(); assert.deepEqual(calls.pop().args,[undefined]);
 bridge.write_access(); assert.deepEqual(calls.pop().args,['ubus','steer-ui','apply']);
-for (const method of ['engine', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'zm_migrate_apply', 'zm_migrate_undo', 'core_install', 'plugin_update', 'plugin_migrate', 'update_run', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget']) { bridge.write_access({method}); assert.deepEqual(calls.pop().args,['ubus','steer-ui',method]); }
+for (const method of ['engine', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'zm_migrate_apply', 'zm_migrate_undo', 'core_install', 'plugin_update', 'plugin_migrate', 'update_run', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget']) { bridge.write_access({method}); assert.deepEqual(calls.pop().args,['ubus','steer-ui',method]); }
 bridge.recheck_set({enabled:false}); assert.deepEqual(calls.pop().args,[false,...Array(10).fill(undefined)]);
 console.log('LuCI bridge: all v2 methods and ordered arguments OK');
