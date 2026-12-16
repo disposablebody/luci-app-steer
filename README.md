@@ -4,7 +4,7 @@ SteerUI — веб-интерфейс Steer в LuCI на роутере с OpenW
 
 [Чат в Telegram](https://t.me/ssplify) · [GitHub Issues](https://github.com/splify2/steer/issues) · [CloudTips](https://pay.cloudtips.ru/p/fb925110) · [Криптовалюта](#поддержать-проект)
 
-<img src="docs/img/rules-light.png" width="860" alt="Раздел «Правила и VPN» в SteerUI">
+<img src="docs/img/rules-light.png" width="860" height="658" alt="Раздел «Правила и VPN» в SteerUI">
 
 ## Что умеет
 
