@@ -136,7 +136,42 @@ export function adapter(opts) {
         const missing=match(r.text ?? '',/(^|[[:space:]])(HTTP error |HTTP\/[0-9.]+ |ERROR )?404([[:space:]:]|$)|(^|\n)Not Found[.]?(\n|$)/);
         return {code:missing ? 0 : r.code,text:missing ? '404' : '0'};
     }
-    return {base,cli,target,temp,sha,ctl,owner,trustedBase:()=>trusted(base),
+    // Steer subscription JSON (contract v1). Never follows a redirect with curl;
+    // HTTP status comes from curl -w or from the fetcher's "HTTP error N" line.
+    function subGet(url,headers) {
+        if (!https(url) || type(headers)!='array') return {status:0};
+        const bin=downloader(), tmp=temp('/tmp');
+        if (!bin) return {status:0,missing:true};
+        if (!tmp) return {status:0};
+        const hdr=bin==curl ? temp('/tmp') : null;
+        let argv=[bin];
+        if (bin==curl) {
+            push(argv,'-q','--globoff','-sS','--proto','=https','--max-redirs','0','--max-time','15','--max-filesize','262144','-D',hdr,'-o',tmp,'-w','%{http_code}');
+            for (let h in headers) push(argv,'-H',h);
+        } else {
+            push(argv,'-T','15');
+            for (let h in headers) push(argv,'--header='+h);
+            push(argv,'-O',tmp);
+        }
+        push(argv,'--',url);
+        const r=run(argv,null,17,false,bin==curl ? 'stdout' : 'stderr', true);
+        let status=0, retry=0, body=null;
+        if (bin==curl) {
+            status=int(trim(r.text ?? '0'),10) || 0;
+            const h=hdr ? local_text(hdr,65536) : null;
+            retry=int(match(h ?? '',/(^|\n)[Rr]etry-[Aa]fter:[ \t]*([0-9]{1,6})/)?.[2] ?? '0',10);
+        } else if (r.code===0) status=200;
+        else {
+            status=int(match(r.text ?? '',/HTTP error ([0-9]{3})/)?.[1] ?? '0',10);
+            if (!status && match(r.text ?? '',/unrecognized option|invalid option|[Uu]sage:/)) {
+                fs.unlink(tmp); return {status:0,unsupported:true};
+            }
+        }
+        if (status==200) body=local_text(tmp,262144);
+        fs.unlink(tmp); if (hdr) fs.unlink(hdr);
+        return {status,retry,body};
+    }
+    return {base,cli,target,temp,sha,ctl,owner,subGet,trustedBase:()=>trusted(base),
         offline:()=>{
             // Exit 2 alone can also mean a bad command. Never bootstrap on a timeout,
             // malformed reply, permission error, or merely a failed init status call.

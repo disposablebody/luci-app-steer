@@ -19,6 +19,14 @@ export interface State {
     latest?: string; state?: string; update?: string | null; bad_versions?: Record<string, string> }[]
 }
 export type XsImport = { pending: true } | { pending: false; conf: string; protocol: 1 | 2 }
+export interface XsSubNode { name: string; country: string; city: string; role: '' | 'exit' | 'relay' }
+export interface XsSub {
+  none?: true; tail?: string; checked?: number; retry_at?: number; reenroll_at?: number; profile?: boolean; error?: string
+  title?: string; status?: 'active' | 'expired' | 'blocked' | 'revoked' | 'quota' | 'throttled' | 'unknown'; reason?: string; expire?: number
+  traffic?: { used: number; limit: number; reset: string; reset_at: number }; speed?: { down_mbps: number; up_mbps: number }
+  devices?: { used: number; limit: number }; enrolled?: boolean; nodes?: XsSubNode[]; support?: string; update_hours?: number
+  min_steer?: string; outdated?: boolean
+}
 export interface XsRate { transport: 'tcp' | 'quic'; rate_kbps: number; rtt_us: number }
 export interface XsStatus {
   resets?: number; dropped?: number; drops?: Record<string, number>; last_down_code?: number; last_down_conn?: number
@@ -136,7 +144,7 @@ export const rpc = {
   pluginSet: (id: string, settings: Obj) => call<{}>('plugin_set', { id, settings }),
   warp: (cmd: 'caps' | 'status' | 'job' | 'action', args?: Obj) => call<{ reply: any }>('warp', { cmd, args: args ?? {} }),
   xsPending: () => call<{ outputs: string[] }>('xsteer_pending'),
-  xsAccess: (method: 'xsteer_import' | 'xsteer_enroll' | 'xsteer_select' | 'xsteer_probe' | 'xsteer_rebuild' | 'xsteer_cleanup') => call<{ access: boolean }>('write_access', { method }),
+  xsAccess: (method: 'xsteer_import' | 'xsteer_enroll' | 'xsteer_select' | 'xsteer_probe' | 'xsteer_rebuild' | 'xsteer_cleanup' | 'xsteer_sub_import' | 'xsteer_sub_reenroll') => call<{ access: boolean }>('write_access', { method }),
   xsImport: (out: string, data: string, pin: string, draft: string) => call<XsImport>('xsteer_import', { out, data, pin, draft }),
   xsEnroll: (out: string, draft: string) => call<XsImport>('xsteer_enroll', { out, draft }),
   xsCleanup: (drafts: string[]) => call<{}>('xsteer_cleanup', { drafts }),
@@ -144,6 +152,9 @@ export const rpc = {
   xsNodes: (out: string) => call<{ nodes: XsNode[] }>('xsteer_nodes', { out }),
   xsSelect: (out: string, choice: string, rev: string) => call<XsAction>('xsteer_select', { out, choice, rev }),
   xsRebuild: (out: string, rev: string) => call<XsAction>('xsteer_rebuild', { out, rev }),
+  xsSubImport: (out: string, url: string, draft: string) => call<XsImport & { title?: string; tail?: string }>('xsteer_sub_import', { out, url, draft }),
+  xsSubStatus: (out: string, refresh?: boolean) => call<XsSub>('xsteer_sub_status', { out, ...(refresh ? { refresh: true } : {}) }),
+  xsSubReenroll: (out: string, rev: string) => call<{ rev: string; warn?: string }>('xsteer_sub_reenroll', { out, rev }),
   xsProbe: (out: string) => call<{ results: XsRate[] }>('xsteer_probe', { out }),
   apply: (rev: string, patch: PatchOp[], files: FileOp[]) => call<{ rev: string; warn?: string }>('apply', { rev, patch, files }),
   zmMigrateScan: () => call<ZmMigrateScan>('zm_migrate_scan'),

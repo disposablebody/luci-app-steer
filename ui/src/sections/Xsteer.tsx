@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { equal } from '../diff'
 import { coreAtLeast, str } from '../model'
-import { hasMethod, rpc, RpcError, type Obj, type XsNode, type XsRate, type XsStatus } from '../rpc'
+import { hasMethod, rpc, RpcError, type Obj, type XsNode, type XsRate, type XsStatus, type XsSub } from '../rpc'
 import { beginImport, cancelImport, canWrite, changes, edit, finishImport, load, setFlash, useStore } from '../store'
 import { xsError, xsKeys, xsTrust, xsUpgrade } from '../xsteer'
 import { Block, Btn, Field, Group, Row, Seg, Spin, State, Switch } from '../ui/kit'
@@ -28,10 +28,12 @@ export function XsImportForm({ name, onCreated }: { name: string; onCreated?: (n
   const [pending, setPending] = useState<string[]>([]), [waiting, setWaiting] = useState('')
   const file = useRef<HTMLInputElement>(null)
   const v2 = data.startsWith('xs2://2/'), old = /^xs:\/\//i.test(data)
+  const sub = /^https:\/\/[^\s/]+\/sub\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(data)
   const config = /\[Interface\]/i.test(data) && /\[Peer\]/i.test(data)
   const requests = pending.filter(n => onCreated ? !(n in (st.draft?.outputs ?? {})) : n === name)
+  const subscribe = useAccess('xsteer_sub_import')
   const begin = useAccess('xsteer_import'), resume = useAccess('xsteer_enroll'), cleanup = useAccess('xsteer_cleanup')
-  const mayImport = cleanup && (waiting ? resume : begin) && !busy && !st.applying
+  const mayImport = cleanup && (waiting ? resume : sub ? subscribe : begin || subscribe) && !busy && !st.applying
   const mounted = useRef(true)
   useEffect(() => () => { mounted.current = false }, [])
   useEffect(() => {
@@ -55,7 +57,7 @@ export function XsImportForm({ name, onCreated }: { name: string; onCreated?: (n
     const id = beginImport(out)
     setBusy(true); setError('')
     try {
-      const result = await (waiting ? rpc.xsEnroll(out, id) : rpc.xsImport(out, data, v2 ? pin : '', id))
+      const result = await (waiting ? rpc.xsEnroll(out, id) : sub ? rpc.xsSubImport(out, data, id) : rpc.xsImport(out, data, v2 ? pin : '', id))
       setData(''); setPin('')
       if (result.pending) {
         finishImport(id)
@@ -94,20 +96,21 @@ export function XsImportForm({ name, onCreated }: { name: string; onCreated?: (n
       </div>
     </> : <>
       {requests.map(n => <div key={n}><Btn sm disabled={!resume || busy} onClick={() => { accept(''); setWaiting(n) }}>Продолжить заявку · {n}</Btn></div>)}
-      <Field label={upgrade ? 'Ссылка или профиль xsteer 1' : 'Приглашение или профиль'}
-        hint={config ? 'Файл конфигурации загружен' : upgrade || 'Вставьте ссылку или выберите файл с приглашением или .conf'}>
+      <Field label={upgrade ? 'Ссылка или профиль xsteer 1' : 'Подписка, приглашение или профиль'}
+        hint={config ? 'Файл конфигурации загружен' : sub ? 'Подписка Steer · …' + data.slice(-4) : upgrade || 'Ссылка подписки https://…/sub/…, приглашение xs2:// или файл .conf'}>
         <input type="password" autoComplete="new-password" spellcheck={false} disabled={!mayImport}
-          value={config ? '••••••••' : data} placeholder={upgrade ? 'xs://…' : 'xs2://2/… или xs://…'}
+          value={config ? '••••••••' : data} placeholder={upgrade ? 'xs://…' : 'https://…/sub/… или xs2://2/…'}
           onPaste={e => { if (e.clipboardData) { e.preventDefault(); accept(e.clipboardData.getData('text/plain')) } }}
           onInput={e => accept(e.currentTarget.value)} />
       </Field>
+      {sub && <p class="sr-small sr-sec">Роутер зарегистрируется в подписке как отдельное устройство. Ссылка хранится на роутере с правами 0600 и не показывается целиком.</p>}
       {v2 && !upgrade && <Field label="PIN" hint="Если указан в приглашении. Нужна libargon2 на роутере.">
         <input type="password" autoComplete="new-password" disabled={!mayImport} maxLength={128} value={pin} onInput={e => setPin(e.currentTarget.value)} />
       </Field>}
       <div class="sr-xs-actions">
         <input hidden ref={file} type="file" onInput={e => { void read(e.currentTarget.files?.[0]); e.currentTarget.value = '' }} />
         <Btn sm icon="upload" disabled={!mayImport} onClick={() => file.current?.click()}>Выбрать файл</Btn>
-        <Btn kind="primary" disabled={!mayImport || !(v2 ? !upgrade : old || config)} onClick={run}>
+        <Btn kind="primary" disabled={!mayImport || !(sub || v2 ? !upgrade : old || config)} onClick={run}>
           {busy ? 'Импортирую…' : 'Импортировать'}
         </Btn>
       </div>
@@ -214,7 +217,70 @@ export function XsPanel({ name, o }: { name: string; o: Obj }) {
   const st = useStore(), saved = st.base?.outputs?.[name]
   if (!saved || !equal(saved, o)) return <Block title="Состояние xsteer"><p class="sr-small sr-muted">Примените настройки, чтобы проверить подключение.</p></Block>
   if (!hasMethod('xsteer_status')) return null
-  return <XsLive key={name + st.state?.rev} name={name} o={o} />
+  return <>
+    {hasMethod('xsteer_sub_status') && <XsSubBlock key={'sub' + name + st.state?.rev} name={name} />}
+    <XsLive key={name + st.state?.rev} name={name} o={o} />
+  </>
+}
+
+const subStates: Record<string, [string, 'ok' | 'warn' | 'bad']> = {
+  active: ['Активна', 'ok'], throttled: ['Трафик исчерпан, скорость снижена', 'warn'], quota: ['Трафик исчерпан', 'bad'],
+  expired: ['Срок истёк', 'bad'], blocked: ['Заблокирована', 'bad'], revoked: ['Отозвана', 'bad'], unknown: ['Неизвестно', 'warn'],
+}
+const gb = (n: number) => (n / 1e9).toLocaleString('ru-RU', { maximumFractionDigits: n < 1e10 ? 1 : 0 })
+const day = (t: number) => new Date(t * 1000).toLocaleDateString('ru-RU')
+const resets: Record<string, string> = { day: 'ежедневно', week: 'еженедельно', month: 'ежемесячно' }
+
+function XsSubBlock({ name }: { name: string }) {
+  const st = useStore(), w = canWrite() && !st.applying
+  const reenroll = useAccess('xsteer_sub_reenroll')
+  const [sub, setSub] = useState<XsSub>(), [busy, setBusy] = useState('read'), [error, setError] = useState('')
+  const read = async (refresh?: boolean) => {
+    setBusy('read'); setError('')
+    try { setSub(await rpc.xsSubStatus(name, refresh)) } catch (e) { setError(reason(e)) } finally { setBusy('') }
+  }
+  useEffect(() => { void read() }, [name])
+  const again = async () => {
+    if (!st.state || changes() > 0) return
+    if (!confirm('Зарегистрировать роутер в подписке заново? Прежнее устройство будет отозвано, соединение через «' + name + '» ненадолго прервётся.')) return
+    setBusy('reenroll'); setError('')
+    try {
+      const r = await rpc.xsSubReenroll(name, st.state.rev)
+      await load(false)
+      setFlash(r.warn || 'Устройство зарегистрировано заново')
+    } catch (e) { setError(reason(e)) } finally { setBusy('') }
+  }
+  if (sub?.none) return null
+  const now = Date.now() / 1000
+  const [label, tone] = subStates[sub?.status ?? ''] ?? ['', 'warn']
+  const t = sub?.traffic, d = sub?.devices, sp = sub?.speed
+  const wait = sub?.retry_at && sub.retry_at > now ? Math.ceil((sub.retry_at - now) / 60) : 0
+  const reWait = sub?.reenroll_at && sub.reenroll_at > now ? Math.ceil((sub.reenroll_at - now) / 60) : 0
+  return <Block title={sub?.title ? 'Подписка · ' + sub.title : 'Подписка'} class="sr-xs-sub"
+    actions={<Btn sm disabled={!!busy || wait > 0} onClick={() => read(true)}>{wait ? 'Через ' + wait + ' мин' : 'Обновить'}</Btn>}>
+    {busy === 'read' && !sub && <Spin />}
+    {sub && <>
+      {label && <State text={label + (sub.reason ? ' · ' + sub.reason : '')} tone={tone} />}
+      {sub.outdated && <p role="alert" class="sr-small sr-callout">Подписке нужен Steer {sub.min_steer} или новее. Обновите ядро в «Настройках».</p>}
+      {sub.profile === false && <p role="alert" class="sr-small sr-callout">Профиль подключения на роутере не найден. Зарегистрируйте роутер заново.</p>}
+      <Row label="Ссылка"><span class="sr-mono">…{sub.tail}</span></Row>
+      <Row label="Срок">{sub.expire ? 'до ' + day(sub.expire) : 'бессрочно'}</Row>
+      {t && <Row label="Трафик" hint={t.limit && t.reset_at ? 'Сброс ' + (resets[t.reset] ?? '') + ', ' + day(t.reset_at) : undefined}>
+        {gb(t.used) + (t.limit ? ' из ' + gb(t.limit) + ' ГБ' : ' ГБ, без лимита')}
+      </Row>}
+      {sp && (sp.down_mbps > 0 || sp.up_mbps > 0) && <Row label="Скорость">↓ {sp.down_mbps || '∞'} · ↑ {sp.up_mbps || '∞'} Мбит/с</Row>}
+      {d && d.limit > 0 && <Row label="Устройства">{d.used} из {d.limit}</Row>}
+      {!!sub.nodes?.length && <Row label="Ноды">{sub.nodes.map(n => n.name || [n.country, n.city].filter(Boolean).join(' · ')).join(', ')}</Row>}
+      {!!sub.checked && <p class="sr-small sr-muted">Проверено {new Date(sub.checked * 1000).toLocaleString('ru-RU')}</p>}
+      <div class="sr-xs-actions">
+        {sub.support && <a class="sr-btn sm" href={sub.support} target="_blank" rel="noopener noreferrer">Поддержка</a>}
+        {w && reenroll && <Btn sm disabled={!!busy || reWait > 0 || changes() > 0} onClick={again}>
+          {busy === 'reenroll' ? 'Регистрирую…' : reWait ? 'Заново через ' + reWait + ' мин' : 'Зарегистрировать заново'}
+        </Btn>}
+      </div>
+    </>}
+    {(error || sub?.error) && <p role="alert" class="sr-small sr-callout bad">{error || sub?.error}</p>}
+  </Block>
 }
 
 function XsLive({ name, o }: { name: string; o: Obj }) {

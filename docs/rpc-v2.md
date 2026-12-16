@@ -3,7 +3,7 @@
 Объект ubus `steer-ui` (rpcd, ucode). Все ответы — объект с `ok: true|false`. При отказе:
 `{ ok: false, code: "<машинный код>", message: "<по-русски, для человека>", detail?: "<текст ядра>" }`.
 Никаких произвольных путей и shell-команд из параметров. ACL: `luci-app-steer` read — все методы
-чтения; write — `apply`, `awg_install`, `warp` с `cmd: "action"`, `plugin_set`, `plugin_install`, `plugin_remove`, `plugin_update`, `plugin_migrate`, `fetch_lists`, `sub_set`, `sub_refresh`, `engine`, `select`, `recheck_set`, `recheck_forget`, `xsteer_import`, `xsteer_enroll`, `xsteer_cleanup`, `xsteer_select`, `xsteer_probe`, `xsteer_rebuild`, `amnezia_preview`, `amnezia_import`, `amnezia_cleanup`.
+чтения; write — `apply`, `awg_install`, `warp` с `cmd: "action"`, `plugin_set`, `plugin_install`, `plugin_remove`, `plugin_update`, `plugin_migrate`, `fetch_lists`, `sub_set`, `sub_refresh`, `engine`, `select`, `recheck_set`, `recheck_forget`, `xsteer_import`, `xsteer_enroll`, `xsteer_cleanup`, `xsteer_sub_import`, `xsteer_sub_reenroll`, `xsteer_select`, `xsteer_probe`, `xsteer_rebuild`, `amnezia_preview`, `amnezia_import`, `amnezia_cleanup`.
 
 Модель: панель держит **исходное дерево спеки** (то, что лежит в `/etc/steer/spec.yaml`, через
 `steer spec source --json`) и правит его точечно. Неизвестные ключи никогда не теряются: бэкенд
@@ -142,6 +142,22 @@ SteerUI 0.1.0-r45. Для второй версии нужны ядро и пл�
 При наличии данных `xsteer_status` дополнительно возвращает число обрывов `resets`, код и номер
 соединения последнего обрыва `last_down_code`, `last_down_conn`, число потерь `dropped` и счётчики
 `drops.{late,duplicate,expired,decrypt,queue,kernel,tun,other}`. Текст `last_down` не передаётся.
+
+## Подписка Steer (r46)
+
+Подписка — ссылка `https://<панель>/sub/<id>/<секрет>` по контракту подписки v1 (редакция 2) панели xsteer. Ссылка — секрет: в ответы RPC попадают только последние 4 знака.
+
+| Метод | Права | Аргументы | Ответ |
+|---|---|---|---|
+| `xsteer_sub_import` | write | `{out,url,draft}` | как у `xsteer_import`, плюс `title` и `tail` |
+| `xsteer_sub_status` | read | `{out,refresh?}` | `none: true`, если у выхода нет подписки; иначе `tail`, `checked`, `profile`, `title`, `status`, `reason`, `expire`, `traffic`, `speed`, `devices`, `nodes[]` (`name,country,city,role`), `support`, `min_steer`, `outdated`, `error` |
+| `xsteer_sub_reenroll` | write | `{out,rev}` | новая ревизия после `apply` |
+
+- `xsteer_sub_import` запрашивает JSON (`?format=json`) с `X-Steer-Install` и `X-Steer-Client: steer/<ядро> openwrt/<релиз>`, берёт одноразовое `enroll` и регистрирует устройство обычным `xsteer-bootstrap`. Если роутер уже зарегистрирован в этой подписке, один раз запрашивает `reenroll=1`. Ссылка сохраняется рядом с профилем как `<conf>.sub` (0600). Отмена черновика удаляет и её.
+- Идентификатор установки — `xsteer/steer-ui-install.id` (0600), один на роутер.
+- `xsteer_sub_status` отдаёт сохранённое состояние и обновляет его не чаще раза в минуту: по `refresh` или раз в `update_hours`. При 429 следующий запрос — после `Retry-After`.
+- `xsteer_sub_reenroll` получает новое приглашение с `reenroll=1`, регистрирует новый ключ и заменяет профиль в транзакции `apply`. Прежнее устройство панель отзывает. Не чаще раза в 10 минут.
+- Загрузка идёт через curl без перенаправлений, тело ответа до 256 КиБ.
 
 ## AmneziaVPN и AWG с версии 2.7.0
 

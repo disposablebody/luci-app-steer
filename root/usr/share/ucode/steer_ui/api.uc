@@ -14,6 +14,7 @@ import {update_status,update_run} from 'steer_ui.update';
 import {zm_scan,zm_preview,zm_apply,zm_undo} from 'steer_ui.zm_migrate';
 import {awg_status,awg_install} from 'steer_ui.awg';
 import {xs_pending,xs_import,xs_query,xs_path} from 'steer_ui.xsteer';
+import {sub_import,sub_status,sub_reenroll} from 'steer_ui.xssub';
 import {cleanup} from 'steer_ui.drafts';
 import {awg_options} from 'steer_ui.awg_options';
 import {amnezia} from 'steer_ui.amnezia';
@@ -169,6 +170,9 @@ export function api(p) {
         xsteer_import:a=>profile_write(s=>xs_import(p,s,a,false)),
         xsteer_enroll:a=>profile_write(s=>xs_import(p,s,a,true)),
         xsteer_cleanup:a=>profile_write(s=>cleanup(p,s,a)),
+        xsteer_sub_import:a=>profile_write(s=>sub_import(p,s,a)),
+        xsteer_sub_status:a=>sub_status(p,source(p),a),
+        xsteer_sub_reenroll:a=>apply(p,{rev:a.rev},spec=>sub_reenroll(p,spec,a)),
         xsteer_status:a=>xs_query(p,source(p),a,'status'),
         xsteer_nodes:a=>xs_query(p,source(p),a,'nodes'),
         xsteer_probe:a=>write((spec,rev)=>xs_query(p,{spec,rev},a,'probe')),

@@ -244,6 +244,13 @@ export const bridge: Bridge = {
     rev: 'sha256:example', sections: [{ Jc: '3', Jmin: '20', Jmax: '40', H1: '100-199' }, { PersistentKeepalive: '25' }] }),
   xsteer_pending: async () => ({ outputs: [...xsPending] }),
   xsteer_cleanup: async () => ({ ok: true }),
+  xsteer_sub_import: async a => ({ pending: false, protocol: 2, conf: 'xsteer/' + a!.out + '.conf', title: 'Стенд', tail: String(a!.url).slice(-4) }),
+  xsteer_sub_status: async a => a!.out !== 'xs' ? { none: true } : ({ tail: 'WXYZ', checked: Math.floor(Date.now() / 1000) - 300, profile: true,
+    title: 'Стенд · Максим', status: 'active', reason: '', expire: 1798761600,
+    traffic: { used: 12_400_000_000, limit: 50_000_000_000, reset: 'month', reset_at: 1767225600 }, speed: { down_mbps: 100, up_mbps: 100 },
+    devices: { used: 2, limit: 3 }, enrolled: true, support: 'https://t.me/ssplify', update_hours: 12, min_steer: '2.7.0', outdated: false,
+    nodes: [{ name: 'Нидерланды · Амстердам', country: 'NL', city: 'Амстердам', role: 'exit' }, { name: 'Финляндия · Хельсинки', country: 'FI', city: 'Хельсинки', role: 'exit' }] }),
+  xsteer_sub_reenroll: async () => ({ rev: 'sha256:' + ++rev }),
   xsteer_rebuild: async a => v27 ? changePath(a) : ({ rev: 'sha256:' + ++rev }),
   xsteer_import: async a => {
     const out = String(a?.out), v2 = String(a?.data).startsWith('xs2://2/')

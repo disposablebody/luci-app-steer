@@ -28,7 +28,7 @@ test('Приглашение и PIN не попадают в черновик, �
   const start = vi.fn(async () => ({ pending: true }))
   const enroll = vi.fn().mockResolvedValueOnce({ pending: true }).mockResolvedValueOnce({ pending: false, protocol: 2, conf: 'xsteer/new.conf' })
   await open(true, { xsteer_import: start, xsteer_enroll: enroll })
-  input(/Приглашение или профиль/, 'xs2://2/NEVER')
+  input(/приглашение или профиль/, 'xs2://2/NEVER')
   input(/^PIN/, '1234')
   expect(screen.getByLabelText(/^PIN/).getAttribute('type')).toBe('password')
   await waitFor(() => expect(button('Импортировать').disabled).toBe(false))
@@ -98,7 +98,7 @@ test('Для клиента xsteer 1 видны хаб и режим, катал
 })
 
 async function importLink(conf: string) {
-  input(/Приглашение или профиль/, 'xs://NEVER')
+  input(/приглашение или профиль/, 'xs://NEVER')
   await waitFor(() => expect(button('Импортировать').disabled).toBe(false))
   fireEvent.click(button('Импортировать'))
   await waitFor(() => expect(draft()?.conf).toBe(conf))
@@ -153,7 +153,7 @@ test('Уход из формы во время импорта не оставл�
   const start = vi.fn().mockReturnValue(new Promise(resolve => { finish = resolve }))
   const remove = vi.fn(async () => ({}))
   await open(true, { xsteer_import: start, xsteer_cleanup: remove })
-  input(/Приглашение или профиль/, 'xs://NEVER')
+  input(/приглашение или профиль/, 'xs://NEVER')
   await waitFor(() => expect(button('Импортировать').disabled).toBe(false))
   fireEvent.click(button('Импортировать'))
   cleanup()
@@ -285,4 +285,41 @@ test('Steer 2.7 меняет путь в памяти, показывает по
   expect(engine).not.toHaveBeenCalled()
   expect(save).not.toHaveBeenCalled()
   expect(draft()).toEqual(before)
+})
+
+test('Ссылка подписки импортируется без PIN и не попадает в черновик или текст страницы', async () => {
+  const url = 'https://panel.test:8443/sub/3b58fb4aa28b/NEVERNEVERNEVERNEVERNEVERNEVERNEVERNEVWXYZ'
+  const sub = vi.fn(async () => ({ pending: false, protocol: 2, conf: 'xsteer/xs.conf', title: 'Стенд', tail: 'WXYZ' }))
+  const start = vi.fn()
+  await open(true, { xsteer_import: start, xsteer_sub_import: sub, xsteer_cleanup: async () => ({}) })
+  input(/приглашение или профиль/, url)
+  expect(screen.queryByLabelText(/^PIN/)).toBeNull()
+  expect(screen.getByText(/Подписка Steer · …WXYZ/)).toBeTruthy()
+  await waitFor(() => expect(button('Импортировать').disabled).toBe(false))
+  fireEvent.click(button('Импортировать'))
+  await waitFor(() => expect(draft()).toEqual({ kind: 'xsteer', conf: 'xsteer/xs.conf', transport: 'auto' }))
+  expect(sub).toHaveBeenCalledWith({ out: 'xs', url, draft: draftId })
+  expect(start).not.toHaveBeenCalled()
+  expect(JSON.stringify(getStore().draft)).not.toContain('NEVER')
+  expect(document.body.textContent).not.toContain('NEVER')
+})
+
+test('Карточка подписки: статус, трафик, устройства, повторная регистрация через применение', async () => {
+  const status = vi.fn(async () => ({ tail: 'WXYZ', checked: 1, profile: true, title: 'Стенд', status: 'throttled', reason: 'лимит',
+    expire: 0, traffic: { used: 51e9, limit: 50e9, reset: 'month', reset_at: 1767225600 }, speed: { down_mbps: 5, up_mbps: 5 },
+    devices: { used: 1, limit: 3 }, nodes: [{ name: 'NL 1', country: 'NL', city: '', role: 'exit' }], support: 'https://t.me/ssplify' }))
+  const reenroll = vi.fn(async () => ({ rev: 'sha256:2' }))
+  await open(false, { xsteer_status: async () => ({ protocol: 2, up: true }), xsteer_sub_status: status, xsteer_sub_reenroll: reenroll,
+    write_access: async () => ({ access: true }) })
+  expect(await screen.findByText('Подписка · Стенд')).toBeTruthy()
+  expect(screen.getByText(/скорость снижена · лимит/)).toBeTruthy()
+  expect(screen.getByText('51 из 50 ГБ')).toBeTruthy()
+  expect(screen.getByText('1 из 3')).toBeTruthy()
+  expect(screen.getByText('бессрочно')).toBeTruthy()
+  expect((screen.getByText('Поддержка') as HTMLAnchorElement).href).toBe('https://t.me/ssplify')
+  fireEvent.click(screen.getAllByRole('button', { name: 'Обновить' })[0])
+  await waitFor(() => expect(status).toHaveBeenLastCalledWith({ out: 'xs', refresh: true }))
+  vi.stubGlobal('confirm', vi.fn(() => true))
+  fireEvent.click(await screen.findByRole('button', { name: 'Зарегистрировать заново' }))
+  await waitFor(() => expect(reenroll).toHaveBeenCalledWith({ out: 'xs', rev: expect.any(String) }))
 })

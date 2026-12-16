@@ -81,6 +81,8 @@ export function cleanup(p,s,a,az) {
             }
             if (s.rev ? p.rev()!==s.rev : fs.lstat(p.base+'/spec.yaml')) return fail('conflict','Настройки изменились. Обновите страницу.');
             if (!private_file(p,row.path,az ? MiB : 131067) || fs.lstat(row.path)?.inode!==row.inode || !fs.unlink(row.path)) return io();
+            // A subscription link saved next to a dropped xsteer draft is a secret too.
+            if (!az && private_file(p,row.path+'.sub',16384)) fs.unlink(row.path+'.sub');
         }
         if (!fs.unlink(row.mark)) return io();
     }

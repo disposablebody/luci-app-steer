@@ -22,7 +22,7 @@ type NewKind = 'awg' | 'xsteer' | 'tunnel' | 'interface' | 'group'
 const TYPES: { k: NewKind | 'warp' | 'tgws'; title: string; text: string; color: string; mark: string }[] = [
   { k: 'awg', title: 'WireGuard / AmneziaWG', text: 'Вставить или загрузить файл .conf', color: '#88171a', mark: 'WG' },
   { k: 'tunnel', title: 'VLESS, Hysteria2, прокси', text: 'Подписка по ссылке или ссылки узлов', color: '#5e72e4', mark: 'VL' },
-  { k: 'xsteer', title: 'xsteer', text: 'Приглашение xs2://2/, ссылка xs:// или .conf', color: '#334155', mark: 'XS' },
+  { k: 'xsteer', title: 'xsteer', text: 'Подписка Steer, приглашение xs2:// или .conf', color: '#334155', mark: 'XS' },
   { k: 'interface', title: 'Интерфейс роутера', text: 'Уже настроенный в OpenWrt: wg0, pppoe…', color: '#475569', mark: 'IF' },
   { k: 'group', title: 'Группа', text: 'Резерв по порядку, самый быстрый или баланс', color: '#0f766e', mark: 'GR' },
   { k: 'warp', title: 'Cloudflare WARP', text: 'На вкладке WARP', color: '#f38020', mark: 'CF' },
