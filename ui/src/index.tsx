@@ -2,6 +2,7 @@ import { render } from 'preact'
 import './app.css'
 import App from './App'
 import { setBridge, type Bridge } from './rpc'
+import { getStore, onStore } from './store'
 
 /* Тема — от страницы LuCI: тёмная, если фон страницы тёмный (bootstrap-dark, argon-dark, material). */
 function syncTheme(root: HTMLElement) {
@@ -36,8 +37,24 @@ export function mount(node: HTMLElement, bridge: Bridge): () => void {
   obs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] })
   const onResize = () => syncBleed(root)
   window.addEventListener('resize', onResize)
+  // The LuCI view draws a splash before this bundle loads. Keep it until the first
+  // state (or error) arrives, then fade it out instead of flashing a spinner.
+  const cover = node.querySelector<HTMLElement>(':scope > .sr-splash')
+  let off = () => {}
+  if (cover) {
+    root.hidden = true
+    const reveal = () => {
+      if (getStore().loading) return
+      off(); root.hidden = false
+      cover.classList.add('out')
+      window.setTimeout(() => cover.remove(), 220)
+    }
+    off = onStore(reveal)
+    queueMicrotask(reveal)
+    window.setTimeout(() => { if (cover.isConnected) { root.hidden = false; cover.remove(); off() } }, 15000)
+  }
   render(<App />, root)
-  return () => { render(null, root); obs.disconnect(); window.removeEventListener('resize', onResize); root.remove() }
+  return () => { off(); cover?.remove(); render(null, root); obs.disconnect(); window.removeEventListener('resize', onResize); root.remove() }
 }
 
 ;(window as unknown as { SteerLuci: unknown }).SteerLuci = { mount }

@@ -36,6 +36,7 @@ export function useStore(): Store {
   return s
 }
 export const getStore = () => s
+export function onStore(f: () => void) { subs.add(f); return () => { subs.delete(f) } }
 
 const EMPTY: Spec = { version: 2, outputs: {}, lists: {}, rules: [] }
 
