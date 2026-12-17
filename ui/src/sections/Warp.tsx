@@ -115,7 +115,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
     const t = window.setTimeout(async () => {
       try {
         const r = await rpc.warp('job', { out: name, request_id: job.id }); const rep = r.reply ?? {}
-        const bad = (rep.results ?? []).filter((x: Obj) => x.error).map((x: Obj) => `туннель ${x.member}: ${str((x.error as Obj)?.message) || str((x.error as Obj)?.code)}`)
+        const bad = (rep.results ?? []).filter((x: Obj) => x.error).map((x: Obj) => `туннель ${x.member}: ${regReason(str((x.error as Obj)?.message) || str((x.error as Obj)?.code))}`)
         setJob({ ...job, state: str(rep.state) || 'queued', text: bad.join('; ') || undefined })
         if (rep.state && rep.state !== 'queued' && rep.state !== 'running') setNonce((n) => n + 1)
       } catch (e) { setJob({ ...job, state: 'failed', text: e instanceof Error ? e.message : String(e) }) }
@@ -220,8 +220,16 @@ const EVENT: Record<string, string> = {
   no_candidate: 'точки отвечают, но все отсеяны фильтром стран',
   interrupted: 'задание прервано: служба steer перезапускалась', rollback_failed: 'не удалось вернуть прежнюю точку', no_active_config: 'нет действующей настройки: WARP ещё не применён',
   unchanged: 'лучшей точки не нашлось', changed: 'точка сменена', cancelled_by_apply: 'отменено применением настроек', repair_reset: 'попытки ремонта сброшены',
-  registration_failed: 'регистрация не удалась', register_outcome_unknown: 'регистрация: ответ Cloudflare потерян', enrollment_failed: 'Cloudflare не включил устройство',
+  registration_failed: 'регистрация не удалась', register_outcome_unknown: 'регистрация: ответ Cloudflare потерян, следующая попытка — с новым ключом', enrollment_failed: 'Cloudflare не включил устройство',
   rate_limited: 'Cloudflare ограничил частоту регистраций, попробует позже', io_error: 'ошибка записи на роутере', job_deadline: 'задание не уложилось во время',
+}
+/** Причина ядра «код: что пробовалось» → понятный текст и подробности (адреса и ответы, без ключей). */
+export function regReason(reason: string): string {
+  const i = reason.indexOf(': ')
+  const code = i > 0 ? reason.slice(0, i) : reason
+  const text = EVENT[code]
+  if (!text) return reason
+  return i > 0 ? `${text} (${reason.slice(i + 2)})` : text
 }
 const JUNK: Record<string, string> = { zm: 'ZM 4/40/70', ZM: 'ZM 4/40/70', wide: 'широкий 8/50/1000', small: 'мелкий 16/8/80' }
 type Tone = 'ok' | 'warn' | 'bad' | 'idle'
@@ -237,7 +245,7 @@ function memberSteps(r: any, transport: string, awgLoaded?: boolean, last?: stri
   const regBad = /regist|enroll|rate_limited|outcome/.test(reason)
   const via = r?.registration?.via === 'bootstrap' ? '. Ключ получен через загрузочный туннель' : ''
   out.push(ep.ip ? { tone: 'ok', what: 'Устройство зарегистрировано в Cloudflare', why: `Точка входа ${ep.ip}${ep.port ? ':' + ep.port : ''}${via}` }
-    : regBad ? { tone: 'bad', what: 'Регистрация в Cloudflare не прошла', why: EVENT[reason] ?? reason }
+    : regBad ? { tone: 'bad', what: 'Регистрация в Cloudflare не прошла', why: regReason(reason) }
     : { tone: 'idle', what: 'Регистрация в Cloudflare: ждёт' })
   if (!ep.ip) return out
   if (hs != null) out.push({ tone: Number(hs) > 180 ? 'warn' : 'ok', what: 'Cloudflare отвечает', why: `Последнее рукопожатие ${ago(Number(hs))}` })
@@ -349,14 +357,17 @@ function RepairField({ o, transport, disabled, v25, set }: { o: Obj; transport: 
 function Registration({ caps }: { caps: Caps }) {
   const w = canWrite()
   const [on, setOn] = useState(caps.registration_policy?.builtin_bootstrap !== false)
+  const [ext, setExt] = useState(caps.registration_policy?.fallback === 'allow_external_key')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const src = caps.bootstrap_profile
-  const toggle = async (v: boolean) => {
+  const save = async (policy: Obj, done: () => void) => {
     setBusy(true); setErr('')
-    try { await rpc.pluginSet('warpbox', { registration_policy: { builtin_bootstrap: v } }); setOn(v) }
+    try { await rpc.pluginSet('warpbox', { registration_policy: policy }); done() }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
+  const toggle = (v: boolean) => save({ builtin_bootstrap: v }, () => setOn(v))
+  const toggleExt = (v: boolean) => save({ fallback: v ? 'allow_external_key' : 'local_key_only' }, () => setExt(v))
   return (
     <Block title="Регистрация">
       <div class="sr-form">
@@ -364,6 +375,11 @@ function Registration({ caps }: { caps: Caps }) {
           : 'Если API Cloudflare недоступно напрямую и через другие подключения, плагин поднимает временный туннель на общем ключе из Zapret-Manager и регистрирует через него ваш собственный ключ. Ваш трафик через него не идёт'}>
           <Switch on={src === 'file' || on} disabled={!w || busy || src === 'file'} label="Загрузочный туннель" onChange={(v) => void toggle(v)} />
         </Row>
+        {caps.registration_policy && 'fallback' in caps.registration_policy && (
+          <Row label="Готовый ключ santa-atmo.ru" hint={'Последний запас, как в Zapret Manager: если Cloudflare не выдал ключ ни напрямую, ни через реле, подключения и загрузочный туннель, плагин берёт готовую регистрацию у генератора santa-atmo.ru. Ключ создан чужим сервером, и его владелец знает закрытый ключ туннеля. Выключено — ключ создаётся только на роутере'}>
+            <Switch on={ext} disabled={!w || busy} label="Готовый ключ santa-atmo.ru" onChange={(v) => void toggleExt(v)} />
+          </Row>
+        )}
         {err && <div class="sr-callout bad">{err}</div>}
       </div>
     </Block>
