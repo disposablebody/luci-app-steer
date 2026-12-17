@@ -31,7 +31,7 @@ apk|opkg)
     case "$*" in
         '--no-network --repositories-file /dev/null list -I luci-app-steer')
             test "$cmd" = apk
-            printf 'luci-app-steer-%s noarch {luci-app-steer} (GPL-2.0-only) [installed]\n' "$(cat "$FIX/ui-installed")"; exit 0;;
+            printf 'luci-app-steer-%s noarch {luci-app-steer} (GPL-3.0-only) [installed]\n' "$(cat "$FIX/ui-installed")"; exit 0;;
         'status luci-app-steer')
             test "$cmd" = opkg
             printf 'Package: luci-app-steer-extra\nVersion: 90.0.0-90\nStatus: install ok installed\n\n'
