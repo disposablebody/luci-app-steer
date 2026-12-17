@@ -146,7 +146,7 @@ export default function App() {
               {section === 'telegram' && <Telegram />}
               {section === 'warp' && <Warp />}
               {section === 'remote' && <Remote />}
-              {section === 'settings' && <Settings />}
+              {section === 'settings' && <Settings onRemote={isRemote() ? undefined : () => go('remote')} />}
             </div>
           )}
       </main>
