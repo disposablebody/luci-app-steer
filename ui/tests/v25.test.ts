@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { coreAtLeast } from '../src/model'
-import { repairStep } from '../src/sections/Warp'
+import { regReason, repairStep } from '../src/sections/Warp'
 
 describe('steer 2.5.0 в панели', () => {
   it('сравнивает версии ядра', () => {
@@ -17,6 +17,16 @@ describe('steer 2.5.0 в панели', () => {
     const daily = repairStep({ member: 2, state: 'waiting', attempts: 4, stage: 4, next_attempt_at: 1796389500, daily_retry_at: 1796389500 }, 4)
     expect(daily?.tone).toBe('bad')
     expect(daily?.what).toBe('4 попытки не помогли')
+  })
+})
+
+describe('причина неудачной регистрации WARP', () => {
+  it('переводит код и оставляет, что пробовалось', () => {
+    expect(regReason('registration_failed: api.cloudflareclient.com: нет связи; edge-client-api.vercel.app: 503'))
+      .toBe('регистрация не удалась (api.cloudflareclient.com: нет связи; edge-client-api.vercel.app: 503)')
+    expect(regReason('rate_limited')).toBe('Cloudflare ограничил частоту регистраций, попробует позже')
+    expect(regReason('register_outcome_unknown: api.cloudflareclient.com: нет ответа')).toContain('следующая попытка — с новым ключом')
+    expect(regReason('что-то новое: x')).toBe('что-то новое: x')
   })
 })
 
