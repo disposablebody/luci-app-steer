@@ -831,3 +831,51 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-dns-bindings td:not(:nth-child(4)) { min-width: 90px; overflow-wrap: anywhere; }
 .sr .sr-dns-bindings small { display: block; color: var(--an-text-muted); }
 .sr .sr-dns-bindings + .sr-xs-actions { justify-content: flex-end; }
+
+/* 11. Мобильная страница /mobile/ (PWA): шапка, боковая панель, крупные пункты. Только при mount(…, { pwa }). */
+.sr .sr-pwa { display: block; min-height: 100vh; min-height: 100dvh; margin: 0; width: auto; border: 0; border-radius: 0; }
+.sr .sr-appbar { position: sticky; top: 0; z-index: 8000; display: flex; align-items: center; gap: 8px;
+  height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0 4px; box-sizing: border-box;
+  background: var(--an-surface-rail, var(--an-surface-card)); border-bottom: 1px solid var(--an-glass-border); }
+.sr .sr-appbar-menu { width: 48px; height: 48px; }
+.sr .sr-appbar-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr .sr-pwa .sr-rail { display: flex; position: fixed; z-index: 9600; top: 0; bottom: 0; left: 0; width: min(300px, 85vw); box-sizing: border-box;
+  padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--an-surface-card); border-right: 1px solid var(--an-glass-border);
+  transform: translateX(-104%); visibility: hidden; transition: transform 300ms var(--sr-spring), visibility 0s linear 300ms; }
+.sr .sr-pwa .sr-rail.is-open { transform: none; visibility: visible; transition: transform 340ms var(--sr-spring), visibility 0s; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28); }
+.sr .sr-pwa .sr-nav-item { min-height: 48px; font-size: 16px; }
+.sr .sr-drawer-scrim { position: fixed; inset: 0; z-index: 9500; background: var(--an-scrim, rgba(0, 0, 0, .45)); animation: sr-scrim-in 200ms ease-out both; }
+.sr .sr-drawer-scrim.is-leaving { animation: sr-scrim-out 240ms ease-in both; pointer-events: none; }
+.sr .sr-pwa .sr-main { padding: 16px 16px calc(112px + env(safe-area-inset-bottom)); }
+.sr .sr-pwa .sr-changes { bottom: calc(12px + env(safe-area-inset-bottom)); --sr-bar-off: calc(100% + 24px + env(safe-area-inset-bottom)); }
+@media (prefers-reduced-motion: reduce) { .sr .sr-pwa .sr-rail, .sr .sr-pwa .sr-rail.is-open { transition: none; } .sr .sr-drawer-scrim { animation: none; } }
+
+/* Предложение в LuCI на телефоне: поставить панель приложением */
+.sr .sr-mobile-hint { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.sr .sr-mobile-hint b { font-weight: 500; }
+.sr .sr-mobile-hint-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+
+/* Инструкция и вход на /mobile/ */
+.sr-m { min-height: 100vh; min-height: 100dvh; background: var(--an-glass-base); color: var(--an-text); }
+.sr .sr-m-page { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
+.sr .sr-m-center { justify-content: center; }
+.sr .sr-m-card { background: var(--an-surface-card); border: 1px solid var(--an-glass-border); border-radius: 16px; padding: 20px; }
+.sr .sr-m-login { display: flex; flex-direction: column; gap: 12px; }
+.sr .sr-m-login .sr-logo { align-self: center; }
+.sr .sr-m-login .sr-m-title, .sr .sr-m-login .sr-m-sub { text-align: center; }
+.sr .sr-m-head { display: flex; align-items: flex-start; gap: 16px; }
+.sr .sr-m-title { margin: 0; font-size: 22px; font-weight: 500; line-height: 1.25; }
+.sr .sr-m-sub { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--an-text-secondary); }
+.sr .sr-m-h2 { margin: 0 0 12px; font-size: 16px; font-weight: 500; }
+.sr .sr-m-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.sr .sr-m-steps li { display: flex; align-items: flex-start; gap: 12px; font-size: 15px; line-height: 1.45; }
+.sr .sr-m-num { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 12px; font-size: 13px; font-weight: 500;
+  font-variant-numeric: tabular-nums; color: var(--an-accent); background: var(--an-accent-soft, color-mix(in srgb, var(--an-accent) 14%, transparent)); }
+.sr .sr-m-key { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 4px; box-sizing: border-box; border-radius: 6px;
+  border: 1px solid var(--an-glass-border); vertical-align: -6px; }
+.sr .sr-m-note { margin: 12px 0 0; font-size: 13px; line-height: 1.45; color: var(--an-text-muted); }
+.sr .sr-m-wide { width: 100%; min-height: 48px; justify-content: center; font-size: 15px; }
+.sr .sr-m-err { margin: 0; font-size: 14px; color: var(--an-danger-ink); }
+.sr.sr-m .sr-field input { min-height: 44px; font-size: 16px; }

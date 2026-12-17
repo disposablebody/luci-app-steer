@@ -3,6 +3,8 @@ import './app.css'
 import App from './App'
 import { setBridge, type Bridge } from './rpc'
 import { getStore, onStore } from './store'
+import { setPwa, type Pwa } from './shell'
+import { mobile as startMobile } from './mobile/Mobile'
 
 /* Тема — от страницы LuCI: тёмная, если фон страницы тёмный (bootstrap-dark, argon-dark, material). */
 function syncTheme(root: HTMLElement) {
@@ -26,7 +28,8 @@ function syncBleed(root: HTMLElement) {
   root.style.setProperty('--sr-bleed-r', narrow ? `-${cs.paddingRight}` : '0px')
 }
 
-export function mount(node: HTMLElement, bridge: Bridge): () => void {
+export function mount(node: HTMLElement, bridge: Bridge, opts?: { pwa?: Pwa }): () => void {
+  setPwa(opts?.pwa ?? null)
   setBridge(bridge)
   const root = document.createElement('div')
   root.className = 'sr an-root'
@@ -59,4 +62,7 @@ export function mount(node: HTMLElement, bridge: Bridge): () => void {
   return () => { off(); cover?.remove(); render(null, root); obs.disconnect(); window.removeEventListener('resize', onResize); root.remove() }
 }
 
-;(window as unknown as { SteerLuci: unknown }).SteerLuci = { mount }
+/** Страница /mobile/ (PWA). Экспорт, а не только поле window: сборка IIFE присваивает SteerLuci экспорты модуля. */
+export function mobile(node: HTMLElement) { startMobile(node, mount) }
+
+;(window as unknown as { SteerLuci: unknown }).SteerLuci = { mount, mobile }

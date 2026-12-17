@@ -1,0 +1,27 @@
+#!/bin/sh
+# Имя steerui.lan для мобильной панели (/mobile/): запись dnsmasq на адрес роутера в LAN.
+# install — создать или поправить адрес; remove — убрать. Also embedded in postrm.
+set -eu
+sec=steer_ui_mobile
+name=steerui.lan
+case "${1:-}" in
+install)
+    ip=$(ubus call network.interface.lan status 2>/dev/null | jsonfilter -e '@["ipv4-address"][0].address' 2>/dev/null || true)
+    [ -n "$ip" ] || ip=$(uci -q get network.lan.ipaddr | awk '{ sub(/\/.*/, "", $1); print $1 }' || true)
+    case "$ip" in *.*.*.*) ;; *) exit 0;; esac
+    [ "$(uci -q get dhcp.$sec.name || true)" = "$name" ] && [ "$(uci -q get dhcp.$sec.ip || true)" = "$ip" ] && exit 0
+    uci -q batch <<UCI
+set dhcp.$sec=domain
+set dhcp.$sec.name=$name
+set dhcp.$sec.ip=$ip
+commit dhcp
+UCI
+    ;;
+remove)
+    uci -q get dhcp.$sec >/dev/null || exit 0
+    uci -q delete dhcp.$sec || true
+    uci -q commit dhcp || true
+    ;;
+*) exit 2;;
+esac
+[ -x /etc/init.d/dnsmasq ] && /etc/init.d/dnsmasq reload >/dev/null 2>&1 || true

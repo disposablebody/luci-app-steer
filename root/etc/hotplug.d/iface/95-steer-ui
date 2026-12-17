@@ -2,3 +2,6 @@
 case "$ACTION" in
     ifup|ifdown|ifupdate) /usr/libexec/steer-ui-fw-sync || logger -t steer-ui 'Не удалось синхронизировать зону по событию iface';;
 esac
+# Адрес steerui.lan следует за адресом LAN.
+[ "$INTERFACE" = lan ] && [ "$ACTION" = ifup ] && { /usr/libexec/steer-ui-mobile-host install || logger -t steer-ui 'Не удалось обновить имя steerui.lan'; }
+exit 0

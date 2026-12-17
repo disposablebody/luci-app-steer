@@ -6,6 +6,7 @@ usr/libexec/steer-ui-awg-install
 usr/libexec/steer-ui-core-install
 usr/libexec/steer-ui-fw-sync
 usr/libexec/steer-ui-fw-zone
+usr/libexec/steer-ui-mobile-host
 usr/libexec/steer-ui-sub-cron
 usr/libexec/steer-ui-sub-refresh
 usr/libexec/steer-ui-update
@@ -44,3 +45,10 @@ usr/share/ucode/steer_ui/zm_source.uc
 www/luci-static/resources/steer-ui/app.css
 www/luci-static/resources/steer-ui/app.js
 www/luci-static/resources/view/steer/index.js
+www/mobile/icon-180.png
+www/mobile/icon-192.png
+www/mobile/icon-512.png
+www/mobile/icon-maskable-512.png
+www/mobile/index.html
+www/mobile/manifest.webmanifest
+www/mobile/sw.js

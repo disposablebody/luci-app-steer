@@ -30,6 +30,7 @@ cat > "$tmp/postinst" <<'HOOK'
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0
 /usr/libexec/steer-ui-sub-cron install || exit 1
 /etc/init.d/steer-ui-firewall start
+/usr/libexec/steer-ui-mobile-host install || true
 HOOK
 # apk only calls post-deinstall on removal; opkg also calls postrm on upgrade.
 { cat <<'HOOK'
@@ -40,6 +41,9 @@ set -- remove
 (
 HOOK
   tail -n +2 "$payload/usr/libexec/steer-ui-sub-cron"
+  echo ')'
+  echo '('
+  tail -n +2 "$payload/usr/libexec/steer-ui-mobile-host"
   echo ')'
   tail -n +2 "$payload/usr/libexec/steer-ui-fw-zone"
 } > "$tmp/postrm"

@@ -8,6 +8,7 @@ import { Updates } from './ui/Updates'
 import { Logo } from './ui/Logo'
 import pkg from '../package.json'
 import { str } from './model'
+import { getPwa } from './shell'
 import Rules, { type RulesView } from './sections/Rules'
 import Dns from './sections/Dns'
 import Devices from './sections/Devices'
@@ -48,7 +49,14 @@ export default function App() {
   useEffect(() => { sessionStorage.setItem('steer-ui:section', section) }, [section])
   const [view, setView] = useState<RulesView>({ page: 'board' })
   const open = (v: RulesView) => { setView(v); setSection('rules') }
-  const go = (id: SectionId) => { setView({ page: 'board' }); if (id === section) setAgain((n) => n + 1); else setSection(id) }
+  const pwa = getPwa()
+  const [drawer, setDrawer] = useState(false)
+  useEffect(() => {
+    if (!drawer) return
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(false) }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [drawer])
+  const go = (id: SectionId) => { setDrawer(false); setView({ page: 'board' }); if (id === section) setAgain((n) => n + 1); else setSection(id) }
 
   const rc = useRecheck(section === 'recheck')
   const outs = st.draft?.outputs ?? {}
@@ -66,8 +74,16 @@ export default function App() {
   const noCore = st.state?.mode === 'no_core' && !core?.version
 
   return (
-    <div class="sr-root an-backdrop">
-      <aside class="sr-rail an-glass-chrome">
+    <div class={`sr-root an-backdrop${pwa ? ' sr-pwa' : ''}`}>
+      {pwa && (
+        <header class="sr-appbar">
+          <button type="button" class="sr-icon-btn sr-appbar-menu" aria-label="Разделы" aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="list" size={20} /></button>
+          <div class="sr-appbar-title"><Logo size={28} />SteerUI</div>
+          <span class={`sr-dot ${noCore || (core && !core.running) ? 'bad' : core ? 'ok' : ''}`} title={noCore ? 'steer не установлен' : core ? (core.running ? 'ядро работает' : 'ядро остановлено') : 'ядро: проверяю'} />
+        </header>
+      )}
+      {pwa && drawer && <Scrim onClose={() => setDrawer(false)} />}
+      <aside class={`sr-rail an-glass-chrome${pwa && drawer ? ' is-open' : ''}`} aria-hidden={pwa && !drawer ? true : undefined} inert={pwa && !drawer ? true : undefined}>
         <div class="sr-brand">
           <span class={`sr-logo-hit${checking ? ' is-checking' : ''}`} onClick={(e) => {
             if (e.detail !== 3) return
@@ -91,6 +107,7 @@ export default function App() {
           <div class="sr-links">
             <a class="sr-nav-item" href="https://t.me/ssplify" target="_blank" rel="noopener noreferrer"><Icon name="chat" size={18} />Чат в Telegram</a>
             <a class="sr-nav-item" href="https://pay.cloudtips.ru/p/fb925110" target="_blank" rel="noopener noreferrer"><Icon name="heart" size={18} />Поддержать проект</a>
+            {pwa && <button type="button" class="sr-nav-item" onClick={pwa.logout}><Icon name="power" size={18} />Выйти</button>}
           </div>
           {/* Версия ядра уже в шапке рядом с логотипом. Здесь только лампа состояния. */}
           <div class="sr-core">
@@ -101,6 +118,7 @@ export default function App() {
       </aside>
 
       <main class="sr-main">
+        {!pwa && <MobileHint />}
         {st.state && st.state.mode !== 'write' && st.state.mode !== 'migrate_zm' && !noCore && (
           <div class="sr-callout" style={{ marginBottom: 16 }}>
             <b>Только просмотр.</b> {READONLY[st.state.mode] ?? ''} {st.state.reasons.join(' ')}
@@ -122,13 +140,13 @@ export default function App() {
           )}
       </main>
 
-      <nav class="sr-tabbar" aria-label="Разделы">
+      {!pwa && <nav class="sr-tabbar" aria-label="Разделы">
         {SECTIONS.map((s) => (
           <button type="button" key={s.id} aria-label={s.label} aria-current={section === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
             <Icon name={s.icon} size={s.id === 'recheck' ? 18 : 20} /><span>{s.short}</span>
           </button>
         ))}
-      </nav>
+      </nav>}
 
       {(n > 0 || st.applying || st.applyError || st.flash) && canWrite() && (
         <ChangesBar>
@@ -152,4 +170,36 @@ export default function App() {
 function ChangesBar({ children }: { children: ComponentChildren }) {
   const ref = useLeave<HTMLDivElement>()
   return <div class="sr-changes" role="status" ref={ref}>{children}</div>
+}
+
+/** На телефоне в LuCI: предложение поставить панель приложением (steerui.lan/mobile). Скрывается навсегда. */
+function MobileHint() {
+  const KEY = 'steer-ui:mobile-hint'
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(KEY) === '1' } catch { return true } })
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.('(max-width: 900px) and (pointer: coarse)').matches ?? false)
+  useEffect(() => {
+    const m = window.matchMedia?.('(max-width: 900px) and (pointer: coarse)')
+    if (!m) return
+    const f = () => setNarrow(m.matches); m.addEventListener?.('change', f); return () => m.removeEventListener?.('change', f)
+  }, [])
+  if (hidden || !narrow) return null
+  const hide = () => { setHidden(true); try { localStorage.setItem(KEY, '1') } catch { /* приватный режим */ } }
+  const here = `${location.protocol}//${location.host}/mobile/`
+  return (
+    <div class="sr-callout info sr-mobile-hint">
+      <div>
+        <b>SteerUI на телефоне</b>
+        <div>Добавьте панель на экран «Домой»: откроется отдельным приложением с боковым меню. Инструкция — по ссылке <a href="http://steerui.lan/mobile/">steerui.lan/mobile</a>{location.host !== 'steerui.lan' && <> или <a href={here}>{location.host}/mobile</a></>}.</div>
+      </div>
+      <div class="sr-mobile-hint-actions">
+        <a class="sr-btn sm" href={here}>Открыть</a>
+        <button type="button" class="sr-icon-btn" aria-label="Скрыть" onClick={hide}><Icon name="x" size={16} /></button>
+      </div>
+    </div>
+  )
+}
+
+function Scrim({ onClose }: { onClose: () => void }) {
+  const ref = useLeave<HTMLDivElement>()
+  return <div class="sr-drawer-scrim" ref={ref} onClick={onClose} />
 }

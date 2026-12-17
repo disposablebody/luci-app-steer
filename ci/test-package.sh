@@ -45,10 +45,13 @@ PY
     grep -Fxq '/etc/init.d/steer-ui-firewall start' "$tmp/postinst"
     grep -Fxq 'set -- remove' "$tmp/postrm"
     grep -Fxq '/usr/libexec/steer-ui-sub-cron install || exit 1' "$tmp/postinst"
-    diff -u <(sed -n '/^($/,/^)$/{ /^($/d; /^)$/d; p; }' "$tmp/postrm") <(tail -n +2 "$payload/usr/libexec/steer-ui-sub-cron")
-    diff -u <(sed '1,/^)$/d; /^set -- remove$/d' "$tmp/postrm") <(tail -n +2 "$payload/usr/libexec/steer-ui-fw-zone")
+    block() { awk -v want="$1" '$0 == "(" { n++; on = (n == want); next } $0 == ")" && on { on = 0; next } on' "$tmp/postrm"; }
+    diff -u <(block 1) <(tail -n +2 "$payload/usr/libexec/steer-ui-sub-cron")
+    diff -u <(block 2) <(tail -n +2 "$payload/usr/libexec/steer-ui-mobile-host")
+    diff -u <(awk '{ a[NR] = $0 } $0 == ")" { last = NR } END { for (i = last + 1; i <= NR; i++) print a[i] }' "$tmp/postrm") <(tail -n +2 "$payload/usr/libexec/steer-ui-fw-zone")
+    grep -Fxq '/usr/libexec/steer-ui-mobile-host install || true' "$tmp/postinst"
     [[ $(readlink "$payload/etc/rc.d/S99steer-ui-firewall") == ../init.d/steer-ui-firewall ]]
-    for exe in etc/init.d/steer-ui-firewall usr/libexec/steer-ui-{awg,core}-install usr/libexec/steer-ui-update usr/libexec/steer-ui-fw-{zone,sync} usr/libexec/steer-ui-sub-{refresh,cron}; do test -x "$payload/$exe"; done
+    for exe in etc/init.d/steer-ui-firewall usr/libexec/steer-ui-{awg,core}-install usr/libexec/steer-ui-update usr/libexec/steer-ui-fw-{zone,sync} usr/libexec/steer-ui-sub-{refresh,cron} usr/libexec/steer-ui-mobile-host; do test -x "$payload/$exe"; done
     for dep in $STEER_DEPENDS; do grep -Fxq "$dep" <<< "$dependencies"; done
     (cd "$payload" && find . -mindepth 1 ! -type d -printf '%P\n' | sort) > "$tmp/files"
     diff -u "$repo/tests/package-files.txt" "$tmp/files"
