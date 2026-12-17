@@ -6,20 +6,49 @@ https://github.com/StressOzz/Zapret-Manager
 Licensed under the Apache License, Version 2.0
 https://www.apache.org/licenses/LICENSE-2.0
 
+SteerUI распространяется на условиях GPL-3.0-only; код под Apache-2.0 совместим с ней
+и включён с этим уведомлением.
+
 Перенесено с изменениями (переложено с zapret на секции strategy zapret2,
 переписано на ucode и sh):
 
-- порядок теста стратегий и автоподбора, правило «применять, только если открылось
-  заметно больше» (5 %, не меньше 2 сайтов), замер «без zapret» и проверка текущей
-  настройки: _do_test_run_core, _za_main, _za_youtube, _za_need, test_auto_tick
-  (ZapretManager_LuCI.sh) -> usr/share/ucode/steer_ui/zapret2.uc;
-- проверка открываемости сайта curl и разбор причин отказа: _test_check_url
+- режимы теста и их ключи (current, domain, v, flowseal, v_flowseal, youtube с
+  дополнениями ipid и gVideo, только gVideo, custom, custom_dom, custom_yt), порядок
+  перебора, строки хода теста («==> [n/N] имя», «в стратегии: …», «результат: x из y»,
+  «Лучшая»), контрольный замер, правило 80 % и правило «применять, только если открылось
+  заметно больше» (5 %, не меньше 2 сайтов), проверка текущей настройки:
+  _do_test_run_core, _test_build_candidates, _test_yt_pick, _test_gvo_pick,
+  _test_gv_wrap, _test_ipid_add, _test_hl_inject, _test_run_gvall, _za_main,
+  _za_youtube, _za_need, _za_mode, test_auto_tick (ZapretManager_LuCI.sh)
+  -> usr/share/ucode/steer_ui/zapret2.uc;
+- сортировка результатов как sort -k1,1 -nr в _test_sort_results;
+- проверка открываемости сайта curl и разбор причин отказа (dns/ip/dpi): _test_check_url
   -> usr/libexec/steer-ui-zapret2-check;
-- список проверяемых сайтов и адресов YouTube: _test_prepare_urls, TEST_YT_DOMAINS;
+- список проверяемых сайтов (18 своих и весь набор dpi-checkers с id набора как именем)
+  и адресов YouTube: _test_prepare_urls, TEST_YT_DOMAINS;
 - подбор сборки zapret2 под архитектуру и версию OpenWrt: _z2_gh_arch_cands, _z2_gh_pick;
 - набор стратегий v1–v10, alt11, MAIN_TLS_v1, V_circular, Routerich_circular, Yt, Yv01–Yv11
-  и других из files/Zapret2/zapret2 -> usr/share/steer-ui/zapret2-strategies.json.
+  и других из files/Zapret2/zapret2 -> usr/share/steer-ui/zapret2-strategies.json;
+  во время теста файл скачивается заново (раз в сутки);
+- список файлов Flowseal (FS2_ALIST) и способ получения стратегий Flowseal для zapret2
+  (GitHub API, .bat, lua/blobs.lua, bin/) из модуля fs2.
+
+Не переносится как есть, потому что написано для zapret (nfqws1), а не для zapret2:
+- файлы StrV, StrYoutube и Flowseal_str.zip Zapret Manager. Вместо них для zapret2 берутся
+  набор files/Zapret2/zapret2 того же ZM и стратегии самого Flowseal
+  (Flowseal/zapret-discord-youtube, уже на winws2/--lua-desync);
+- варианты gVideo (files/StrGVideo) перекладываются на --lua-desync по таблице соответствий
+  из zapret-antidpi.lua (fake, multisplit, multidisorder, fakedsplit, fakeddisorder, фулинг
+  badsum/badseq/md5sig/ts, ttl/autottl, повторы, fake-tls и tls-mod, ip-id=zero). Варианты
+  с параметрами, у которых нет точного соответствия (например, --wssize в gVideo3), в тест
+  не попадают и показываются как «не переносится в zapret2».
+
+Отличие от Zapret Manager: тест не подставляет стратегию в работающий zapret и не
+перезапускает его. Каждая стратегия проверяется отдельным экземпляром nfqws2 со своей
+очередью и своей таблицей nftables, в которую попадают только соединения проверки
+с выделенного диапазона портов роутера.
 
 Сайты для проверки дополняются набором dpi-checkers (hyperion-cs/dpi-checkers),
-который скачивается во время теста. Пакеты zapret2 скачиваются из выпусков
+который скачивается во время теста. Стратегии и файлы блобов Flowseal скачиваются из
+Flowseal/zapret-discord-youtube во время теста. Пакеты zapret2 скачиваются из выпусков
 alex0310/zapret2-openwrt и распространяются их авторами на их условиях.

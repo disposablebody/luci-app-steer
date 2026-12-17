@@ -1,12 +1,16 @@
 #!/bin/sh
-# Открываются ли сайты: на каждую строку «имя|https://адрес» одна попытка curl, по 8 параллельно.
+# Открываются ли сайты: на каждую строку «имя|адрес» одна попытка curl, по 8 параллельно.
 # Параметры и разбор причин — как _test_check_url в Zapret Manager (StressOzz, Apache-2.0).
 # Вывод: «ok имя» или «fail имя dns|ip|dpi». Файл stop прерывает проверку между пачками.
-list=$1 out=$2 stop=${3:-/nonexistent} par=8
+# Четвёртый параметр — диапазон исходящих портов: соединения с них тестовая таблица nftables
+# отделяет от трафика устройств и отправляет в тестовый nfqws2 (curl --local-port).
+list=$1 out=$2 stop=${3:-/nonexistent} ports=${4:-} par=8
 [ -f "$list" ] || exit 2
+case $ports in '' | [0-9]*-[0-9]* | [0-9]*) ;; *) exit 2 ;; esac
 : >"$out"
 check() {
     w=$(curl -sL --connect-timeout 4 --max-time 6 --speed-time 3 --speed-limit 1 --range 0-65535 \
+        ${ports:+--local-port "$ports"} \
         -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) curl/8.0' -o /dev/null -w '%{time_connect}' -- "$2" 2>/dev/null)
     rc=$?
     if [ "$rc" = 0 ]; then echo "ok $1"; return; fi

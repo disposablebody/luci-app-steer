@@ -111,7 +111,7 @@ PY
                 assert(methods[method].args.confirm===false);
                 assert(methods[method].call({args:{confirm:true},info:{acl:{user:"nobody"}}}).code=="auth");
             }
-            assert(join(",",keys(methods.zapret2_test.args))=="mode,target,domains,custom" && type(methods.zapret2_test.args.domains)=="array");
+            assert(join(",",keys(methods.zapret2_test.args))=="mode,extra,domains,custom" && type(methods.zapret2_test.args.domains)=="array");
             assert(join(",",keys(methods.zapret2_auto.args))=="time,mode,youtube,nochange,run");
             for (let method in ["zapret2_test","zapret2_stop","zapret2_apply","zapret2_auto","zapret2_install","zapret2_clear"])
                 assert(methods[method].call({args:{},info:{acl:{user:"nobody"}}}).code=="auth");
