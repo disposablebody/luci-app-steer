@@ -48,7 +48,10 @@ function save(p,v) {
     if (!put(tmp,sprintf('%J\n',v))) return false;
     return !!fs.rename(tmp,dir+'/devices.json');
 }
-function daemon(p) { const v=decode(local_text(p.remoteRun+'/state.json',262144)); return type(v)=='object' ? v : null; }
+// На OpenWrt /var/run — ссылка на /tmp/run, а local_text не читает через ссылки: без разрешения
+// каталога панель не видела состояния службы и писала «Нет связи с нодой» при живой сессии.
+function run_dir(p) { return fs.realpath(p.remoteRun) ?? p.remoteRun; }
+function daemon(p) { const v=decode(local_text(run_dir(p)+'/state.json',262144)); return type(v)=='object' ? v : null; }
 function restart(p,v) { p.remoteService(v.enabled && v.profile ? 'restart' : 'stop'); }
 
 // Профили xsteer, из которых можно держать служебную сессию: подписка или импорт.
@@ -166,7 +169,7 @@ export function journal(p,a) {
     const limit=type(a?.limit)=='int' && a.limit>0 && a.limit<=500 ? a.limit : 200, rows=[];
     const names={};
     for (let d in load(p).devices) names[d.id]=d.name;
-    for (let f in [p.remoteRun+'/journal.jsonl.1',p.remoteRun+'/journal.jsonl']) {
+    for (let f in [run_dir(p)+'/journal.jsonl.1',run_dir(p)+'/journal.jsonl']) {
         const t=local_text(f,524288);
         for (let line in split(t ?? '','\n')) {
             const r=decode(line);

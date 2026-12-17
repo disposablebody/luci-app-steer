@@ -4,8 +4,10 @@ import * as fs from 'fs';
 import {methods as m,p,base,save} from './fixture.uc';
 import {dispatcher,view_state} from 'steer_ui.remote_exec';
 const run=base+'/rrun', svc=[];
-p.remoteRun=run; p.remoteService=act=>{ push(svc,act); return 0; };
+p.remoteRun=base+'/vrun'; p.remoteService=act=>{ push(svc,act); return 0; };
 fs.mkdir(run,448);
+// Как на OpenWrt: /var/run — ссылка на /tmp/run. Состояние службы должно читаться и так.
+fs.symlink(run,base+'/vrun');
 const devices=()=>json(fs.readfile(base+'/remote/devices.json'));
 function unb64u(s) { s=replace(replace(s,/-/g,'+'),/_/g,'/'); while (length(s)%4) s+='='; return b64dec(s); }
 
