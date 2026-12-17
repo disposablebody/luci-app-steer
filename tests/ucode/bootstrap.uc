@@ -14,7 +14,9 @@ let r0;
 function stopped() { return p.engine('running')===1 && p.engine('enabled')===1; }
 save(base+'/stopped','yes'); save(base+'/disabled','yes');
 const s=m.state(); assert(s.mode=='write' && s.rev=='absent' && s.spec.version===2 && length(keys(s.spec))===1,s);
-assert(m.engine({action:'start'}).code=='readonly');
+// Чистый роутер: службой можно управлять и до первой спеки.
+assert(m.engine({action:'start'}).ok && p.engine('running')===0 && m.engine({action:'stop'}).ok && p.engine('running')===1);
+save(base+'/stopped','yes'); fs.unlink(base+'/service-log');
 assert(m.apply({rev:'sha256:stale',patch:[]}).rev=='absent');
 save(base+'/broken-ctl','yes'); blocked('no_source'); fs.unlink(base+'/broken-ctl');
 const lock=p.lock(); assert(apply().code=='busy'); lock.close();

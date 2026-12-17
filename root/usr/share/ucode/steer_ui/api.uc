@@ -193,7 +193,9 @@ export function api(p) {
         subs:()=>{ const s=source(p); return s.spec ? subs(p,s.spec) : fail('no_source',s.spec_error); },
         sub_set:a=>write(spec=>sub_set(p,spec,a)), sub_refresh:a=>write((spec,rev)=>refresh(p,spec,a ?? {},rev)),
         fetch_lists:()=>write(spec=>fetch_lists(p,spec)),plugin_set:a=>write(()=>set_plugin(p,a)),
-        engine:a=>index(['start','stop','restart'],a.action)<0 ? bad() : write(()=>{
+        // Служба управляется и на чистом роутере до первой спеки: демон без спеки ничего не меняет,
+        // а первая запись теперь работает и при запущенной службе.
+        engine:a=>index(['start','stop','restart'],a.action)<0 ? bad() : profile_write(()=>{
             const running=p.engine('running')===0;
             if ((a.action=='start' && running) || (a.action=='stop' && !running)) return {ok:true,running};
             return p.engine(a.action)===0 ? {ok:true,running:p.engine('running')===0} : fail('engine','Служба Steer отклонила команду.');
