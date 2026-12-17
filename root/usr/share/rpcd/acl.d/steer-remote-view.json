@@ -1,0 +1,24 @@
+{
+  "steer-remote-view": {
+    "description": "Steer через удалённый доступ: только смотреть, без секретов и журнала DNS",
+    "read": {
+      "ubus": {
+        "steer-ui": [
+          "state",
+          "live",
+          "diag",
+          "explain",
+          "catalog",
+          "plugin_status",
+          "recheck_status",
+          "recheck_catalog",
+          "awg_status",
+          "core_status",
+          "update_status",
+          "xsteer_pending",
+          "zapret2_status"
+        ]
+      }
+    }
+  }
+}

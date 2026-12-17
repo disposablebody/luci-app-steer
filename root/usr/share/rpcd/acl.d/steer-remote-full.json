@@ -1,0 +1,83 @@
+{
+  "steer-remote-full": {
+    "description": "Steer через удалённый доступ: всё, кроме управления самим удалённым доступом",
+    "read": {
+      "ubus": {
+        "steer-ui": [
+          "state",
+          "takeover_scan",
+          "zm_migrate_scan",
+          "zm_migrate_preview",
+          "live",
+          "diag",
+          "nodes",
+          "node_settings",
+          "subs",
+          "explain",
+          "dns_log",
+          "catalog",
+          "plugin_get",
+          "plugin_status",
+          "plugin_job",
+          "warp",
+          "recheck_status",
+          "recheck_catalog",
+          "awg_status",
+          "core_status",
+          "update_status",
+          "xsteer_pending",
+          "xsteer_status",
+          "xsteer_nodes",
+          "xsteer_sub_status",
+          "dns_map",
+          "awg_options",
+          "zapret2_status",
+          "zapret2_results"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "steer-ui": [
+          "apply",
+          "warp",
+          "plugin_set",
+          "plugin_install",
+          "plugin_remove",
+          "plugin_update",
+          "plugin_migrate",
+          "fetch_lists",
+          "sub_set",
+          "sub_refresh",
+          "engine",
+          "select",
+          "recheck_set",
+          "recheck_forget",
+          "awg_install",
+          "core_install",
+          "update_run",
+          "takeover_apply",
+          "zm_migrate_apply",
+          "zm_migrate_undo",
+          "xsteer_import",
+          "xsteer_enroll",
+          "xsteer_select",
+          "xsteer_probe",
+          "xsteer_rebuild",
+          "xsteer_cleanup",
+          "xsteer_sub_import",
+          "xsteer_sub_reenroll",
+          "amnezia_preview",
+          "amnezia_import",
+          "amnezia_cleanup",
+          "zapret2_test",
+          "zapret2_stop",
+          "zapret2_apply",
+          "zapret2_auto",
+          "zapret2_install",
+          "zapret2_clear"
+        ]
+      }
+    }
+  }
+}

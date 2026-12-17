@@ -237,6 +237,13 @@ export function adapter(opts) {
             return {code:n===length(data) ? code : -1,text:length(text)<=16384 ? text : null};
         },
         xs:(cmd,args)=>run([cli,'xsteer-'+cmd,...args],null,cmd=='enroll' || cmd=='probe' ? 35 : 6,false,null,true),
+        // Удалённый доступ: каталог ключа и устройств, рабочий каталог демона, служба procd.
+        remoteDir:opts?.remoteDir ?? base+'/remote', remoteRun:opts?.remoteRun ?? '/var/run/steer-remote',
+        remoteKey:()=>{
+            const r=run([cli,'xsteer-remote-key',opts?.remoteDir ?? base+'/remote'],null,6,false,'stdout',true), k=trim(r.text ?? '');
+            return r.code===0 && match(k,/^[A-Za-z0-9_-]{43}$/) ? k : null;
+        },
+        remoteService:act=>run([opts?.remoteInit ?? '/etc/init.d/steer-remote',act],null,20).code,
         exec:args=>run([cli,...args]), engine:act=>run([init,act],null,30).code,
         objects:()=>bus(), devices:()=>{
             const devices=bus('network.device','status');

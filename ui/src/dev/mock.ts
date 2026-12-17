@@ -225,6 +225,22 @@ function z2Summary(r: any) {
   z2.auto.last_main = z2.auto.log[1]; z2.auto.last_youtube = z2.auto.log[2]
 }
 
+/* Удалённый доступ: ?remote=off|empty|qr|request|devices — экраны раздела по шагам. */
+const remoteStage = new URLSearchParams(location.search).get('remote') ?? 'devices'
+const rnow = Math.floor(Date.now() / 1000)
+const remote = {
+  enabled: remoteStage !== 'off', label: 'Дом', host: 'remote.steerui.click', profile: '/etc/steer/xsteer/xs.conf', profiles: ['/etc/steer/xsteer/xs.conf'], fingerprint: 'q3V9xLm2',
+  link: remoteStage === 'off' ? { state: 'disabled', since: 0, error: '' } : { state: 'up', since: rnow - 7200, error: '' },
+  devices: remoteStage === 'devices' ? [
+    { id: 'a1', name: 'iPhone Пети', role: 'full', created: rnow - 86400 * 3, expires: rnow + 86400 * 27, expired: false, online: { since: rnow - 420, last: rnow - 2 } },
+    { id: 'b2', name: 'Pixel 8', role: 'view', created: rnow - 86400 * 40, expires: rnow + 86400 * 325, expired: false, online: null },
+  ] : [] as unknown[],
+  pairings: remoteStage === 'request' ? [{ id: 'p1', expires: rnow + 540, pending: { sas: '445866', at: rnow - 5, name: 'iPhone Пети' } }]
+    : remoteStage === 'qr' ? [{ id: 'p1', expires: rnow + 590, pending: null }] : [] as unknown[],
+}
+const remoteToken = 'Wl8kR2pQ7xN4vB1sT9yH3g'
+const remoteSecret = 'AWSxAMw1hhBNYZp2u1-PV5dXq9H8bA4vXcQ1lZK0yGmP0t9oEaWx3vNcLkJ7pS2rU6eT4iO9yQ3wF8hD5gK1bZ0'
+
 export const bridge: Bridge = {
   core_status: async () => ({ ok: true, installed: coreInstalled, ...(coreInstalled ? {version: coreVersion} : {}), arch: 'x86_64', mgr: 'apk', latest: '2.4.1', ...(coreJob ? {job: {...coreJob}} : {}) }),
   update_status: async () => ({ ok: true, core: { installed: coreInstalled, version: coreVersion, latest: '2.4.2', available: coreInstalled && !updDone.core },
@@ -256,6 +272,20 @@ export const bridge: Bridge = {
   awg_status: async () => ({ ok: true, loaded: true, available: true, installed: { kmod: true, tools: true, luci: true }, board: { version: '25.12.6', arch: 'x86_64', target: 'x86/64' }, url_host: 'github.com' }),
   awg_install: async () => ({ ok: true, unchanged: true }),
   write_access: async () => ({ access: true }),
+  remote_status: async () => ({ ok: true, ...remote }),
+  remote_journal: async () => ({ ok: true, rows: remoteStage === 'devices' ? [
+    { t: rnow - 86400 * 3, ev: 'pair_wait', dev: '', name: '', m: '', ok: null, note: 'iPhone Пети' },
+    { t: rnow - 86400 * 3 + 20, ev: 'paired', dev: 'a1', name: 'iPhone Пети', m: '', ok: null, note: 'full' },
+    { t: rnow - 600, ev: 'link_up', dev: '', name: '', m: '', ok: null, note: 'quic' },
+    { t: rnow - 420, ev: 'connect', dev: 'a1', name: 'iPhone Пети', m: '', ok: null, note: 'full' },
+    { t: rnow - 400, ev: 'call', dev: 'a1', name: 'iPhone Пети', m: 'steer-ui.state', ok: true, note: '' },
+    { t: rnow - 380, ev: 'call', dev: 'a1', name: 'iPhone Пети', m: 'steer-ui.apply', ok: true, note: '' },
+  ] : [] }),
+  remote_set: async (a) => { Object.assign(remote, a); if (a?.enabled === false) remote.link = { state: 'disabled', since: 0, error: '' }; return { ok: true, ...remote } },
+  remote_pair: async () => ({ ok: true, id: 'p1', token: remoteToken, expires: rnow + 590, url: `https://remote.steerui.click/${remoteToken}#${remoteSecret}` }),
+  remote_confirm: async () => ({ ok: true, device: { id: 'a1', name: 'iPhone Пети', role: 'full', expires: rnow + 86400 * 30 } }),
+  remote_cancel: async () => ({ ok: true }),
+  remote_revoke: async () => ({ ok: true }),
   zapret2_status: async () => {
     z2Step()
     const results: Record<string, any> = {}

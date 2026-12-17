@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
 import { apply, canWrite, changes, discard, load, openPanel, startLive, useStore } from './store'
-import { rpc } from './rpc'
+import { isRemote, rpc } from './rpc'
 import { Beta, Btn, Spin, useLeave } from './ui/kit'
 import { TaskDock } from './ui/tasks'
 import { Updates } from './ui/Updates'
@@ -19,10 +19,11 @@ import Telegram from './sections/Telegram'
 import { CoreInstall } from './ui/CoreInstall'
 import Warp from './sections/Warp'
 import Settings from './sections/Settings'
+import Remote from './sections/Remote'
 import ZmMigrate from './sections/ZmMigrate'
 import Zapret2 from './sections/Zapret2'
 
-export type SectionId = 'rules' | 'devices' | 'dns' | 'zapret2' | 'recheck' | 'telegram' | 'warp' | 'settings'
+export type SectionId = 'rules' | 'devices' | 'dns' | 'zapret2' | 'recheck' | 'telegram' | 'warp' | 'remote' | 'settings'
 const SECTIONS: { id: SectionId; label: string; short: string; icon: string }[] = [
   { id: 'rules', label: 'Правила и VPN', short: 'Правила', icon: 'rules' },
   { id: 'devices', label: 'Устройства', short: 'Устройства', icon: 'devices' },
@@ -31,6 +32,7 @@ const SECTIONS: { id: SectionId; label: string; short: string; icon: string }[] 
   { id: 'recheck', label: 'ReCheck', short: 'ReCheck', icon: 'recheck' },
   { id: 'telegram', label: 'Telegram', short: 'Telegram', icon: 'telegram' },
   { id: 'warp', label: 'WARP', short: 'WARP', icon: 'warp' },
+  { id: 'remote', label: 'Удалённый доступ', short: 'Снаружи', icon: 'remote' },
   { id: 'settings', label: 'Настройки', short: 'Настройки', icon: 'settings' },
 ]
 
@@ -97,7 +99,7 @@ export default function App() {
           <div><div class="sr-brand-name">SteerUI</div><div class="sr-brand-ver">{uiVer ?? pkg.version}{core?.version ? ` · steer ${core.version}` : ''}</div></div>
         </div>
         <nav class="sr-nav" aria-label="Разделы">
-          {SECTIONS.map((s) => (
+          {SECTIONS.filter((s) => s.id !== 'remote' || !isRemote()).map((s) => (
             <button type="button" key={s.id} class="sr-nav-item" aria-current={section === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
               <Icon name={s.icon} />{s.label}{s.id === 'recheck' && <Beta />}
               {counts[s.id] && (counts[s.id]!.alarm
@@ -143,13 +145,15 @@ export default function App() {
               {section === 'recheck' && <Recheck data={rc} open={open} />}
               {section === 'telegram' && <Telegram />}
               {section === 'warp' && <Warp />}
+              {section === 'remote' && <Remote />}
               {section === 'settings' && <Settings />}
             </div>
           )}
       </main>
 
       {!pwa && <nav class="sr-tabbar" aria-label="Разделы">
-        {SECTIONS.map((s) => (
+        {/* Удалённый доступ — раздел для настройки раз в жизни, в нижнюю панель не помещается. */}
+        {SECTIONS.filter((s) => s.id !== 'remote').map((s) => (
           <button type="button" key={s.id} aria-label={s.label} aria-current={section === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
             <Icon name={s.icon} size={s.id === 'recheck' ? 18 : 20} /><span>{s.short}</span>
           </button>
