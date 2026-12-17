@@ -4,6 +4,10 @@ repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 : "${UCODE:=ucode}"
 args=(-L "$repo/root/usr/share/ucode")
 if [[ -n ${UCODE_MODULES:-} ]]; then args+=(-L "$UCODE_MODULES"); fi
+# musl (OpenWrt) не компилирует повтор больше 255 в регулярке: «Invalid contents of {}». glibc такое пропускает.
+if grep -rnoE '\{[0-9]*,?([0-9]{4,}|[3-9][0-9]{2}|2[6-9][0-9]|25[6-9])\}' "$repo/root" --include='*.uc'; then
+    echo 'повтор {n,m} больше 255 в регулярке ucode: на роутере (musl) она не скомпилируется' >&2; exit 1
+fi
 work=$(mktemp -d); trap 'rm -rf -- "$work"' EXIT
 export ZM_FIXTURES="$repo/tests/fixtures/zm"
 export REPO="$repo" FAKE_STEER="$repo/tests/ucode/fake-steer" FAKE_CURL="$repo/tests/ucode/fake-curl"

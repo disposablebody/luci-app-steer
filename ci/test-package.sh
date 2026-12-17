@@ -67,7 +67,7 @@ groups = json.loads((share / 'rpcd/acl.d/luci-app-steer.json').read_text())
 acl = groups['luci-app-steer']
 assert set(groups) == {'luci-app-steer'}
 assert acl['read'] == {'ubus': {'steer-ui': ['state', 'takeover_scan', 'zm_migrate_scan', 'zm_migrate_preview', 'live', 'diag', 'nodes', 'node_settings', 'subs', 'explain', 'dns_log', 'catalog', 'plugin_get', 'plugin_status', 'plugin_job', 'warp', 'recheck_status', 'recheck_catalog', 'awg_status', 'core_status', 'update_status', 'xsteer_pending', 'xsteer_status', 'xsteer_nodes', 'xsteer_sub_status', 'dns_map', 'awg_options', 'zapret2_status', 'zapret2_results', 'remote_status', 'remote_journal']}}
-assert acl['write'] == {'ubus': {'steer-ui': ['apply', 'warp', 'plugin_set', 'plugin_install', 'plugin_remove', 'plugin_update', 'plugin_migrate', 'fetch_lists', 'sub_set', 'sub_refresh', 'engine', 'select', 'recheck_set', 'recheck_forget', 'awg_install', 'core_install', 'update_run', 'takeover_apply', 'zm_migrate_apply', 'zm_migrate_undo', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'xsteer_sub_import', 'xsteer_sub_reenroll', 'amnezia_preview', 'amnezia_import', 'amnezia_cleanup', 'zapret2_test', 'zapret2_stop', 'zapret2_apply', 'zapret2_auto', 'zapret2_install', 'zapret2_clear', 'remote_set', 'remote_pair', 'remote_confirm', 'remote_cancel', 'remote_revoke']}}
+assert acl['write'] == {'ubus': {'steer-ui': ['apply', 'warp', 'plugin_set', 'plugin_install', 'plugin_remove', 'plugin_update', 'plugin_migrate', 'fetch_lists', 'sub_set', 'sub_refresh', 'engine', 'select', 'recheck_set', 'recheck_forget', 'awg_install', 'core_install', 'update_run', 'takeover_apply', 'zm_migrate_apply', 'zm_migrate_undo', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'xsteer_sub_import', 'xsteer_sub_reenroll', 'amnezia_preview', 'amnezia_import', 'amnezia_cleanup', 'zapret2_test', 'zapret2_stop', 'zapret2_apply', 'zapret2_auto', 'zapret2_install', 'zapret2_clear', 'zapret2_game', 'remote_set', 'remote_pair', 'remote_confirm', 'remote_cancel', 'remote_revoke']}}
 # Роли удалённого доступа: только steer-ui, без remote_* и без записи у «смотреть».
 for role in ('view', 'full'):
     g = json.loads((share / f'rpcd/acl.d/steer-remote-{role}.json').read_text())
@@ -113,7 +113,7 @@ PY
             }
             assert(join(",",keys(methods.zapret2_test.args))=="mode,extra,domains,custom" && type(methods.zapret2_test.args.domains)=="array");
             assert(join(",",keys(methods.zapret2_auto.args))=="time,mode,youtube,nochange,run");
-            for (let method in ["zapret2_test","zapret2_stop","zapret2_apply","zapret2_auto","zapret2_install","zapret2_clear"])
+            for (let method in ["zapret2_test","zapret2_stop","zapret2_apply","zapret2_auto","zapret2_install","zapret2_clear","zapret2_game"])
                 assert(methods[method].call({args:{},info:{acl:{user:"nobody"}}}).code=="auth");
             assert(!length(keys(methods.remote_pair.args)));
             assert(join(",",keys(methods.remote_confirm.args))=="id,sas,role,days,name");
@@ -121,6 +121,20 @@ PY
                 assert(methods[method].call({args:{},info:{acl:{user:"nobody"}}}).code=="auth");
             print("ubus update/migration signatures and write guards: OK\n");
         ' "$payload/usr/share/rpcd/ucode/steer-ui.uc"
+        # Мост LuCI передаёт только перечисленные аргументы: они должны совпадать с сигнатурой rpcd.
+        "${UCODE:-ucode}" -L "$payload/usr/share/ucode" -e '
+            import {readfile} from "fs";
+            const methods=loadfile(ARGV[0])()["steer-ui"], js=readfile(ARGV[1]);
+            let n=0;
+            for (let m in match(js,/\b([a-z0-9_]+): \[([^\]]*)\]/g) ?? []) {
+                if (!methods[m[1]]) continue;
+                const luci=join(",",map(match(m[2],/[a-z0-9_]+/g) ?? [],x=>x[0])), rpcd=join(",",keys(methods[m[1]].args));
+                if (luci!=rpcd) die(m[1]+": LuCI ["+luci+"] != rpcd ["+rpcd+"]");
+                n++;
+            }
+            assert(n>50);
+            print("LuCI bridge args match rpcd signatures ("+n+"): OK\n");
+        ' "$payload/usr/share/rpcd/ucode/steer-ui.uc" "$payload/www/luci-static/resources/view/steer/index.js"
     fi
     if [[ $i == 1 ]]; then first=$payload; else diff -r "$first" "$payload"; fi
     printf '%s: %s bytes, payload verified\n' "${artifact##*/}" "$(stat -c %s "$artifact")"

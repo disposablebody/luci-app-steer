@@ -597,6 +597,52 @@ assert(m.zapret2_status().auto.time=='' && m.zapret2_status().auto.mode=='v_flow
 put(f+'/cron-helper','#!/bin/sh\nexit 1\n');
 assert(m.zapret2_auto({time:'01:00',mode:'v',youtube:false,nochange:false}).code=='cron' && m.zapret2_status().auto.time=='');
 
+// ---------- Игровой режим (Gv1…Gv4 ZM) ----------
+// Две свои секции в конце конфига, игровые порты — в nfqws_ports_tcp/udp; другие игровые профили выключаются
+// и при выключении включаются обратно, порты возвращаются как были. Основная стратегия при этом не трогается.
+const G_UDP='88,1024-2407,2409-4499,4502-19293,19345-49999,50101-65535';
+const G_TCP='2099,2802,2302,2502,3478-3480,3724,6000-8000,8085,8090,8100,8903,8904,25565,27015-27030,27036-27037,35500-35600,50001,60442';
+const gc=()=>uci.cursor(f+'/config',f+'/run/tg').get_all('zapret2');
+let gw=uci.cursor(f+'/config',f+'/run/tg'); gw.set('zapret2','games_udp','strategy'); gw.set('zapret2','games_udp','enabled','1');
+gw.set('zapret2','games_udp','protocol','udp'); gw.set('zapret2','games_udp','port','50000'); gw.set('zapret2','games_udp','script','--lua-desync=fake:blob=blob_stun');
+assert(gw.commit('zapret2'));
+const g0=gc(), mainOn=filter(keys(g0),k=>g0[k]['.type']=='strategy' && g0[k].enabled!='0' && !match(k,/game/i));
+assert(m.zapret2_status().game.variant===null && join(',',m.zapret2_status().game.foreign)=='games_udp' && join(',',m.zapret2_status().game.fakes)=='stun.bin');
+for (let a in [{},{variant:'5'},{variant:'1',fake:'../x.bin'},{variant:'1',fake:'evil.bin'}]) assert(m.zapret2_game(a).code=='invalid_args',a);
+assert(m.zapret2_game({variant:'2',fake:'quic_initial_www_google_com.bin'}).code=='blob');
+calls=[]; r=m.zapret2_game({variant:'2'}); assert(r.ok && r.game.variant=='2' && r.game.fake=='stun.bin' && index(calls,'restart')>=0,r);
+let ga=gc();
+assert(ga.steerui_game_udp.port==G_UDP && ga.steerui_game_udp.protocol=='udp' && ga.steerui_game_tcp.port==G_TCP && ga.steerui_game_tcp.protocol=='tcp');
+assert(ga.steerui_game_udp.script=='--out-range=<n2\n--payload=known,unknown\n--lua-desync=fake:blob=blob_stun:repeats=10:payload=known,unknown',ga.steerui_game_udp.script);
+assert(index(ga.steerui_game_tcp.script,'--lua-desync=multisplit:pos=1:seqovl=582:seqovl_pattern=blob_stun:payload=known,unknown')>0);
+assert(ga.main.nfqws_ports_tcp=='80,443,'+G_TCP && ga.main.nfqws_ports_udp=='443,'+G_UDP && ga.games_udp.enabled=='0' && ga.blob_stun.enabled=='1');
+assert(ga.steerui_game_udp['.index']>ga[mainOn[0]]['.index']);
+for (let k in mainOn) assert(ga[k].enabled!='0',k);
+let gs=m.zapret2_status().game; assert(gs.variant=='2' && gs.xtreme===false && gs.fake=='stun.bin' && !length(gs.foreign),gs);
+// Gv1 с другим fake-файлом и Xtreme: отсечка d2, свой блоб, широкие порты; прежние порты помнятся с первого включения.
+put(f+'/opt/files/fake/quic_initial_www_google_com.bin','Q');
+r=m.zapret2_game({variant:'1',fake:'quic_initial_www_google_com.bin',xtreme:true}); assert(r.ok,r);
+ga=gc();
+assert(match(ga.steerui_game_udp.script,/^--out-range=<d2\n/) && index(ga.steerui_game_udp.script,'blob=blob_quic_initial_www_google_com:payload=')>0);
+assert(ga.blob_quic_initial_www_google_com.path==f+'/opt/files/fake/quic_initial_www_google_com.bin' && ga.blob_quic_initial_www_google_com.enabled=='1');
+assert(ga.steerui_game_udp.port=='80,88,444-65535' && ga.main.nfqws_ports_tcp=='80,88,443-65535' && ga.main.nfqws_ports_udp=='80,88,443-65535');
+gs=m.zapret2_status().game; assert(gs.variant=='1' && gs.xtreme===true && gs.fake=='quic_initial_www_google_com.bin',gs);
+// Применение основной стратегии игровые секции не трогает.
+r=m.zapret2_apply({group:'main',name:'v1'}); assert(r.ok,r); ga=gc(); assert(ga.v1.enabled=='1' && ga.steerui_game_udp.enabled=='1' && ga.steerui_game_tcp.enabled=='1');
+// Служба не поднялась — конфиг возвращается как был.
+gw=uci.cursor(f+'/config',f+'/run/tg'); gw.set('zapret2','broken','strategy'); gw.set('zapret2','broken','enabled','1'); assert(gw.commit('zapret2'));
+const gb2=fs.readfile(conf);
+assert(m.zapret2_game({variant:'3'}).code=='start' && fs.readfile(conf)==gb2);
+gw=uci.cursor(f+'/config',f+'/run/tg'); gw.delete('zapret2','broken'); assert(gw.commit('zapret2')); running=true;
+gs=m.zapret2_status().game; assert(gs.variant=='1' && gs.xtreme===true,gs);
+// Выключение: секций нет, порты и чужой игровой профиль — как до включения.
+r=m.zapret2_game({variant:'off'}); assert(r.ok && r.game===null,r);
+ga=gc();
+assert(!ga.steerui_game_udp && !ga.steerui_game_tcp && ga.main.nfqws_ports_tcp==null && ga.main.nfqws_ports_udp==null && ga.games_udp.enabled=='1');
+assert(m.zapret2_status().game.variant===null && !fs.stat(f+'/state/zapret2-game.json'));
+assert(m.zapret2_game({variant:'off'}).ok);
+gw=uci.cursor(f+'/config',f+'/run/tg'); gw.delete('zapret2','games_udp'); assert(gw.commit('zapret2'));
+
 // ---------- Занятость и очистка ----------
 const lk=fs.open(f+'/run/lock','a',384); assert(lk.lock('xn'));
 assert(m.zapret2_status().busy && m.zapret2_test({mode:'v'}).code=='busy' && m.zapret2_apply({group:'main',name:'v1'}).code=='busy');

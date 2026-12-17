@@ -153,6 +153,7 @@ let subEvery = 86400
  * Тест идёт по шагу на каждый опрос, журнал — строками Zapret Manager. */
 const z2Param = new URLSearchParams(location.search).get('z2')
 const z2 = {
+  game: { variant: null } as { variant: string | null; fake?: string; xtreme?: boolean },
   installed: z2Param !== 'absent', installPolls: -1, started: 0, legacy: z2Param === 'legacy',
   main: [{ name: 'V_circular', source: 'config', on: true }, { name: 'v1', source: 'config', on: false }, { name: 'v2', source: 'config', on: false },
     { name: 'v3', source: 'config', on: false }, { name: 'v4', source: 'catalog', on: false }, { name: 'v5', source: 'catalog', on: false },
@@ -325,7 +326,7 @@ export const bridge: Bridge = {
     for (const [k, r] of Object.entries(z2.results)) results[k] = z2Summary(r)
     return { ok: true, installed: z2.installed, zapret1: false, busy: !!z2.progress?.running, format: !z2.installed ? 'none' : z2.legacy ? 'legacy' : 'sections',
       version: z2.installed ? '1.0.9-r1' : null, service: true, groups: z2.installed ? { main: z2.main, youtube: z2.youtube } : { main: [], youtube: [] }, catalog: 31,
-      tester: { nfqws: z2.installed, nft: true }, gvideo: z2.gvideo, gvideo_on: false,
+      tester: { nfqws: z2.installed, nft: true }, gvideo: z2.gvideo, gvideo_on: false, game: { ...z2.game, fakes: ['stun.bin', 'quic_initial_www_google_com.bin'], foreign: z2.game.variant ? [] : ['games_udp'] },
       progress: z2.progress, results, auto: z2.auto, domains: z2.domains, custom_domains: z2.custom_domains, custom: z2.custom }
   },
   zapret2_results: async (a) => ({ ok: true, results: z2.results[String(a?.key)] ?? null }),
@@ -349,6 +350,7 @@ export const bridge: Bridge = {
     Object.assign(z2.auto, { time: a?.time, mode: a?.mode, youtube: a?.youtube, nochange: a?.nochange }); return { ok: true }
   },
   zapret2_install: async () => { z2.installPolls = 0; z2.started = Math.floor(Date.now() / 1000); z2.progress = { running: true, kind: 'install', started: z2.started, state: 'running', log: ['Ищем последний выпуск zapret2…'] }; return { ok: true } },
+  zapret2_game: async (a) => { z2.game = a?.variant === 'off' ? { variant: null } : { variant: String(a?.variant), fake: String(a?.fake || 'stun.bin'), xtreme: !!a?.xtreme }; return { ok: true } },
   zapret2_clear: async (a) => { if (a?.key) delete z2.results[String(a.key)]; else { z2.results = {}; z2.auto.log = []; z2.auto.last_main = null; z2.auto.last_youtube = null }; return { ok: true } },
 
   recheck_status: async () => rcAbsent() ? rcMissing : plugins.recheck ? { ok:true, mode:'plugin', outputs:rcOutputs() } : { ok: true, ...rc, queued: rc.queued += rc.running ? 7 : 0, watched: rc.watched += rc.running ? 2 : 0 },

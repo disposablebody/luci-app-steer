@@ -155,3 +155,15 @@ test('Без права записи кнопки закрыты', async () => {
   expect(screen.getByRole('button', { name: 'Запустить тест' }).hasAttribute('disabled')).toBe(true)
   expect(screen.queryByRole('button', { name: 'Применить' })).toBeNull()
 })
+
+test('Игры: вариант Gv из ZM, fake-файл и Xtreme уходят на роутер', async () => {
+  const run = vi.fn(async () => ({ ok: true })); open({ zapret2_game: run })
+  await screen.findByText('Тест стратегий')
+  const g = block('Игры')
+  await choose(g, 'Выключены', 'Gv3 — подмены ×10 до 3-го пакета')
+  fireEvent.click(await within(g).findByRole('switch', { name: 'Xtreme' }))
+  const save = within(g).getByRole('button', { name: 'Применить' }); await waitFor(() => expect(save.hasAttribute('disabled')).toBe(false))
+  fireEvent.click(save)
+  await waitFor(() => expect(run).toHaveBeenCalledWith({ variant: '3', fake: 'stun.bin', xtreme: true }))
+  expect(within(g).getByText(/games_udp/)).toBeTruthy()
+})

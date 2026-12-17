@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
-import { rpc, type Z2AutoMode, type Z2Group, type Z2Item, type Z2Key, type Z2LogEntry, type Z2Mode, type Z2Progress, type Z2Results, type Z2Status, type Z2Why } from '../rpc'
+import { rpc, type Z2AutoMode, type Z2Group, type Z2Item, type Z2Key, type Z2LogEntry, type Z2Mode, type Z2Progress, type Z2Results, type Z2GameVariant, type Z2Status, type Z2Why } from '../rpc'
 import { Icon } from '../icons'
 import { Block, Btn, Field, Group, Page, Row, Seg, Spin, State, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
@@ -142,10 +142,12 @@ function Installed({ st, allow, refresh }: { st: Z2Status; allow: boolean; refre
         <Row label="Служба"><State tone={st.service ? 'ok' : 'bad'} text={st.service ? 'Работает' : 'Остановлена'} /></Row>
         <Row label="Основная стратегия" hint={`В переборе: ${st.groups.main.length}`}><span class="sr-mono">{main.join(' + ') || 'не выбрана'}</span></Row>
         <Row label="YouTube" hint={`В переборе: ${st.groups.youtube.length}`}><span class="sr-mono">{[...(st.gvideo_on ? ['steerui_gvideo'] : []), ...yt].join(' + ') || 'не выбрана'}</span></Row>
+        {st.game && <Row label="Игры"><span class="sr-mono">{st.game.variant ? `Gv${st.game.variant}${st.game.xtreme ? ' Xtreme' : ''}` : 'выключены'}</span></Row>}
       </div>
     </Block>
     <Test st={st} allow={allow} refresh={refresh} />
     <Results st={st} allow={allow} refresh={refresh} />
+    {st.game && <Games st={st} allow={allow} refresh={refresh} />}
     <Auto st={st} allow={allow} refresh={refresh} />
   </>
 }
@@ -336,6 +338,57 @@ function ResultRow({ name, hint, ok, total, tone, fails, why, names, open, onTog
       <Chips title="Открылись" hosts={opened} />
     </div>}
   </div>
+}
+
+const GAME: { v: Z2GameVariant | 'off'; label: string }[] = [
+  { v: 'off', label: 'Выключены' },
+  { v: '1', label: 'Gv1 — одна подмена на первые пакеты' },
+  { v: '2', label: 'Gv2 — подмены ×10 до 2-го пакета' },
+  { v: '3', label: 'Gv3 — подмены ×10 до 3-го пакета' },
+  { v: '4', label: 'Gv4 — подмены ×10 до 4-го пакета' },
+]
+// Игровой режим Zapret Manager (Gv1…Gv4, Xtreme, fake-файл): не тестируется, ставится сразу в боевой zapret2.
+function Games({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh: () => Promise<void> }) {
+  const g = st.game!
+  const [v, setV] = useState<Z2GameVariant | 'off'>(g.variant ?? 'off')
+  const [fake, setFake] = useState(g.fake ?? g.fakes[0] ?? 'stun.bin'), [xt, setXt] = useState(!!g.xtreme)
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [ok, setOk] = useState('')
+  useEffect(() => { setV(g.variant ?? 'off'); setXt(!!g.xtreme); if (g.fake) setFake(g.fake) }, [g.variant, g.xtreme, g.fake])
+  const dirty = v !== (g.variant ?? 'off') || (v !== 'off' && (xt !== !!g.xtreme || fake !== (g.fake ?? 'stun.bin')))
+  const off = !allow || busy || st.busy
+  const save = async () => {
+    setBusy(true); setErr(''); setOk('')
+    try {
+      await rpc.z2Game(v === 'off' ? { variant: 'off' } : { variant: v, fake, xtreme: xt })
+      setOk(v === 'off' ? 'Игровой режим выключен' : `Включён Gv${v}${xt ? ' Xtreme' : ''}, zapret2 перезапущен`)
+      await refresh()
+    } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
+  }
+  return <Block title="Игры" note="Обход для онлайн-игр, как в Zapret Manager: подмена UDP-пакетов на игровых портах и разрезание TCP. Тест его не проверяет: сайты по HTTPS игровой трафик не покажут, проверьте в самой игре.">
+    <div class="sr-stack">
+      <div class="sr-z2-auto">
+        <Field label="Вариант">
+          <Select value={v} disabled={off} onChange={(e) => setV(e.target.value as Z2GameVariant | 'off')}>
+            {GAME.map((m) => <option key={m.v} value={m.v}>{m.label}</option>)}
+          </Select>
+        </Field>
+        {v !== 'off' && <Field label="Fake-файл">
+          <Select value={fake} disabled={off} onChange={(e) => setFake(e.target.value)}>
+            {(g.fakes.length ? g.fakes : ['stun.bin']).map((f) => <option key={f} value={f}>{f}</option>)}
+          </Select>
+        </Field>}
+      </div>
+      {v !== 'off' && <div>
+        <Row label="Xtreme" hint="Все порты, кроме 443: 80, 88, 444–65535. Для игр на нестандартных портах; нагружает роутер сильнее"><Switch label="Xtreme" on={xt} disabled={off} onChange={setXt} /></Row>
+      </div>}
+      {v !== 'off' && g.foreign.length > 0 && <p class="sr-small sr-sec">{`Сейчас в zapret2 включены другие игровые профили: ${g.foreign.join(', ')}. На время игрового режима они выключатся, а при его выключении вернутся.`}</p>}
+      {allow && <div class="sr-z2-actions">
+        <Btn kind="primary" disabled={off || !dirty} onClick={() => void save()}>{busy ? <Spin /> : null}Применить</Btn>
+      </div>}
+      {ok && <p class="sr-state ok" role="status">{ok}</p>}
+      {err && <p class="sr-state bad" role="alert">{err}</p>}
+    </div>
+  </Block>
 }
 
 function Auto({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh: () => Promise<void> }) {

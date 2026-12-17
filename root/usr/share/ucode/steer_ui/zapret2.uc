@@ -329,7 +329,7 @@ const V1_OPTS=['filter-tcp','filter-l7','hostlist-domains','dpi-desync','dpi-des
     'dpi-desync-fake-tls','dpi-desync-fake-tls-mod','dpi-desync-fooling','dpi-desync-badseq-increment','dpi-desync-badack-increment',
     'dpi-desync-repeats','dpi-desync-ttl','dpi-desync-autottl','dpi-desync-fakedsplit-pattern','ip-id'];
 function v1_blob(v,need) {
-    if (match(v ?? '',/^0x[0-9A-Fa-f]{2,512}$/)) return v;
+    if (match(v ?? '',/^0x[0-9A-Fa-f]+$/) && length(v)>=4 && length(v)<=514) return v;
     const m=match(v ?? '',/^\/opt\/zapret\/files\/fake\/([A-Za-z0-9_.-]+)\.bin$/);
     if (!m) return null;
     const b='blob_'+replace(m[1],/[^A-Za-z0-9_]/g,'_'); if (index(need,b)<0) push(need,b);
@@ -397,7 +397,7 @@ export function nfqws1_to2(lines) {
     }
     const script=['--payload=tls_client_hello',...map(fn,f=>'--lua-desync='+f)];
     if (o['hostlist-domains']) {
-        if (!match(o['hostlist-domains'],/^[a-z0-9.,-]{1,256}$/)) return {why:'--hostlist-domains'};
+        if (!match(o['hostlist-domains'],/^[a-z0-9.,-]+$/) || length(o['hostlist-domains'])>256) return {why:'--hostlist-domains'};
         unshift(script,'--hostlist-domains='+o['hostlist-domains']);
     }
     const prof={port:o['filter-tcp'] ?? '443',protocol:['tcp']};
@@ -435,7 +435,7 @@ export function bat_profile(text,aliases) {
     const toks=bat_tokens(text), profs=[], inline={}; let cur=null, started=false;
     for (let t in toks) {
         if (!started) { if (match(t,/winws2?\.exe$/)) started=true; continue; }
-        const ib=match(t,/^--blob=([A-Za-z0-9_]{1,32}):(0x[0-9A-Fa-f]{2,512})$/);
+        const ib=length(t)<=560 ? match(t,/^--blob=([A-Za-z0-9_]{1,32}):(0x[0-9A-Fa-f]{2,})$/) : null;
         if (ib) { inline[ib[1]]=ib[2]; continue; }
         if (t=='--new') { cur=null; continue; }
         if (substr(t,0,2)!='--') continue;
@@ -1233,6 +1233,90 @@ function result_keys(z) {
     return sort(out);
 }
 function tester(z) { return {nfqws:fs.access(z.nfqws,'x') ? true : false,nft:fs.access(z.nft,'x') ? true : false}; }
+// ---------- Игры: Gv1…Gv4 Zapret Manager ----------
+// В ZM игровой режим — strategy_Gv1 / strategy_Gv N (подмена UDP на игровых портах, отсечка d2 или nN) и
+// strategy_TCP_common (multisplit с seqovl на игровых TCP-портах); Xtreme — порты 80,88,444-65535.
+// Здесь те же профили, переложенные на nfqws2, в двух своих секциях strategy в конце конфига: основная
+// стратегия и YouTube (порт 443, TLS) идут раньше. zapret2 ставит в очередь только порты из
+// main.nfqws_ports_tcp/udp — игровые порты добавляются туда, а при выключении возвращаются прежние значения.
+// Перебором это не проверяется: по HTTPS игровой трафик не измерить, как и в ZM.
+const G_UDP='88,1024-2407,2409-4499,4502-19293,19345-49999,50101-65535';
+const G_TCP='2099,2802,2302,2502,3478-3480,3724,6000-8000,8085,8090,8100,8903,8904,25565,27015-27030,27036-27037,35500-35600,50001,60442';
+const G_X='80,88,444-65535', G_XQ='80,88,443-65535';
+export const G_FAKES=['stun.bin','stun2.bin','quic_initial_4pda_to.bin','quic_initial_tencent_com.bin','tls_clienthello_sochi_park.bin',
+    'quic_initial_www_google_com.bin','quic_initial_steamcommunity_com.bin','quic_initial_5ka_ru.bin','quic_initial_rutube_ru.bin'];
+const G_SEC={udp:'steerui_game_udp',tcp:'steerui_game_tcp'};
+function fake_blob(f) { return 'blob_'+replace(replace(f,/\.bin$/,''),/[^A-Za-z0-9_]/g,'_'); }
+export function game_profiles(v,fake,xt) {
+    const b=fake_blob(fake), any='--payload=known,unknown';
+    const udp=v=='1' ? '--out-range=<d2\n'+any+'\n--lua-desync=fake:blob='+b+':payload=known,unknown'
+        : '--out-range=<n'+v+'\n'+any+'\n--lua-desync=fake:blob='+b+':repeats=10:payload=known,unknown';
+    return {blob:b,
+        udp:{port:xt ? G_X : G_UDP,protocol:'udp',script:udp},
+        tcp:{port:xt ? G_X : G_TCP,protocol:'tcp',script:'--out-range=<n5\n'+any+'\n--lua-desync=multisplit:pos=1:seqovl=582:seqovl_pattern=blob_stun:payload=known,unknown'}};
+};
+export function game_of(m) {
+    const u=filter(m.strategies,s=>s.name==G_SEC.udp && s.on)[0];
+    if (!u) return null;
+    const sc=join('\n',listify(u.body.script)), n=match(sc,/out-range=<n([2-4])/);
+    const v=match(sc,/out-range=<d2/) ? '1' : n ? n[1] : null, b=match(sc,/blob=(blob_[A-Za-z0-9_]+)/)?.[1];
+    return {variant:v,xtreme:u.body.port==G_X,fake:filter(G_FAKES,f=>fake_blob(f)==b)[0] ?? null};
+};
+function ports_add(cur,add) {
+    const l=filter(split(cur ?? '',','),x=>x!='');
+    for (let x in split(add,',')) if (index(l,x)<0) push(l,x);
+    return join(',',l);
+}
+export function game_fakes(z) { return filter(G_FAKES,f=>fs.stat(z.fake+'/'+f)?.type=='file'); };
+function foreign_games(m) { return map(filter(m.strategies,s=>s.on && match(s.name,/game/i) && s.name!=G_SEC.udp && s.name!=G_SEC.tcp),s=>s.name); }
+function game_put(p,z,o,v,fake,xt) {
+    const l=load(p,z); if (!l) return fail('uci','Не удалось прочитать конфиг zapret2.');
+    const c=l.c, m=l.m, sp=z.state+'/zapret2-game.json', main=m.main['.name'] ?? 'main', cur=game_of(m);
+    let st=json_file(sp,65536);
+    if (type(st)!='object' || !cur) st=null;
+    const before=fs.readfile(z.conf);
+    if (v=='off') {
+        if (!cur) return {ok:true,game:null};
+        for (let k in G_SEC) c.delete('zapret2',G_SEC[k]);
+        for (let k in [['tcp','nfqws_ports_tcp'],['udp','nfqws_ports_udp']]) {
+            if (!st) continue;
+            if (st[k[0]]==null) c.delete('zapret2',main,k[1]); else c.set('zapret2',main,k[1],st[k[0]]);
+        }
+        for (let n in st?.foreign ?? []) if (c.get('zapret2',n)=='strategy') c.set('zapret2',n,'enabled','1');
+    } else {
+        const fp=z.fake+'/'+fake;
+        if (fs.stat(fp)?.type!='file') return fail('blob','Файла '+fake+' нет в zapret2.');
+        st ??= {tcp:m.main.nfqws_ports_tcp ?? null,udp:m.main.nfqws_ports_udp ?? null,foreign:[]};
+        // Как в ZM: другие игровые профили убираются, а при выключении включаются обратно.
+        for (let n in foreign_games(m)) { c.set('zapret2',n,'enabled','0'); if (index(st.foreign,n)<0) push(st.foreign,n); }
+        const g=game_profiles(v,fake,xt);
+        for (let k in ['udp','tcp']) {
+            const sec=G_SEC[k];
+            c.delete('zapret2',sec);
+            c.set('zapret2',sec,'strategy');
+            c.set('zapret2',sec,'enabled','1');
+            for (let o2 in ['port','protocol','script']) c.set('zapret2',sec,o2,g[k][o2]);
+        }
+        for (let b in uniq([g.blob,'blob_stun'])) {
+            if (!m.blobs[b]) {
+                const path=b==g.blob ? fp : blob_path(z,m,b);
+                if (!path) return fail('blob','Для игрового режима нужен блоб '+b+', а его нет в zapret2.');
+                c.set('zapret2',b,'blob'); c.set('zapret2',b,'path',path);
+            }
+            c.set('zapret2',b,'enabled','1');
+        }
+        c.set('zapret2',main,'nfqws_ports_tcp',xt ? G_XQ : ports_add(st.tcp ?? '80,443',G_TCP));
+        c.set('zapret2',main,'nfqws_ports_udp',xt ? G_XQ : ports_add(st.udp ?? '443',G_UDP));
+    }
+    if (!c.commit('zapret2')) { if (before!=null) put_conf(z,before); return fail('uci','Не удалось записать конфиг zapret2.'); }
+    if (!restart(z,o)) {
+        if (before!=null) { put_conf(z,before); restart(z,o); }
+        return fail('start','zapret2 не запустился с игровым режимом, вернули прежнюю настройку.');
+    }
+    if (v=='off') fs.unlink(sp);
+    else if (!private_dir(p,z.state) || !write(sp,sprintf('%J',st))) return fail('io','Игровой режим включён, но не удалось сохранить прежние порты для выключения.');
+    return {ok:true,game:v=='off' ? null : {variant:v,fake,xtreme:xt}};
+}
 export function z2_status(p) {
     const z=paths(p), o=ops(p,z);
     recover(p);
@@ -1256,6 +1340,7 @@ export function z2_status(p) {
                 on:c.source=='config' && !!length(filter(l.m.strategies,x=>x.name==c.name && x.on)),
                 ...(length(missing_blobs(z,l.m,c)) ? {missing:missing_blobs(z,l.m,c)[0]} : {})}));
             out.gvideo_on=length(filter(l.m.strategies,x=>x.name=='steerui_gvideo' && x.on)) ? true : false;
+            out.game={...(game_of(l.m) ?? {variant:null}),fakes:game_fakes(z),foreign:foreign_games(l.m)};
             out.catalog=length(cat);
         }
     }
@@ -1356,6 +1441,19 @@ export function z2_apply(p,a) {
         const l=load(p,z), cand=l ? find_candidate(p,z,l.m,a.key,a.name,a.group) : null;
         r=!cand ? fail('not_found','Такой стратегии нет в результатах — запустите тест заново.') : apply_candidate(p,z,o,cand);
     } catch (_) { r=fail('internal','Не удалось применить стратегию.'); }
+    lk.close(); return r;
+};
+export function z2_game(p,a) {
+    const z=paths(p), o=ops(p,z);
+    if (type(a?.variant)!='string' || !match(a.variant,/^([1-4]|off)$/)) return bad();
+    const fake=a.fake || 'stun.bin';
+    if (type(fake)!='string' || index(G_FAKES,fake)<0) return bad('Неизвестный fake-файл.');
+    const n=need_sections(p,z); if (n) return n;
+    if (!private_dir(p,z.run)) return fail('io','Недоступен каталог задания.');
+    const lk=fs.open(z.run+'/lock','a',384);
+    if (!lk?.lock('xn') || busy_starting(z)) { lk?.close(); return fail('busy','Сначала дождитесь конца теста.'); }
+    let r;
+    try { r=game_put(p,z,o,a.variant,fake,a.xtreme===true); } catch (_) { r=fail('internal','Не удалось изменить игровой режим.'); }
     lk.close(); return r;
 };
 export function cron_line(time_) {

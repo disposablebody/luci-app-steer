@@ -75,7 +75,8 @@
           "zapret2_apply",
           "zapret2_auto",
           "zapret2_install",
-          "zapret2_clear"
+          "zapret2_clear",
+          "zapret2_game"
         ]
       }
     }

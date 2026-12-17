@@ -198,6 +198,7 @@ export const rpc = {
   z2Auto: (a: { time: string; mode: Z2AutoMode; youtube: boolean; nochange: boolean } | { run: true }) => call<{}>('zapret2_auto', a),
   z2Install: () => call<{}>('zapret2_install'),
   z2Clear: (key?: Z2Key) => call<{}>('zapret2_clear', key ? { key } : {}),
+  z2Game: (a: { variant: Z2GameVariant | 'off'; fake?: string; xtreme?: boolean }) => call<{}>('zapret2_game', a),
   z2Access: () => call<{ access: boolean }>('write_access', { method: 'zapret2_test' }),
   /* Удалённый доступ через ноду xsteer (бэкенд steer_ui.remote): только из домашней сети. */
   remoteStatus: () => call<RemoteStatus>('remote_status'),
@@ -299,10 +300,13 @@ export interface Z2Progress {
 export type Z2Result = 'applied' | 'kept' | 'close' | 'ctrl' | 'nochange' | 'none' | 'rollback' | 'error'
 export interface Z2LogEntry { at: number; kind: Z2Group; mode?: Z2AutoMode; best: string | null; best_ok: number; total: number; cur: string; cur_ok: number; ctrl_ok: number; result: Z2Result; message?: string }
 export interface Z2Summary { at: number; done: boolean; stopped: boolean; count: number; control: { ok: number; total: number } | null; best: { name: string; ok: number; total: number } | null }
+export type Z2GameVariant = '1' | '2' | '3' | '4'
+export interface Z2Game { variant: Z2GameVariant | null; xtreme?: boolean; fake?: string | null; fakes: string[]; foreign: string[] }
 export interface Z2Status {
   installed: boolean; zapret1: boolean; busy: boolean; format: 'sections' | 'legacy' | 'unknown' | 'none'; version?: string | null; service?: boolean
   groups: Record<Z2Group, Z2Member[]>; catalog: number; progress: Z2Progress | null; results: Record<Z2Key, Z2Summary>
   tester?: { nfqws: boolean; nft: boolean }; gvideo?: { id: string; why?: string }[]; gvideo_on?: boolean | null
+  game?: Z2Game
   auto: { time: string; mode: Z2AutoMode; youtube: boolean; nochange: boolean; log: Z2LogEntry[]; last_main: Z2LogEntry | null; last_youtube: Z2LogEntry | null }
   domains: string[]; custom_domains?: string[]; custom: string
 }

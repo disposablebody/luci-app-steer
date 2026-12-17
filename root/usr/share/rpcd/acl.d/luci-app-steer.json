@@ -78,6 +78,7 @@
           "zapret2_auto",
           "zapret2_install",
           "zapret2_clear",
+          "zapret2_game",
           "remote_set",
           "remote_pair",
           "remote_confirm",
