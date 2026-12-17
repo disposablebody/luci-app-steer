@@ -14,6 +14,15 @@ for (let path in ['../bad','/etc/passwd','lists/../bad','lists/.','lists//bad','
 fs.symlink('/tmp',base+'/awg'); assert(call({files:[{path:'awg/out',text:'x'}]}).code=='file'); fs.unlink(base+'/awg');
 fs.mkdir(base+'/sub'); fs.symlink(spec,base+'/sub/sym'); assert(call({files:[{path:'sub/sym',text:'x'}]}).code=='file');
 for (let url in ['http://a/test','file:///etc/hosts','https://a\nb']) assert(call({files:[{path:'sub/nl',url}]}).code=='file');
+// Подробность ошибки 'file': путь, причина и команда исправления (раньше было только «Недопустимый путь…»).
+let fr=call({files:[{path:'lists/user/Мой список.lst',text:'x'}]});
+assert(fr.code=='file' && index(fr.detail ?? '','латинские')>=0,fr);
+fs.mkdir(base+'/lists'); fs.mkdir(base+'/lists/user'); fs.chmod(base+'/lists/user',0o777);
+fr=call({files:[{path:'lists/user/a.lst',text:'x'}]});
+assert(fr.code=='file' && index(fr.detail ?? '','chmod go-w '+base+'/lists/user')>=0,fr);
+fs.chmod(base+'/lists/user',0o755);
+fr=call({files:[{path:'other/a',text:'x'}]});
+assert(fr.code=='file' && index(fr.detail ?? '','lists, awg, xsteer и sub')>=0,fr);
 let big='x'; while (length(big)<1048576) big+=big;
 assert(call({files:[{path:'xsteer/config',text:big+'x'}]}).code=='file');
 assert(call({files:[{path:'sub/nl',url:'https://oversize.test/x'}]}).code=='download');

@@ -1,3 +1,4 @@
+import { Takeover } from './sections/Takeover'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
@@ -127,6 +128,7 @@ export default function App() {
         {st.state && st.state.mode !== 'write' && st.state.mode !== 'migrate_zm' && !noCore && (
           <div class="sr-callout" style={{ marginBottom: 16 }}>
             <b>Только просмотр.</b> {READONLY[st.state.mode] ?? ''} {st.state.reasons.join(' ')}
+            <Takeover />
           </div>
         )}
         {st.loading ? <div class="sr-empty"><Spin /></div>

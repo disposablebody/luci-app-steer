@@ -65,8 +65,8 @@ export function locked(p,fn,pluginStart) {
     let r; try {
         const active=pluginStart ? null : active_job(p);
         r=active ? (active.error ?? fail('busy',sprintf('Дождитесь окончания задания %s в /tmp/steer-ui-plugins.',substr(active.job ?? '',0,8)))) : fn();
-    } catch(e) { r=error(e.message in messages ? e.message : 'io'); }
-    lock.close(); return r;
+    } catch(e) { const c=e.message in messages ? e.message : 'io'; r=error(c,c=='file' ? p.why : null); }
+    p.why=null; lock.close(); return r;
 };
 export function permitted(p) {
     return fs.stat(p.cli)?.type=='file' && !coexist(p) && !fs.lstat(p.base+'/spec.json') && !fs.lstat(p.base+'/.steer-ui-pending') && p.rev()!=null;
@@ -178,7 +178,8 @@ export function apply(p,a,prepare) {
             if (type(a.ok)=='bool') return a; // live command already completed under the lock
         }
         const tree=patch_tree(raw,a.patch), body=tree.encode(tree.data), files=a.files ?? [];
-        if (length(body)>MiB || type(files)!='array' || length(files)>32) return error('file');
+        if (length(body)>MiB) return error('file',sprintf('Настройки steer после изменения занимают %d КБ, больше предела 1024 КБ. Обычно так бывает, когда длинный список адресов или доменов записан прямо в правило: вынесите его в файл списка.',length(body)/1024));
+        if (type(files)!='array' || length(files)>32) return error('file',sprintf('За одно применение можно записать до 32 файлов, а здесь %d. Примените изменения частями.',type(files)=='array' ? length(files) : 0));
         let changedProfile=false;
         if (length(filter(a.patch,op=>op.path[0]=='outputs'))) {
             const before=decode(raw), after=decode(body), xs=check_xsteer(p,before,after);
@@ -204,11 +205,14 @@ export function apply(p,a,prepare) {
         let marked=false, uncertain=false, result,rejected;
         try {
             for (let f in files) {
-                if (type(f)!='object' || !path_ok(f.path) || f.path in seen ||
-                    length(filter(['text','url','patch','awg'],k=>k in f))!=1) die('file');
+                const bad=why=>{ p.why=why; die('file'); };
+                if (type(f)!='object' || type(f.path)!='string') bad('Панель прислала файл без пути — обновите страницу (Ctrl+F5) и повторите.');
+                if (!path_ok(f.path)) bad(p.explain && !safe_rel(f.path) ? p.explain(f.path) : sprintf('Файл «%s» вне каталогов lists, awg, xsteer и sub, куда панель может писать.',f.path));
+                if (f.path in seen) bad(sprintf('Файл %s записывается дважды за одно применение — отмените изменения и повторите.',f.path));
+                if (length(filter(['text','url','patch','awg'],k=>k in f))!=1) bad('Панель прислала файл в неизвестном виде — обновите страницу (Ctrl+F5) и повторите.');
                 seen[f.path]=true;
-                if ('url' in f && !https(f.url)) die('file');
-                if ('text' in f && (type(f.text)!='string' || length(f.text)>MiB)) die('file');
+                if ('url' in f && !https(f.url)) bad(sprintf('Список %s можно скачать только по https://, а адрес другой.',f.path));
+                if ('text' in f && (type(f.text)!='string' || length(f.text)>MiB)) bad(sprintf('Файл %s больше 1 МБ — разделите список на несколько.',f.path));
                 if ('url' in f && index(f.path,'lists/')===0 && fs.lstat(p.target(f.path) ?? '')?.type=='file') continue;
                 const r=tx.stage(f.path);
                 if ('awg' in f) {
@@ -216,7 +220,7 @@ export function apply(p,a,prepare) {
                     if (!put(r.tmp,text)) die('io');
                     push(patched,{dst:r.dst,rev:f.rev});
                 } else if ('patch' in f) {
-                    if (boot || !r.old) die('file');
+                    if (boot || !r.old) { p.why=sprintf('Файл %s, который нужно дополнить, не найден на роутере.',f.path); die('file'); }
                     const text=patch_nodes(p,tree.data,refs,db,f,source_tree);
                     if (!put(r.tmp,text)) die('io');
                     push(patched,{dst:r.dst,rev:f.rev});
@@ -288,7 +292,8 @@ export function apply(p,a,prepare) {
             }
         } catch(e) {
             if (boot && fs.lstat(marker)) uncertain=true; // never discard journal witnesses on an unexpected exception
-            result=rejected ?? (e.message=='conflict' ? conflict(p) : error(e.message in messages ? e.message : 'io'));
+            result=rejected ?? (e.message=='conflict' ? conflict(p) : e.message=='file' ? error('file',p.why) : error(e.message in messages ? e.message : 'io'));
+            p.why=null;
         }
         if (marked && !uncertain) {
             if (!result?.ok && !tx.undo()) uncertain=true;

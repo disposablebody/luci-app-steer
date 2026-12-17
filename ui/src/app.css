@@ -1067,3 +1067,10 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-task-more { margin-top: 8px; padding: 4px 0; border: 0; background: none; color: var(--an-accent); font: inherit; font-size: 13px; cursor: pointer; }
 .sr .sr-task-out { margin: 8px 0 0; padding: 8px 10px; max-height: 30vh; overflow: auto; border-radius: 8px; background: var(--an-glass-field); font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .sr .sr-task, .sr .sr-task.is-leaving { animation: none; } }
+
+/* Перехват управления в плашке «Только просмотр». */
+.sr .sr-takeover { margin-top: 12px; display: grid; gap: 8px; }
+.sr .sr-takeover ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.sr .sr-takeover > .sr-btn { justify-self: start; }
+.sr .sr-takeover-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sr .sr-takeover-confirm > span { flex: 1 1 240px; }

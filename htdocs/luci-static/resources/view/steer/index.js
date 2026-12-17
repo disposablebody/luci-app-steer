@@ -8,6 +8,7 @@ var methodArgs = {
 	amnezia_preview: ['data'], amnezia_import: ['data', 'drafts'], amnezia_cleanup: ['drafts'],
 	xsteer_pending: [], xsteer_status: ['out'], xsteer_nodes: ['out'], xsteer_import: ['out', 'data', 'pin', 'draft'], xsteer_enroll: ['out', 'draft'], xsteer_cleanup: ['drafts'], xsteer_rebuild: ['out', 'rev'], xsteer_select: ['out', 'choice', 'rev'], xsteer_probe: ['out'],
 	xsteer_sub_import: ['out', 'url', 'draft'], xsteer_sub_status: ['out', 'refresh'], xsteer_sub_reenroll: ['out', 'rev'],
+	takeover_scan: [], takeover_apply: ['confirm'],
 	zm_migrate_scan: [], zm_migrate_preview: [], zm_migrate_apply: ['plan', 'confirm'], zm_migrate_undo: ['backup', 'confirm'],
 	recheck_status: [], recheck_catalog: ['scope', 'label'], recheck_forget: ['output'],
 	recheck_set: ['enabled', 'wan', 'strict', 'persist', 'watch_active', 'cache_limit', 'family_limit', 'predict_limit', 'resources', 'catalog_priors', 'catalog_label'],
@@ -130,7 +131,7 @@ return view.extend({
 		var bridge = {};
 		Object.keys(methodArgs).forEach(function(method) {
 			var keys = methodArgs[method];
-			var migration = method === 'zm_migrate_apply' || method === 'zm_migrate_undo';
+			var migration = method === 'zm_migrate_apply' || method === 'zm_migrate_undo' || method === 'takeover_apply';
 			var longCall = migration || method.indexOf('amnezia_') === 0 || method.indexOf('xsteer_') === 0 || ['zm_migrate_preview', 'sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install', 'zapret2_apply'].indexOf(method) >= 0;
 			var call = rpc.declare({ object: 'steer-ui', method: method, params: keys, reject: true, nobatch: longCall });
 			bridge[method] = function(args) {
@@ -147,7 +148,7 @@ return view.extend({
 		var access = rpc.declare({ object: 'session', method: 'access', params: ['scope', 'object', 'function'], reject: true });
 		bridge.write_access = function(args) {
 			var method = args && args.method;
-			return L.env ? access('ubus', 'steer-ui', ['engine', 'amnezia_preview', 'amnezia_import', 'amnezia_cleanup', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'xsteer_sub_import', 'xsteer_sub_reenroll', 'zm_migrate_apply', 'zm_migrate_undo', 'core_install', 'plugin_update', 'plugin_migrate', 'update_run', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget'].indexOf(method) >= 0 ? method : 'apply') : undefined;
+			return L.env ? access('ubus', 'steer-ui', ['engine', 'amnezia_preview', 'amnezia_import', 'amnezia_cleanup', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'xsteer_sub_import', 'xsteer_sub_reenroll', 'takeover_apply', 'zm_migrate_apply', 'zm_migrate_undo', 'core_install', 'plugin_update', 'plugin_migrate', 'update_run', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget'].indexOf(method) >= 0 ? method : 'apply') : undefined;
 		};
 		var dispose;
 		var observer = new MutationObserver(function() {

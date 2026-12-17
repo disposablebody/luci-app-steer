@@ -20,12 +20,14 @@ export interface Store {
   files: Record<string, FileOp>
   live: Live | null
   catalog: Catalog | null
+  /** Каталог не загрузился: текст ошибки бэкенда вместо вечного «загружается». */
+  catalogError: string | null
   applying: boolean
   applyError: { message: string; detail?: string } | null
   flash: string | null
 }
 
-let s: Store = { loading: true, loadError: null, state: null, base: null, draft: null, files: {}, live: null, catalog: null, applying: false, applyError: null, flash: null }
+let s: Store = { loading: true, loadError: null, state: null, base: null, draft: null, files: {}, live: null, catalog: null, catalogError: null, applying: false, applyError: null, flash: null }
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 const set = (p: Partial<Store>) => { s = { ...s, ...p }; emit() }
@@ -134,7 +136,7 @@ export async function load(keepDraft = false) {
   } catch (e) {
     set({ loading: false, loadError: e instanceof Error ? e.message : String(e) })
   }
-  if (!s.catalog) rpc.catalog().then((c) => set({ catalog: c })).catch(() => {})
+  if (!s.catalog) rpc.catalog().then((c) => set({ catalog: c, catalogError: null })).catch((e) => set({ catalogError: e instanceof Error ? e.message : String(e) }))
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined

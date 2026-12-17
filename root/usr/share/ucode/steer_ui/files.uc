@@ -12,7 +12,7 @@ export function transaction(p) {
     function scratch(dir) { const f=p.temp(dir); if (!f) die('io'); push(temps,f); return f; }
     function stage(rel,createOnly) {
         if (createOnly && fs.lstat(p.base+'/'+rel)) die('conflict');
-        const dst=p.target(rel,dirs); if (!dst) die('file');
+        const dst=p.target(rel,dirs); if (!dst) { p.why=p.explain ? p.explain(rel) : null; die('file'); }
         const dir=fs.dirname(dst), tmp=scratch(dir);
         let old=null;
         if (!createOnly && fs.lstat(dst)) { old=scratch(dir); if (!p.link(dst,old)) die('io'); }

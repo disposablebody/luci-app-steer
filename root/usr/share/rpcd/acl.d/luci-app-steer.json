@@ -5,6 +5,7 @@
       "ubus": {
         "steer-ui": [
           "state",
+          "takeover_scan",
           "zm_migrate_scan",
           "zm_migrate_preview",
           "live",
@@ -55,6 +56,7 @@
           "awg_install",
           "core_install",
           "update_run",
+          "takeover_apply",
           "zm_migrate_apply",
           "zm_migrate_undo",
           "xsteer_import",

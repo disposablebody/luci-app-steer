@@ -563,7 +563,7 @@ function What({ rule, index }: { rule: Obj; index: number }) {
             {cats.map((c) => <button type="button" key={c.id} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>{c.label}</button>)}
             {svcs.some((s) => s.category === 'other') && <button type="button" aria-pressed={cat === 'other'} onClick={() => setCat('other')}>Другое</button>}
           </div>
-          {!st.catalog ? <p class="sr-muted sr-small">Каталог списков загружается…</p> : (
+          {!st.catalog ? <p class={st.catalogError ? 'sr-state bad' : 'sr-muted sr-small'}>{st.catalogError ? `Каталог списков не загрузился: ${st.catalogError}. Обновите его в «Настройки → Списки» или проверьте доступ роутера к GitHub.` : 'Каталог списков загружается…'}</p> : (
             <div class="sr-svc-grid">
               {visible.map((s) => <SvcTile key={s.id} s={s} on={onSvc(s)} disabled={!w} onToggle={() => toggle(s)} />)}
             </div>

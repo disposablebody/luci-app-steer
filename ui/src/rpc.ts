@@ -82,6 +82,9 @@ export type PatchOp = { op: 'set'; path: (string | number)[]; value: Json } | { 
   | { op: 'insert'; path: (string | number)[]; value: Json } | { op: 'move'; path: (string | number)[]; to: number }
 export type FileOp = { path: string; rev: string; awg: AwgSections } | { path: string; text: string } | { path: string; url: string } | { path: string; rev: string; patch: PatchOp[] }
 
+export interface TakeoverItem { id: string; fix: boolean; text: string }
+export interface TakeoverScan { mode: Mode; reason: string | null; items: TakeoverItem[]; can: boolean }
+
 export class RpcError extends Error {
   constructor(readonly code: string, message: string, readonly detail?: string, readonly rev?: string) { super(message) }
 }
@@ -157,6 +160,8 @@ export const rpc = {
   xsSubReenroll: (out: string, rev: string) => call<{ rev: string; warn?: string }>('xsteer_sub_reenroll', { out, rev }),
   xsProbe: (out: string) => call<{ results: XsRate[] }>('xsteer_probe', { out }),
   apply: (rev: string, patch: PatchOp[], files: FileOp[]) => call<{ rev: string; warn?: string }>('apply', { rev, patch, files }),
+  takeoverScan: () => call<TakeoverScan>('takeover_scan'),
+  takeoverApply: () => call<{ mode: Mode; backup?: string; log: string[] }>('takeover_apply', { confirm: true }),
   zmMigrateScan: () => call<ZmMigrateScan>('zm_migrate_scan'),
   zmMigratePreview: () => call<ZmMigratePreview>('zm_migrate_preview'),
   zmMigrateApply: (plan: string, confirm: boolean) => call<{ backup: string; rev: string; running: boolean }>('zm_migrate_apply', { plan, confirm }),

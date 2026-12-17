@@ -1,3 +1,4 @@
+import { Takeover } from './Takeover'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { canWrite, edit, load, useStore } from '../store'
@@ -44,6 +45,7 @@ export default function Settings() {
         </div>
         <div class="sr-stack">
           <Engine />
+          {st.state?.mode === 'write' && <Takeover block />}
           <Lists />
           <RawSpec />
           <ZmUndo />
@@ -178,8 +180,8 @@ function Lists() {
   }
   const ver = cat?.version?.replace(/^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})$/, '$3.$2.$1 $4:$5')
   return (
-    <Block title="Списки сайтов" actions={w && <Btn sm icon="refresh" disabled={busy || !cat} onClick={() => void fetchAll()}>{busy ? 'Обновляю…' : 'Обновить'}</Btn>}>
-      {!cat ? <p class="sr-muted sr-small">Каталог загружается…</p> : <>
+    <Block title="Списки сайтов" actions={w && <Btn sm icon="refresh" disabled={busy} onClick={() => void fetchAll()}>{busy ? 'Обновляю…' : 'Обновить'}</Btn>}>
+      {!cat ? <p class={st.catalogError ? 'sr-state bad' : 'sr-muted sr-small'}>{st.catalogError ? `Каталог не загрузился: ${st.catalogError}. Нажмите «Обновить», чтобы скачать его заново.` : 'Каталог загружается…'}</p> : <>
         <div class="sr-kv"><span>Каталог</span><b>{ver ?? cat.version}</b></div>
         <div class="sr-kv"><span>В правилах</span><b>{inUse}</b></div>
         <div class="sr-kv"><span>Скачано на роутер</span><b>{present} из {cat.entries.length}</b></div>

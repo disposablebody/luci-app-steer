@@ -93,7 +93,7 @@ function Enable() {
             <span class="sr-small sr-sec">Публичные домены проектов tgws (20 зон Cloudflare). Проще, но их может заблокировать провайдер — свой домен надёжнее.</span>
           </div>
           {err && <p class="sr-small sr-state bad">{err}</p>}
-          {!st.catalog && <p class="sr-small sr-muted">Каталог списков загружается — без него не из чего собрать правило для Telegram.</p>}
+          {!st.catalog && <p class="sr-small sr-muted">{st.catalogError ? `Каталог списков не загрузился: ${st.catalogError}` : 'Каталог списков загружается — без него не из чего собрать правило.'}</p>}
         </div>
       </div>
     </Block>

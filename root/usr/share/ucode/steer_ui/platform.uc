@@ -89,6 +89,23 @@ export function adapter(opts) {
         const path=parent+'/'+leaf, st=fs.lstat(path);
         return !st || (st.type=='file' && st.uid===owner && !(st.mode & 18)) ? path : null;
     }
+    /* Почему target() отказал: путь, причина и команда исправления — для текста ошибки записи. */
+    function explain(rel) {
+        if (!safe_rel(rel)) return sprintf('Недопустимое имя файла «%s»: только латинские буквы, цифры, точка, дефис и подчёркивание, без пробелов.',rel);
+        const why=(path,st,dir)=>{
+            if (!st) return null;
+            if (dir && st.type!='directory') return sprintf('%s — не каталог (%s).',path,st.type);
+            if (!dir && st.type!='file') return sprintf('%s — не обычный файл (%s), а панель пишет только в обычные файлы.',path,st.type);
+            if (fs.realpath(path)!=path) return sprintf('%s — символическая ссылка или лежит за ней; панель пишет только по настоящему пути.',path);
+            if (st.uid!==owner) return sprintf('%s принадлежит пользователю %d, а не root. Исправьте: chown -R root:root %s',path,st.uid,path);
+            if (st.mode & 18) return sprintf('%s доступен на запись не только root (права %03o). Исправьте: chmod go-w %s',path,st.mode & 511,path);
+            return null;
+        };
+        let parent=base, r=why(base,fs.lstat(base),true); if (r) return r;
+        const parts=split(rel,'/'), leaf=pop(parts);
+        for (let part in parts) { parent+='/'+part; r=why(parent,fs.lstat(parent),true); if (r) return r; }
+        return why(parent+'/'+leaf,fs.lstat(parent+'/'+leaf),false);
+    }
     function temp(dir) {
         const r=run([opts?.mktemp ?? '/bin/mktemp',dir+'/.steer-ui.XXXXXXXX']);
         return r.code===0 ? trim(r.text) : null;
@@ -171,7 +188,7 @@ export function adapter(opts) {
         fs.unlink(tmp); if (hdr) fs.unlink(hdr);
         return {status,retry,body};
     }
-    return {base,cli,target,temp,sha,ctl,owner,subGet,trustedBase:()=>trusted(base),
+    return {base,cli,target,explain,temp,sha,ctl,owner,subGet,trustedBase:()=>trusted(base),
         offline:()=>{
             // Exit 2 alone can also mean a bad command. Never bootstrap on a timeout,
             // malformed reply, permission error, or merely a failed init status call.

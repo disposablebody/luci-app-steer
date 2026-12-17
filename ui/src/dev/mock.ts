@@ -417,6 +417,8 @@ export const bridge: Bridge = {
       { kind: 'configuration', id: 'policies', status: 'kept', code: 'effective_policies' }, { kind: 'configuration', id: 'zm', status: 'skipped', code: 'zm_automation' },
       { kind: 'configuration', id: 'selections', status: 'skipped', code: 'zm_selection_state' }],
     warnings: ['no_zm_actions', 'restart', 'local_lists_snapshot', 'zm_tasks_unchanged', 'undo_guard'] }),
+  takeover_scan: async () => ({ ok: true, mode: 'write', reason: null, can: true, items: [{ id: 'perms', fix: true, text: 'Каталог /etc/steer или файлы в нём принадлежат не root или открыты на запись другим — права будут исправлены (root:root, без записи для группы и остальных).' }] }),
+  takeover_apply: async () => { await new Promise((r) => setTimeout(r, 900)); return { ok: true, mode: 'write', backup: '/etc/steer-ui/takeover-1797500000', log: ['Резервная копия: /etc/steer-ui/takeover-1797500000', 'Исправляю права /etc/steer…', 'Готово: панель управляет steer.'] } },
   zm_migrate_apply: async () => { await new Promise((r) => setTimeout(r, 800)); zmPending = false; return { ok: true, backup: 'zm-1796650000-a1b2c3d4e5f6', rev: `sha256:${rev}`, running: true } },
   zm_migrate_undo: async () => { zmPending = true; return { ok: true, backup: 'zm-1796650000-a1b2c3d4e5f6', running: true } },
   subs: async () => ({ ok: true, items: [{ path: 'sub/stresskvn', outputs: ['nl'], known: true, host: 'panel.example.net/…', every: subEvery, at: Math.floor(Date.now() / 1000) - 3 * 3600, ok: true, nodes: 6 }] }),
