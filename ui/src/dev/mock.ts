@@ -149,7 +149,8 @@ const rcUnsupported = {ok:false,code:'unsupported',message:'В режиме пл
 const rcMissing = { ok: false, code: 'not_installed', message: 'ReCheck не установлен. Он ставится плагином steer' }
 let subEvery = 86400
 
-/* Zapret2: ?z2=absent — не установлен, ?z2=legacy — сборка с одной строкой NFQWS2_OPT. Тест идёт по шагу на каждый опрос. */
+/* Zapret2: ?z2=absent — не установлен, ?z2=legacy — сборка с одной строкой NFQWS2_OPT, ?z2=run — тест идёт.
+ * Тест идёт по шагу на каждый опрос, журнал — строками Zapret Manager. */
 const z2Param = new URLSearchParams(location.search).get('z2')
 const z2 = {
   installed: z2Param !== 'absent', installPolls: -1, started: 0, legacy: z2Param === 'legacy',
@@ -159,32 +160,55 @@ const z2 = {
     { name: 'v9', source: 'catalog', on: false }, { name: 'v10', source: 'catalog', on: false }, { name: 'alt11', source: 'catalog', on: false },
     { name: 'MAIN_TLS_v1', source: 'catalog', on: false, missing: 'blob_tls_clienthello_www_4pda_to' }] as { name: string; source: string; on: boolean; missing?: string }[],
   youtube: [{ name: 'youtube', source: 'config', on: true }, ...['Yt', 'Yv01', 'Yv02', 'Yv03', 'Yv04', 'Yv05', 'Yv06', 'Yv07'].map((name) => ({ name, source: 'catalog', on: false }))] as { name: string; source: string; on: boolean }[],
-  results: {} as Record<string, any>, progress: null as any, job: null as null | { key: string; queue: { name: string; source: string; error?: string; detail?: string }[]; urls: string[]; auto?: boolean },
-  auto: { time: '04:00', mode: 'main', youtube: true, nochange: false, log: [] as any[], last_main: null as any, last_youtube: null as any },
-  domains: ['rutracker.org', 'nnmclub.to'], custom: '#мой split\n--payload=tls_client_hello\n--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=blob_stun\n',
+  flowseal: ['general', 'general (ALT)', 'general (ALT2)', 'general (ALT3)', 'general (FAKE TLS AUTO)', 'general (SIMPLE FAKE)'],
+  gvideo: [{ id: '1' }, { id: '2' }, { id: '3', why: '--wssize' }, { id: '4' }, { id: '5' }, { id: '6' }] as { id: string; why?: string }[],
+  results: {} as Record<string, any>, progress: null as any,
+  job: null as null | { key: string; queue: { name: string; source: string; tags?: string; error?: string; detail?: string }[]; urls: string[]; auto?: boolean },
+  auto: { time: '04:00', mode: 'v_flowseal', youtube: true, nochange: false, log: [] as any[], last_main: null as any, last_youtube: null as any },
+  domains: ['rutracker.org', 'nnmclub.to'], custom_domains: ['my.example.com'], custom: '#мой split\n--payload=tls_client_hello\n--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=blob_stun\n',
 }
-const Z2_SITES = ['gosuslugi.ru', 'esia.gosuslugi.ru', 'nalog.ru', 'rutube.ru', 'ntc.party', 'instagram.com', 'facebook.com', 'rutracker.org', 'nnmclub.to', 'rutor.info',
-  'openwrt.org', 'discord.com', 'x.com', 'forum.ru-board.com', 'play.google.com', 'downloads.openwrt.org', 'raw.githubusercontent.com',
-  'cdn.apple-mapkit.com', 'amplifon.com', 'optout.aboutads.info', 'cdn.eso.org', 'go.coveo.com', 'justice.gov', 'hyperion-cs.github.io']
+const Z2_SITES = ['gosuslugi.ru', 'esia.gosuslugi.ru', 'nalog.ru', 'lkfl2.nalog.ru', 'rutube.ru', 'ntc.party', 'instagram.com', 'facebook.com', 'rutracker.org', 'nnmclub.to',
+  'rutor.info', 'openwrt.org', 'discord.com', 'x.com', 'forum.ru-board.com', 'play.google.com', 'downloads.openwrt.org', 'githubusercontent.com',
+  'US.GH-HPRN', 'PL.AKM-01', 'SE.AKM-01', 'DE.AWS-01', 'US.AWS-01', 'US.CDN77-01']
 const Z2_YT = ['youtu.be', 'youtube.com', 'i.ytimg.com', 'i9.ytimg.com', 'yt3.ggpht.com', 'googleapis.com', 'manifest.googlevideo.com', 'rr4---sn-q4flrnsl.googlevideo.com',
   'rr5---sn-n8v7knez.googlevideo.com', 'rr1---sn-gvnuxaxjvh-5gie.googlevideo.com', 'rr2---sn-hgn7ynek.googlevideo.com', 'rr1---sn-xguxaxjvh-gufl.googlevideo.com']
-const z2Score: Record<string, number> = { V_circular: 17, v1: 21, v2: 14, v3: 22, v4: 9, v5: 22, v6: 19, v7: 12, v8: 6, v9: 16, v10: 20, alt11: 11, youtube: 9, Yt: 6, Yv01: 11, Yv02: 12, Yv03: 4, Yv04: 10 }
+const z2Score: Record<string, number> = { V_circular: 17, v1: 21, v2: 14, v3: 22, v4: 9, v5: 22, v6: 19, v7: 12, v8: 6, v9: 16, v10: 20, alt11: 11, youtube: 9, Yt: 6, Yv01: 11, Yv02: 12, Yv03: 4, Yv04: 10,
+  general: 18, 'general (ALT)': 20, 'general (ALT2)': 23, 'general (ALT3)': 15, 'general (FAKE TLS AUTO)': 21, 'general (SIMPLE FAKE)': 8 }
 function z2Item(name: string, urls: string[], source: string, ok = z2Score[name] ?? (name.length * 3) % urls.length) {
   ok = Math.min(ok, urls.length)
-  return { name, source, ok, total: urls.length, fail: urls.slice(ok), why: ok < urls.length ? { [urls[urls.length - 1]]: 'ip' } : {}, cand: {} }
+  const fail = urls.filter((_, i) => (i * 7 + name.length) % urls.length >= ok)
+  return { name, source, ok, total: urls.length, fail, why: Object.fromEntries(fail.map((h, i) => [h, i === 0 && fail.length > 2 ? 'ip' : h.includes('.') ? 'dpi' : 'dns'])), cand: {} }
 }
-function z2Sort(items: any[]) { return [...items].sort((a, b) => Number(!!a.error) - Number(!!b.error) || b.ok - a.ok) }
-function z2Start(key: string, target?: string, auto = false) {
-  const group = key === 'youtube' || target === 'youtube' ? 'youtube' : 'main'
-  const urls = key === 'youtube' || target === 'youtube' ? Z2_YT : key === 'domains' || target === 'domains' ? z2.domains : Z2_SITES
+/* sort -k1,1 -nr Zapret Manager: при равном числе — строка «имя → ok/tot» целиком в обратном порядке. */
+function z2Sort(items: any[]) {
+  const line = (x: any) => `${x.name} → ${x.ok}/${x.total}`
+  return [...items].sort((a, b) => Number(!!a.error) - Number(!!b.error) || (a.error ? 0 : b.ok - a.ok || (line(a) < line(b) ? 1 : line(a) > line(b) ? -1 : 0)))
+}
+function z2Start(key: string, extra = '', auto = false) {
+  const yt = /^(youtube|custom_yt)/.test(key) || key === 'gvonly', base = key === 'gvonly' ? extra.split(',')[0] : ''
+  const ipid = /ipid/.test(extra), gv = /gv(\d+)/.exec(extra)?.[1] ?? null
+  const rkey = /^(youtube|custom_yt)$/.test(key) ? key + (ipid ? '_ipid' : '') + (gv ? `_gv${gv}` : '') : key
+  const urls = key === 'gvonly' && base === 'none' ? Z2_YT.filter((h) => h.endsWith('googlevideo.com')) : yt ? Z2_YT
+    : key === 'domain' ? z2.domains : key === 'custom_dom' ? z2.custom_domains : Z2_SITES
+  const tags = [gv ? `#gVideo${gv}` : '', ipid ? 'ip_id=zero' : ''].filter(Boolean)
+  const own = z2.custom.split('\n').filter((l) => l.startsWith('#')).map((l) => ({ name: l.slice(1).trim(), source: 'custom' }))
+  const mains = z2.main.map((m) => ({ name: m.name, source: m.source, ...(m.missing ? { error: 'blob', detail: m.missing } : {}) }))
+  const fls = z2.flowseal.map((name) => ({ name, source: 'flowseal' }))
   const queue = key === 'current' ? [{ name: 'Заблокированные сайты', source: 'probe' }, { name: 'YouTube', source: 'probe' }]
-    : key === 'custom' ? z2.custom.split('\n').filter((l) => l.startsWith('#')).map((l) => ({ name: l.slice(1).trim(), source: 'custom' }))
-    : (z2 as any)[group].map((m: any) => ({ name: m.name, source: m.source, ...(m.missing ? { error: 'blob', detail: m.missing } : {}) }))
-  z2.job = { key, queue, urls, auto }
-  z2.results[key] = { key, mode: key, target: target ?? null, group, at: Math.floor(Date.now() / 1000), urls: urls.length, done: false, stopped: false,
-    control: key === 'current' ? null : { ok: Math.round(urls.length * 0.25), total: urls.length, fail: urls.slice(Math.round(urls.length * 0.25)) }, items: [], current: (z2 as any)[group].filter((m: any) => m.on).map((m: any) => m.name) }
-  z2.progress = { running: true, kind: auto ? 'auto' : 'test', state: 'running', key, phase: 'control', n: 0, total: queue.length, name: '', started: Date.now() / 1000,
-    log: [`==> ${auto ? 'Автоподбор' : 'Тест'}: собираем список сайтов`, `==> Стратегий: ${queue.length}, адресов: ${urls.length}`, '==> Контрольный тест: zapret2 выключен'] }
+    : key.startsWith('custom') ? own
+    : key === 'flowseal' ? fls : key === 'v_flowseal' || key === 'domain' ? [...fls, ...mains]
+    : key === 'gvonly' ? [...(base === 'none' ? [] : [{ name: 'без gVideo', source: 'config' }]), ...z2.gvideo.filter((g) => !g.why).map((g) => ({ name: `gVideo${g.id}`, source: 'gvideo', ...(base !== 'none' ? { tags: `#gVideo${g.id} · #${base}` } : {}) }))]
+    : yt ? z2.youtube.map((m) => ({ name: m.name, source: m.source, ...(tags.length ? { tags: [...tags, '#' + m.name].join(' · ') } : {}) }))
+    : mains
+  z2.job = { key: rkey, queue, urls, auto }
+  const ctrl = Math.round(urls.length * 0.25)
+  z2.results[rkey] = { key: rkey, mode: key, extra: { ipid, gv, base: base || null }, at: Math.floor(Date.now() / 1000), urls: urls.length, names: urls, done: false, stopped: false, notes: [],
+    control: key === 'current' ? null : { ok: ctrl, total: urls.length, fail: urls.slice(ctrl), why: Object.fromEntries(urls.slice(ctrl).map((h) => [h, 'dpi'])) },
+    items: [], current: (yt ? z2.youtube : z2.main).filter((m) => m.on).map((m) => m.name) }
+  z2.progress = { running: true, kind: auto ? 'auto' : 'test', state: 'running', key: rkey, phase: 'control', n: 0, total: queue.length, name: '', started: Date.now() / 1000,
+    log: [...(auto ? ['==> Автоподбор: v + Flowseal, затем YouTube'] : []), '==> Собираем список сайтов', '==> Собираем стратегии', `==> Стратегий: ${queue.length}, адресов: ${urls.length}`,
+      ...(yt && key !== 'gvonly' ? [tags.length ? `==> Дополнения к каждой стратегии:${ipid ? ' маскировка подменных пакетов (ip_id=zero)' : ''}${gv ? ` отдельный обход googlevideo.com (gVideo${gv})` : ''}` : '==> Стратегии проверяются как есть, без дополнений'] : []),
+      '==> Контрольный тест: без обхода', `   результат: ${ctrl} из ${urls.length}`] }
 }
 function z2Step() {
   if (z2.installPolls >= 0) {
@@ -198,18 +222,23 @@ function z2Step() {
   const j = z2.job; if (!j) return
   const r = z2.results[j.key], q = j.queue[r.items.length]
   if (q && !z2.progress.stop) {
-    const it = q.error ? { name: q.name, source: q.source, ok: 0, total: j.urls.length, fail: [], error: q.error, detail: q.detail } : { ...z2Item(q.name, j.urls, q.source), ...(q.source === 'probe' ? { probe: true } : {}) }
-    r.items = z2Sort([...r.items, it])
-    z2.progress = { ...z2.progress, phase: 'strategy', n: r.items.length, name: q.name, log: [...z2.progress.log, `==> [${r.items.length}/${j.queue.length}] ${q.name}`, it.error ? `   пропущена: нет блоба ${q.detail}` : `   результат: ${it.ok} из ${it.total}`].slice(-40) }
+    const it = q.error ? { name: q.name, source: q.source, ok: 0, total: j.urls.length, fail: [], error: q.error, detail: q.detail }
+      : { ...z2Item(q.name, j.urls, q.source), ...(q.tags ? { tags: q.tags } : {}), ...(q.source === 'probe' ? { probe: true, names: j.urls } : {}) }
+    r.items = q.source === 'probe' ? [...r.items, it] : z2Sort([...r.items, it])
+    const n = r.items.length
+    z2.progress = { ...z2.progress, phase: 'strategy', n, name: q.name, log: [...z2.progress.log, `==> [${n}/${j.queue.length}] ${q.name}`, ...(q.tags ? [`   в стратегии: ${q.tags}`] : []),
+      it.error ? `   пропущена: нет блоба ${q.detail}` : `   результат: ${it.ok} из ${it.total}`].slice(-60) }
     return
   }
   r.done = true; r.stopped = !!z2.progress.stop
-  const best = r.items.find((x: any) => !x.error)
-  z2.progress = { ...z2.progress, running: false, state: 'done', phase: 'done', log: [...z2.progress.log, '==> Тест завершён, возвращаем настройки', ...(best ? [`==> Лучшая: ${best.name} — ${best.ok} из ${best.total}`] : []), '==> Готово'] }
+  const best = r.items.find((x: any) => !x.error && !x.probe)
+  z2.progress = { ...z2.progress, running: false, state: 'done', phase: 'done', log: [...z2.progress.log, r.stopped ? '==> Тест остановлен' : '==> Тест завершён',
+    ...(best ? [`==> Лучшая: ${best.name} → ${best.ok}/${best.total}`] : []), '==> Готово: тестовый обход убран, zapret2 не трогали'] }
   if (j.auto && best) {
-    const cur = r.current.join(' + '), curOk = z2Score[r.current[0]] ?? 0, e = { at: Math.floor(Date.now() / 1000), kind: r.group, best: best.name, best_ok: best.ok, total: best.total, cur, cur_ok: curOk, ctrl_ok: r.control.ok, result: best.ok - curOk >= 2 ? 'applied' : 'close' }
-    if (e.result === 'applied') for (const m of (z2 as any)[r.group]) m.on = m.name === best.name
-    z2.auto.log = [...z2.auto.log, e].slice(-10); (z2.auto as any)['last_' + r.group] = e
+    const g = r.mode === 'youtube' ? 'youtube' : 'main'
+    const cur = r.current.join(' + '), curOk = z2Score[r.current[0]] ?? 0, e = { at: Math.floor(Date.now() / 1000), kind: g, mode: r.mode, best: best.name, best_ok: best.ok, total: best.total, cur, cur_ok: curOk, ctrl_ok: r.control.ok, result: best.ok - curOk >= 2 ? 'applied' : 'close' }
+    if (e.result === 'applied') for (const m of (z2 as any)[g]) m.on = m.name === best.name
+    z2.auto.log = [...z2.auto.log, e].slice(-10); (z2.auto as any)['last_' + g] = e
   }
   z2.job = null
 }
@@ -218,12 +247,14 @@ function z2Summary(r: any) {
   return { at: r.at, done: r.done, stopped: r.stopped, count: r.items.length, control: r.control && { ok: r.control.ok, total: r.control.total }, best: best ? { name: best.name, ok: best.ok, total: best.total } : null }
 }
 {
-  // Прошлый тест «Основная»: результаты уже есть, чтобы было что открыть.
-  z2Start('main'); while (z2.job) z2Step(); z2.results.main.at -= 3 * 3600; z2.progress = null
+  // Прошлые тесты: «v + Flowseal» и YouTube с маскировкой и gVideo2 — чтобы было что открыть.
+  z2Start('youtube', 'ipid,gv2'); while (z2.job) z2Step()
+  z2Start('v_flowseal'); while (z2.job) z2Step(); z2.results.v_flowseal.at -= 3 * 3600; z2.results.youtube_ipid_gv2.at -= 5 * 3600; z2.progress = null
+  if (z2Param === 'run') { z2Start('v_flowseal'); for (let i = 0; i < 9; i++) z2Step() }
   const t = Math.floor(Date.now() / 1000)
-  z2.auto.log = [{ at: t - 2 * 86400, kind: 'main', best: 'v1', best_ok: 21, total: 24, cur: 'v10', cur_ok: 20, ctrl_ok: 6, result: 'close' },
-    { at: t - 86400, kind: 'main', best: 'V_circular', best_ok: 22, total: 24, cur: 'v10', cur_ok: 17, ctrl_ok: 6, result: 'applied' },
-    { at: t - 86400 + 600, kind: 'youtube', best: 'Yv02', best_ok: 12, total: 12, cur: 'youtube', cur_ok: 12, ctrl_ok: 2, result: 'kept' }]
+  z2.auto.log = [{ at: t - 2 * 86400, kind: 'main', mode: 'v_flowseal', best: 'v1', best_ok: 21, total: 24, cur: 'v10', cur_ok: 20, ctrl_ok: 6, result: 'close' },
+    { at: t - 86400, kind: 'main', mode: 'v_flowseal', best: 'V_circular', best_ok: 22, total: 24, cur: 'v10', cur_ok: 17, ctrl_ok: 6, result: 'applied' },
+    { at: t - 86400 + 600, kind: 'youtube', mode: 'youtube', best: 'Yv02', best_ok: 12, total: 12, cur: 'youtube', cur_ok: 12, ctrl_ok: 2, result: 'kept' }]
   z2.auto.last_main = z2.auto.log[1]; z2.auto.last_youtube = z2.auto.log[2]
 }
 
@@ -294,26 +325,27 @@ export const bridge: Bridge = {
     for (const [k, r] of Object.entries(z2.results)) results[k] = z2Summary(r)
     return { ok: true, installed: z2.installed, zapret1: false, busy: !!z2.progress?.running, format: !z2.installed ? 'none' : z2.legacy ? 'legacy' : 'sections',
       version: z2.installed ? '1.0.9-r1' : null, service: true, groups: z2.installed ? { main: z2.main, youtube: z2.youtube } : { main: [], youtube: [] }, catalog: 31,
-      progress: z2.progress, results, auto: z2.auto, domains: z2.domains, custom: z2.custom }
+      tester: { nfqws: z2.installed, nft: true }, gvideo: z2.gvideo, gvideo_on: false,
+      progress: z2.progress, results, auto: z2.auto, domains: z2.domains, custom_domains: z2.custom_domains, custom: z2.custom }
   },
   zapret2_results: async (a) => ({ ok: true, results: z2.results[String(a?.key)] ?? null }),
   zapret2_test: async (a) => {
     if (z2.progress?.running) return { ok: false, code: 'busy', message: 'Тест или установка zapret2 уже идёт.' }
-    if (Array.isArray(a?.domains)) z2.domains = (a!.domains as string[]).slice(0, 30)
+    if (Array.isArray(a?.domains)) { const d = (a!.domains as string[]).slice(0, 30); if (a?.mode === 'custom_dom') z2.custom_domains = d; else z2.domains = d }
     if (typeof a?.custom === 'string') { if (!/^\s*#/.test(a.custom)) return { ok: false, code: 'invalid_args', message: 'Каждая стратегия начинается со строки «#имя».' }; z2.custom = a.custom }
-    z2Start(String(a?.mode), a?.target as string | undefined); return { ok: true }
+    z2Start(String(a?.mode), typeof a?.extra === 'string' ? a.extra : ''); return { ok: true }
   },
   zapret2_stop: async () => { if (z2.progress) z2.progress.stop = true; return { ok: true } },
   zapret2_apply: async (a) => {
     await wait(700)
-    const r = a?.key ? z2.results[String(a.key)] : null, g = (r?.group ?? a?.group) as 'main' | 'youtube'
+    const r = z2.results[String(a?.key)], g = (r ? (/^(youtube|custom_yt|gvonly)/.test(r.key) ? 'youtube' : 'main') : a?.group) as 'main' | 'youtube'
     const list = (z2 as any)[g] as { name: string; on: boolean; source: string }[]
     if (!list.some((m) => m.name === a?.name)) list.push({ name: String(a?.name), source: 'config', on: false })
     for (const m of list) { m.on = m.name === a?.name; if (m.on) m.source = 'config' }
     return { ok: true }
   },
   zapret2_auto: async (a) => {
-    if (a?.run) { z2Start(z2.auto.mode === 'youtube' ? 'youtube' : 'main', undefined, true); return { ok: true } }
+    if (a?.run) { z2Start(z2.auto.mode, '', true); return { ok: true } }
     Object.assign(z2.auto, { time: a?.time, mode: a?.mode, youtube: a?.youtube, nochange: a?.nochange }); return { ok: true }
   },
   zapret2_install: async () => { z2.installPolls = 0; z2.started = Math.floor(Date.now() / 1000); z2.progress = { running: true, kind: 'install', started: z2.started, state: 'running', log: ['Ищем последний выпуск zapret2…'] }; return { ok: true } },

@@ -1,28 +1,43 @@
 import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
-import { rpc, type Z2Group, type Z2Item, type Z2Key, type Z2LogEntry, type Z2Progress, type Z2Results, type Z2Status, type Z2Target } from '../rpc'
+import { rpc, type Z2AutoMode, type Z2Group, type Z2Item, type Z2Key, type Z2LogEntry, type Z2Mode, type Z2Progress, type Z2Results, type Z2Status, type Z2Why } from '../rpc'
 import { Icon } from '../icons'
 import { Block, Btn, Field, Group, Page, Row, Seg, Spin, State, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { feed, startTask, taskFor, taskOpen } from '../ui/tasks'
 
-/* Тест стратегий и автоподбор для zapret2. Порядок подбора — как в Zapret Manager (StressOzz, Apache-2.0):
- * замер без zapret2, перебор, лучшая сверху; автоподбор меняет стратегию, только если она открывает заметно больше. */
+/* Тест стратегий и автоподбор для zapret2. Режимы, порядок перебора, сайты, сортировка и правила автоподбора —
+ * как в Zapret Manager (StressOzz, Apache-2.0). Тест изолирован: каждая стратегия идёт в отдельном nfqws2,
+ * в который попадают только соединения проверки с выделенных портов роутера; боевой zapret2 не трогается. */
 const sub = 'Роутер сам перебирает стратегии zapret2 на заблокированных сайтах и показывает, какая открывает больше всего у вашего провайдера.'
+export const ISOLATION = 'Тест не трогает устройства сети: проверка идёт своим трафиком роутера'
 const msg = (e: unknown) => e instanceof Error ? e.message : 'Не удалось выполнить запрос'
 const date = (s: number) => new Date(s * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-const MODES: { v: Z2Key; label: string }[] = [
-  { v: 'main', label: 'Основная' }, { v: 'youtube', label: 'YouTube' }, { v: 'domains', label: 'Ваши сайты' },
-  { v: 'custom', label: 'Свои' }, { v: 'current', label: 'Текущая' },
+const MODES: { v: Z2Mode; label: string }[] = [
+  { v: 'v', label: 'Основные стратегии (v)' }, { v: 'flowseal', label: 'Flowseal' }, { v: 'v_flowseal', label: 'Основные + Flowseal' },
+  { v: 'youtube', label: 'YouTube' }, { v: 'gvonly', label: 'Только gVideo' }, { v: 'domain', label: 'Ваши сайты' },
+  { v: 'custom', label: 'Свои стратегии' }, { v: 'custom_dom', label: 'Свои стратегии на ваших сайтах' }, { v: 'custom_yt', label: 'Свои стратегии на YouTube' },
+  { v: 'current', label: 'Текущая настройка' },
 ]
-const KEY_LABEL: Record<Z2Key, string> = { main: 'Основная', youtube: 'YouTube', domains: 'Ваши сайты', custom: 'Свои', current: 'Текущая' }
+const MODE_LABEL = Object.fromEntries(MODES.map((m) => [m.v, m.label])) as Record<Z2Mode, string>
+const KEY_ORDER: string[] = MODES.map((m) => m.v)
+/** Подпись результата: режим и дополнения YouTube — как в списке результатов ZM. */
+export function keyLabel(k: Z2Key) {
+  const m = /^(youtube|custom_yt)(_ipid)?(?:_gv(\d+))?$/.exec(k)
+  if (!m) return MODE_LABEL[k as Z2Mode] ?? k
+  return [MODE_LABEL[m[1] as Z2Mode], m[2] ? 'ip_id' : '', m[3] ? `gVideo${m[3]}` : ''].filter(Boolean).join(' · ')
+}
+const keyRank = (k: string) => { const b = /^(youtube|custom_yt)/.exec(k)?.[1] ?? k; const i = KEY_ORDER.indexOf(b); return i < 0 ? 99 : i }
+const YT_MODES: Z2Mode[] = ['youtube', 'custom_yt']
+const AUTO_MODES: { v: Z2AutoMode; label: string }[] = [
+  { v: 'v_flowseal', label: 'Основные + Flowseal' }, { v: 'v', label: 'Основные (v)' }, { v: 'flowseal', label: 'Flowseal' }, { v: 'youtube', label: 'Только YouTube' },
+]
 const TIMES = ['01:00', '02:00', '03:00', '04:00', '05:00', '06:00']
 const RESULT: Record<string, (e: Z2LogEntry) => string> = {
   applied: (e) => `применена ${e.best}: ${e.best_ok} из ${e.total}, было ${e.cur_ok}`,
   kept: (e) => e.best === e.cur ? `${e.cur} и так лучшая: ${e.best_ok} из ${e.total}` : `оставлена ${e.cur || 'текущая'}: ${e.best ?? 'другие'} не лучше (${e.best_ok} из ${e.total} против ${e.cur_ok})`,
   close: (e) => `${e.best} лучше всего на ${e.best_ok - e.cur_ok} — в пределах погрешности, оставлена ${e.cur || 'текущая'}`,
   ctrl: () => 'сайты открываются и без zapret2, стратегию не меняли',
-  useless: (e) => `ни одна не открыла больше, чем без zapret2 (${e.ctrl_ok} из ${e.total})`,
   nochange: () => 'включено «Не менять стратегию»',
   none: () => 'лучшую определить не удалось, оставлена текущая',
   rollback: (e) => `после применения ${e.best} открылось меньше — вернули ${e.cur || 'прежнюю'}`,
@@ -38,7 +53,9 @@ function z2Task(p: Z2Progress | null) {
   if (!p.running && !taskOpen(key)) return
   const h = taskFor(key, Z2_TITLE[p.kind])
   const log = p.log.filter((l) => !l.startsWith('!! '))
-  feed(h, log.join('\n'), p.running && p.total ? `${p.message || log[log.length - 1] || ''} (${p.n ?? 0} из ${p.total})`.trim() : undefined)
+  // Шаг окна — строка ZM «[n/N] имя»; полный журнал («в стратегии», «результат: x из y») — в выводе задания.
+  feed(h, log.join('\n'), p.running && p.phase === 'strategy' && p.total ? `${p.outer ? `${p.outer} · ` : ''}[${p.n ?? 0}/${p.total}] ${p.name ?? ''}`
+    : p.running ? log.filter((l) => l.startsWith('==> ')).at(-1) : undefined)
   if (p.running) return
   if (p.state === 'failed') h.fail(p.message || 'Не получилось.', p.log.join('\n'))
   else h.done(p.kind === 'install' ? p.message : undefined)
@@ -108,7 +125,7 @@ function Progress({ p }: { p: NonNullable<Z2Status['progress']> }) {
   return <div class="sr-z2-progress">
     {p.running && p.total ? <div class="sr-z2-meter" role="progressbar" aria-valuemin={0} aria-valuemax={p.total} aria-valuenow={p.n ?? 0} aria-label="Ход теста">
       <span class="accent" style={{ width: `${Math.round(share * 100)}%` }} /></div> : null}
-    {p.running && <p class="sr-small">{p.phase === 'strategy' && p.total ? `Стратегия ${p.n} из ${p.total}: ` : ''}<b>{p.phase === 'strategy' ? p.name : last.replace(/^==> /, '')}</b></p>}
+    {p.running && <p class="sr-small">{p.outer ? `${p.outer} · ` : ''}{p.phase === 'strategy' && p.total ? `Стратегия ${p.n} из ${p.total}: ` : ''}<b>{p.phase === 'strategy' ? p.name : last.replace(/^(==>|!!) /, '').trim()}</b></p>}
     <details class="sr-details sr-z2-log">
       <summary><Icon name="chevron" size={14} />Журнал</summary>
       <pre class="sr-mono">{p.log.join('\n')}</pre>
@@ -124,7 +141,7 @@ function Installed({ st, allow, refresh }: { st: Z2Status; allow: boolean; refre
       <div>
         <Row label="Служба"><State tone={st.service ? 'ok' : 'bad'} text={st.service ? 'Работает' : 'Остановлена'} /></Row>
         <Row label="Основная стратегия" hint={`В переборе: ${st.groups.main.length}`}><span class="sr-mono">{main.join(' + ') || 'не выбрана'}</span></Row>
-        <Row label="YouTube" hint={`В переборе: ${st.groups.youtube.length}`}><span class="sr-mono">{yt.join(' + ') || 'не выбрана'}</span></Row>
+        <Row label="YouTube" hint={`В переборе: ${st.groups.youtube.length}`}><span class="sr-mono">{[...(st.gvideo_on ? ['steerui_gvideo'] : []), ...yt].join(' + ') || 'не выбрана'}</span></Row>
       </div>
     </Block>
     <Test st={st} allow={allow} refresh={refresh} />
@@ -133,54 +150,87 @@ function Installed({ st, allow, refresh }: { st: Z2Status; allow: boolean; refre
   </>
 }
 
+const count = (text: string) => text.match(/^\s*#/gm)?.length ?? 0
+const about = (n: number, per: number) => `около ${Math.max(1, Math.round((n + 1) * per))} мин`
+
 function Test({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh: () => Promise<void> }) {
-  const [mode, setMode] = useState<Z2Key>('main')
-  const [target, setTarget] = useState<Z2Target>('sites')
+  const [mode, setMode] = useState<Z2Mode>('v_flowseal')
+  const [ipid, setIpid] = useState(false), [gv, setGv] = useState(''), [base, setBase] = useState('none')
   const [domains, setDomains] = useState(st.domains.join('\n'))
+  const [cdomains, setCdomains] = useState((st.custom_domains ?? []).join('\n'))
   const [custom, setCustom] = useState(st.custom)
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const p = st.progress && st.progress.kind !== 'install' ? st.progress : null
   const running = !!p?.running
-  const needDomains = mode === 'domains' || (mode === 'custom' && target === 'domains')
-  const n = mode === 'youtube' ? st.groups.youtube.length : mode === 'custom' ? (custom.match(/^\s*#/gm)?.length ?? 0) : mode === 'current' ? 0 : st.groups.main.length
-  const minutes = Math.max(1, Math.round((n + 1) * (mode === 'domains' ? 0.2 : 0.75)))
-  const hint: Record<Z2Key, string> = {
-    main: `Перебор ${n} стратегий основной группы на заблокированных сайтах и узлах CDN. Около ${minutes} мин.`,
-    youtube: `Перебор ${n} стратегий YouTube на 32 адресах YouTube и googlevideo. Около ${minutes} мин.`,
-    domains: 'Стратегии основной группы на ваших сайтах, до 30. Нужно, когда важен конкретный сайт.',
+  const gvs = st.gvideo ?? [], gvOk = gvs.filter((g) => !g.why)
+  const yt = YT_MODES.includes(mode), own = mode.startsWith('custom')
+  const main = st.groups.main.length, ytn = st.groups.youtube.length, cn = count(custom)
+  const hint: Record<Z2Mode, string> = {
+    v: `Стратегии основной группы (${main}) на 18 заблокированных сайтах и узлах CDN из набора dpi-checkers. ${about(main, 0.75)}.`,
+    flowseal: 'Стратегии Flowseal (zapret-discord-youtube, уже на zapret2) скачиваются с GitHub перед тестом: берётся их профиль для сайтов.',
+    v_flowseal: `Сначала стратегии Flowseal, затем основные (${main}) — как «v + Flowseal» в Zapret Manager.`,
+    youtube: `Стратегии YouTube (${ytn}) на 32 адресах YouTube и googlevideo. ${about(ytn, 0.5)}.`,
+    gvonly: 'Варианты отдельного обхода googlevideo.com из Zapret Manager, переложенные на zapret2. Без основы — каждый один, только на серверах googlevideo.',
+    domain: 'Основные и Flowseal на ваших сайтах, до 30. Нужно, когда важен конкретный сайт.',
     custom: 'Ваш список в формате Zapret Manager: строка «#имя», под ней аргументы nfqws2 — каждый с новой строки.',
+    custom_dom: 'Ваш список на ваших сайтах. В стратегии со списком сайтов на время теста добавляются ваши домены.',
+    custom_yt: 'Ваш список на адресах YouTube, с теми же дополнениями, что у теста YouTube.',
     current: 'Проверяет то, что стоит сейчас, на заблокированных сайтах и YouTube. Ничего не меняет.',
   }
+  const extra = yt ? [ipid ? 'ipid' : '', gv === 'all' ? 'gvall' : gv ? `gv${gv}` : ''].filter(Boolean).join(',')
+    : mode === 'gvonly' ? [base, base !== 'none' && ipid ? 'ipid' : ''].filter(Boolean).join(',') : ''
+  const lines = (s: string) => s.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean)
   const start = async () => {
     setBusy(true); setErr('')
-    const list = domains.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean)
     try {
-      await rpc.z2Test({ mode, ...(mode === 'custom' ? { target, custom } : {}), ...(needDomains ? { domains: list } : {}) })
+      await rpc.z2Test({ mode, ...(extra ? { extra } : {}), ...(own ? { custom } : {}),
+        ...(mode === 'domain' ? { domains: lines(domains) } : mode === 'custom_dom' ? { domains: lines(cdomains) } : {}) })
       await refresh()
     } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
   }
   const stop = async () => { try { await rpc.z2Stop(); await refresh() } catch (e) { setErr(msg(e)) } }
-  const locked = !allow || busy || st.busy
-  return <Block title="Тест стратегий" note="Во время теста zapret2 перезапускается на каждой стратегии. После теста настройки возвращаются, пока вы сами не примените лучшую.">
+  const tester = st.tester ? st.tester.nfqws && st.tester.nft : true
+  const empty = (mode === 'v' && !main) || (mode === 'youtube' && !ytn) || (own && !cn)
+  const locked = !allow || busy || st.busy || !tester
+  return <Block title="Тест стратегий" note={ISOLATION}>
     <div class="sr-stack">
-      <Group label="Что проверить"><Seg value={mode} options={MODES} disabled={running} onChange={(v) => { setMode(v); setErr('') }} /></Group>
+      <Field label="Что проверить">
+        <Select value={mode} disabled={running} onChange={(e) => { setMode(e.target.value as Z2Mode); setErr('') }}>
+          {MODES.map((m) => <option key={m.v} value={m.v}>{m.label}</option>)}
+        </Select>
+      </Field>
       <p class="sr-small sr-sec">{hint[mode]}</p>
-      {mode === 'custom' && <>
-        <Field label="Свои стратегии" hint="Без кавычек, $, ` и \. До 30 стратегий. Список сохраняется на роутере.">
-          <textarea class="sr-mono" rows={6} spellcheck={false} disabled={running} value={custom} placeholder={'#мой вариант\n--payload=tls_client_hello\n--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=blob_stun'} onInput={(e) => setCustom(e.currentTarget.value)} />
-        </Field>
-        <Group label="На каких сайтах"><Seg value={target} disabled={running} onChange={setTarget}
-          options={[{ v: 'sites', label: 'Заблокированные' }, { v: 'youtube', label: 'YouTube' }, { v: 'domains', label: 'Ваши сайты' }]} /></Group>
-      </>}
-      {needDomains && <Field label="Ваши сайты" hint="По одному домену в строке или через запятую, до 30.">
-        <textarea class="sr-mono" rows={3} spellcheck={false} disabled={running} value={domains} placeholder={'example.com\nmy.site.ru'} onInput={(e) => setDomains(e.currentTarget.value)} />
+      {(yt || (mode === 'gvonly' && base !== 'none')) && <div>
+        <Row label="Маскировка подменных пакетов" hint="ip_id=zero в каждой функции обхода — дополнение ZM «ipid»"><Switch label="Маскировка подменных пакетов" on={ipid} disabled={running} onChange={setIpid} /></Row>
+      </div>}
+      {yt && <Field label="Отдельный обход googlevideo.com" hint={gvs.length ? 'Вариант gVideo ставится перед каждой стратегией. «Все» — отдельный тест на каждый вариант.' : 'Список вариантов скачается из Zapret Manager при первом тесте с gVideo.'}>
+        <Select value={gv} disabled={running} onChange={(e) => setGv(e.target.value)}>
+          <option value="">Без gVideo</option>
+          {gvs.map((g) => <option key={g.id} value={g.id} disabled={!!g.why}>{g.why ? `gVideo${g.id} — не переносится в zapret2 (${g.why})` : `gVideo${g.id}`}</option>)}
+          <option value="all">Все варианты по очереди</option>
+        </Select>
+      </Field>}
+      {mode === 'gvonly' && <Field label="Основа" hint={base === 'none' ? 'Каждый вариант gVideo проверяется один, только на серверах googlevideo.com.' : 'Сравниваются: основа без gVideo и основа с каждым вариантом gVideo.'}>
+        <Select value={base} disabled={running} onChange={(e) => setBase(e.target.value)}>
+          <option value="none">Без основы</option>
+          {st.groups.youtube.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+        </Select>
+      </Field>}
+      {mode === 'gvonly' && gvs.length > 0 && gvs.length !== gvOk.length && <p class="sr-small sr-muted">Не переносятся в zapret2: {gvs.filter((g) => g.why).map((g) => `gVideo${g.id} (${g.why})`).join(', ')}.</p>}
+      {own && <Field label="Свои стратегии" hint="Без кавычек, $, ` и \. До 30 стратегий. Список сохраняется на роутере.">
+        <textarea class="sr-mono" rows={6} spellcheck={false} disabled={running} value={custom} placeholder={'#мой вариант\n--payload=tls_client_hello\n--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=blob_stun'} onInput={(e) => setCustom(e.currentTarget.value)} />
+      </Field>}
+      {(mode === 'domain' || mode === 'custom_dom') && <Field label="Ваши сайты" hint="По одному домену в строке или через запятую, до 30.">
+        <textarea class="sr-mono" rows={3} spellcheck={false} disabled={running} value={mode === 'domain' ? domains : cdomains} placeholder={'example.com\nmy.site.ru'}
+          onInput={(e) => (mode === 'domain' ? setDomains : setCdomains)(e.currentTarget.value)} />
       </Field>}
       <div class="sr-z2-actions">
         {running
           ? <Btn kind="danger" disabled={!allow} onClick={() => void stop()}>Остановить</Btn>
-          : <Btn kind="primary" disabled={locked || (mode !== 'current' && mode !== 'custom' && !n)} onClick={() => void start()}>{busy ? <Spin /> : null}Запустить тест</Btn>}
-        {running && <span class="sr-small sr-sec">{p?.kind === 'auto' ? 'Идёт автоподбор' : `Идёт тест: ${KEY_LABEL[p?.key ?? 'main']}`}. Вкладку можно закрыть.</span>}
+          : <Btn kind="primary" disabled={locked || empty} onClick={() => void start()}>{busy ? <Spin /> : null}Запустить тест</Btn>}
+        {running && <span class="sr-small sr-sec">{p?.kind === 'auto' ? 'Идёт автоподбор' : `Идёт тест: ${keyLabel(p?.key ?? '')}`}. Вкладку можно закрыть.</span>}
       </div>
+      {!tester && <p class="sr-small sr-muted">Для теста нужны nfqws2 из пакета zapret2 и nftables.</p>}
       {!allow && <p class="sr-small sr-muted">Нужен вход в LuCI с правом записи.</p>}
       {err && <p class="sr-state bad" role="alert">{err}</p>}
       {p && (p.running || p.state === 'failed') && <Progress p={p} />}
@@ -189,8 +239,17 @@ function Test({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh: (
   </Block>
 }
 
+const SOURCE: Record<string, string> = { catalog: 'набор ZM', custom: 'своя', flowseal: 'Flowseal', gvideo: 'gVideo' }
+const WHY: Record<Z2Why, string> = { dns: 'DNS', ip: 'адрес', dpi: 'DPI' }
+const WHY_TITLE: Record<Z2Why, string> = { dns: 'Имя не нашлось в DNS', ip: 'Адрес недоступен — обход тут не поможет', dpi: 'Соединение оборвалось или зависло — похоже на блокировку' }
+const SKIP: Record<string, (it: Z2Item) => string> = {
+  blob: (it) => `Пропущена: нет блоба ${it.detail}`,
+  start: (it) => `Пропущена: nfqws2 не принял стратегию${it.detail ? ` (${it.detail})` : ''}`,
+  died: () => 'Пропущена: nfqws2 завершился во время проверки',
+}
+
 function Results({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh: () => Promise<void> }) {
-  const keys = (Object.keys(KEY_LABEL) as Z2Key[]).filter((k) => st.results[k])
+  const keys = Object.keys(st.results).sort((a, b) => keyRank(a) - keyRank(b) || a.localeCompare(b))
   const live = st.progress?.running && st.progress.kind !== 'install' ? st.progress.key : undefined
   const [key, setKey] = useState<Z2Key | undefined>(live ?? keys[0])
   useEffect(() => { if (live) setKey(live) }, [live])
@@ -213,23 +272,35 @@ function Results({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh
   }
   const clear = async () => { try { await rpc.z2Clear(k); setOk(''); await refresh() } catch (e) { setErr(msg(e)) } }
   const ctrl = res?.control?.ok ?? 0
-  const now = new Set(res?.group ? st.groups[res.group].filter((m) => m.on).map((m) => m.name) : [])
+  const now = new Set(res?.current ?? [])
   const running = !!st.progress?.running
-  const note = res ? `${date(res.at)} · адресов: ${res.urls}${res.stopped ? ' · тест остановлен' : !res.done ? ' · идёт тест' : ''}` : undefined
+  const tested = res ? res.items.filter((x) => !x.probe).length : 0
+  const extras = res ? [res.extra?.ipid ? 'ip_id=zero' : '', res.extra?.gv ? `gVideo${res.extra.gv}` : '', res.extra?.base ? (res.extra.base === 'none' ? 'без основы' : `основа ${res.extra.base}`) : ''].filter(Boolean) : []
+  const note = res ? [`Проверено ${date(res.at)}`, res.mode !== 'current' ? `${tested} стратегий` : '', `${res.urls} адр.`, ...extras,
+    res.stopped ? 'тест остановлен' : !res.done ? 'идёт тест' : ''].filter(Boolean).join(' · ') : undefined
+  const all = res?.names ?? []
+  let rank = 0
   return <Block title="Результаты" note={note} actions={!running && allow ? <Btn sm kind="ghost" onClick={() => void clear()}>Очистить</Btn> : undefined}>
     <div class="sr-stack">
-      {keys.length > 1 && <Seg value={k} options={keys.map((v) => ({ v, label: KEY_LABEL[v] }))} onChange={(v) => { setKey(v); setOpen(null) }} />}
+      {keys.length > 1 && <Field label="Тест">
+        <Select value={k} onChange={(e) => { setKey(e.target.value); setOpen(null) }}>
+          {keys.map((v) => <option key={v} value={v}>{keyLabel(v)}</option>)}
+        </Select>
+      </Field>}
       {ok && <p class="sr-state ok" role="status">{ok}</p>}
       {err && <p class="sr-state bad" role="alert">{err}</p>}
-      {!res ? <Spin /> : <div class="sr-z2-list" role="list">
-        {res.control && <ResultRow plain name="Без zapret2" hint="Контрольный замер" ok={res.control.ok} total={res.control.total} tone="idle" fails={res.control.fail} open={open === '\0'} onToggle={() => setOpen(open === '\0' ? null : '\0')} />}
+      {res?.notes?.map((n) => <p key={n} class="sr-callout">{n}</p>)}
+      {!res ? <Spin /> : <div class="sr-z2-list" role="list" aria-label="Стратегии по числу открывшихся сайтов">
+        {res.control && <ResultRow plain name="Без обхода" hint="Контрольный замер: те же адреса без zapret2" ok={res.control.ok} total={res.control.total} tone="idle"
+          fails={res.control.fail} why={res.control.why} names={all} open={open === '\0'} onToggle={() => setOpen(open === '\0' ? null : '\0')} />}
         {res.items.map((it) => {
           const tone = it.error ? 'bad' : it.ok === it.total ? 'ok' : it.ok > ctrl || it.probe ? 'warn' : 'bad'
-          const hint = it.error === 'blob' ? `Пропущена: в конфиге нет блоба ${it.detail}` : it.error === 'start' ? 'Пропущена: zapret2 не запустился с ней'
-            : it.error ? 'Пропущена: конфиг не записался' : undefined
-          return <ResultRow key={it.name} name={it.name} hint={hint} ok={it.ok} total={it.total} tone={tone} fails={it.error ? [] : it.fail} why={it.why} error={!!it.error}
-            now={!it.probe && now.has(it.name) && it.source !== 'custom'} tag={it.source === 'catalog' ? 'набор' : it.source === 'custom' ? 'своя' : undefined} open={open === it.name} onToggle={() => setOpen(open === it.name ? null : it.name)}
-            action={!it.probe && !it.error && res.done && allow ? <Btn sm disabled={!!busy || running} onClick={() => void apply(it)}>{busy === it.name ? <Spin /> : null}Применить</Btn> : undefined} />
+          const n = it.error || it.probe ? undefined : ++rank
+          return <ResultRow key={it.name} rank={n} best={n === 1} name={it.name} tags={it.tags} hint={it.error ? SKIP[it.error]?.(it) : undefined} ok={it.ok} total={it.total} tone={tone}
+            fails={it.error ? [] : it.fail} why={it.why} names={it.probe ? it.names ?? [] : all} error={!!it.error}
+            now={!it.probe && now.has(it.name) && (it.source === 'config' || it.source === 'catalog')} tag={it.source ? SOURCE[it.source] : undefined}
+            open={open === it.name} onToggle={() => setOpen(open === it.name ? null : it.name)}
+            action={!it.probe && !it.error && res.done && allow && res.mode !== 'current' ? <Btn sm disabled={!!busy || running} onClick={() => void apply(it)}>{busy === it.name ? <Spin /> : null}Применить</Btn> : undefined} />
         })}
         {!res.items.length && <p class="sr-block-note">Стратегии ещё не проверены</p>}
       </div>}
@@ -237,21 +308,32 @@ function Results({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh
   </Block>
 }
 
-function ResultRow({ name, hint, ok, total, tone, fails, why, open, onToggle, action, now, error, tag, plain }: {
-  name: string; hint?: string; ok: number; total: number; tone: 'ok' | 'warn' | 'bad' | 'idle'; fails: string[]; why?: Record<string, string>
-  open: boolean; onToggle: () => void; action?: ComponentChildren; now?: boolean; error?: boolean; tag?: string; plain?: boolean
+function Chips({ title, hosts, why }: { title: string; hosts: string[]; why?: Record<string, Z2Why> }) {
+  if (!hosts.length) return null
+  return <div class="sr-z2-chipset">
+    <span class="sr-small sr-sec">{title} · {hosts.length}</span>
+    <div class="sr-chips">{hosts.map((h) => { const w = why?.[h]; return <span key={h} class={`sr-chip${w ? ` sr-z2-why-${w}` : ''}`} title={w ? WHY_TITLE[w] : undefined}>{h}{w ? <span class="sr-muted"> · {WHY[w]}</span> : null}</span> })}</div>
+  </div>
+}
+
+function ResultRow({ name, hint, ok, total, tone, fails, why, names, open, onToggle, action, now, error, tag, tags, plain, rank, best }: {
+  name: string; hint?: string; ok: number; total: number; tone: 'ok' | 'warn' | 'bad' | 'idle'; fails: string[]; why?: Record<string, Z2Why>; names: string[]
+  open: boolean; onToggle: () => void; action?: ComponentChildren; now?: boolean; error?: boolean; tag?: string; tags?: string; plain?: boolean; rank?: number; best?: boolean
 }) {
   const share = total ? ok / total : 0
-  return <div class={`sr-z2-row${open ? ' is-open' : ''}`} role="listitem">
-    <button type="button" class="sr-z2-head" aria-expanded={fails.length ? open : undefined} disabled={!fails.length} onClick={onToggle}>
-      <span class="sr-z2-name"><span class={plain ? 'sr-z2-plain' : 'sr-mono'}>{name}</span>{now && <span class="sr-z2-tag">сейчас</span>}{tag && <span class="sr-z2-tag muted" title={tag === 'набор' ? 'Из набора Zapret Manager: в конфиге zapret2 её нет, при применении добавится' : undefined}>{tag}</span>}{hint && <small>{hint}</small>}</span>
+  const failed = new Set(fails), opened = names.filter((h) => !failed.has(h))
+  const can = !error && (fails.length > 0 || opened.length > 0)
+  return <div class={`sr-z2-row${open ? ' is-open' : ''}${plain ? ' is-ctrl' : ''}`} role="listitem">
+    <button type="button" class="sr-z2-head" aria-expanded={can ? open : undefined} disabled={!can} onClick={onToggle}>
+      <span class="sr-z2-rank" aria-hidden="true">{rank ?? ''}</span>
+      <span class="sr-z2-name"><span class={plain ? 'sr-z2-plain' : 'sr-mono'}>{name}</span>{best && <span class="sr-z2-tag">лучшая</span>}{now && <span class="sr-z2-tag">сейчас</span>}{tag && <span class="sr-z2-tag muted" title={tag === 'набор ZM' ? 'Из набора Zapret Manager для zapret2: в конфиге её нет, при применении добавится' : undefined}>{tag}</span>}{tags && <small class="sr-mono">в стратегии: {tags}</small>}{hint && <small>{hint}</small>}</span>
       {!error && <span class="sr-z2-meter" aria-hidden="true"><span class={tone} style={{ width: `${Math.round(share * 100)}%` }} /></span>}
       <span class="sr-z2-score">{error ? '—' : `${ok} / ${total}`}</span>
     </button>
     {action && <div class="sr-z2-act">{action}</div>}
-    {open && fails.length > 0 && <div class="sr-z2-fails">
-      <span class="sr-small sr-sec">Не открылись:</span>
-      <div class="sr-chips">{fails.map((h) => <span key={h} class="sr-chip" title={why?.[h] === 'dns' ? 'Имя не нашлось в DNS' : why?.[h] === 'ip' ? 'Адрес недоступен — обход тут не поможет' : undefined}>{h}{why?.[h] ? <span class="sr-muted"> · {why[h] === 'dns' ? 'DNS' : 'адрес'}</span> : null}</span>)}</div>
+    {open && can && <div class="sr-z2-fails">
+      <Chips title="Не открылись" hosts={fails} why={why} />
+      <Chips title="Открылись" hosts={opened} />
     </div>}
   </div>
 }
@@ -268,11 +350,11 @@ function Auto({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh: (
     setBusy(true); setErr(''); setOk('')
     try { await run(); setOk(done); await refresh() } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
   }
-  const save = () => void act(() => rpc.z2Auto({ time, mode, youtube: mode === 'main' && yt, nochange }), time ? `Автоподбор каждый день в ${time}` : 'Автоподбор выключен')
+  const save = () => void act(() => rpc.z2Auto({ time, mode, youtube: mode !== 'youtube' && yt, nochange }), time ? `Автоподбор каждый день в ${time}` : 'Автоподбор выключен')
   const pick = own ? 'own' : time || 'off'
   const off = !allow || busy
   const last = [a.last_main, a.last_youtube].filter((e): e is Z2LogEntry => !!e)
-  return <Block title="Автоподбор по расписанию" note="Провайдеры меняют фильтры. Раз в сутки роутер перебирает стратегии и ставит новую, только если она открывает заметно больше: на 5 %, но не меньше чем на 2 сайта.">
+  return <Block title="Автоподбор по расписанию" note="Провайдеры меняют фильтры. Раз в сутки роутер перебирает стратегии так же изолированно, как тест, и ставит новую, только если она открывает заметно больше текущей: на 5 %, но не меньше чем на 2 сайта.">
     <div class="sr-stack">
       <div class="sr-z2-auto">
         <Field label="Когда">
@@ -286,10 +368,14 @@ function Auto({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh: (
           </Select>
         </Field>
         {own && <Field label="Время"><input type="time" class="sr-mono" disabled={off} value={time} onInput={(e) => setTime(e.currentTarget.value)} /></Field>}
-        <Group label="Что подбирать"><Seg value={mode} disabled={off} onChange={setMode} options={[{ v: 'main', label: 'Основная' }, { v: 'youtube', label: 'Только YouTube' }]} /></Group>
+        <Field label="Что подбирать">
+          <Select value={mode} disabled={off} onChange={(e) => setMode(e.target.value as Z2AutoMode)}>
+            {AUTO_MODES.map((m) => <option key={m.v} value={m.v}>{m.label}</option>)}
+          </Select>
+        </Field>
       </div>
       <div>
-        <Row label="Подбирать и стратегию для YouTube" hint="После основной — отдельно на адресах YouTube"><Switch label="Подбирать и стратегию для YouTube" on={mode === 'main' && yt} disabled={off || mode !== 'main'} onChange={setYt} /></Row>
+        <Row label="Подбирать и стратегию для YouTube" hint="После основной — отдельно на адресах YouTube"><Switch label="Подбирать и стратегию для YouTube" on={mode !== 'youtube' && yt} disabled={off || mode === 'youtube'} onChange={setYt} /></Row>
         <Row label="Не менять стратегию" hint="Автоподбор ничего не трогает, пока включено"><Switch label="Не менять стратегию" on={nochange} disabled={off} onChange={setNochange} /></Row>
       </div>
       <div class="sr-z2-actions">
