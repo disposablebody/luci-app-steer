@@ -903,14 +903,13 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-pwa .sr-block > :not(.sr-block-head) + :not(.sr-block-head) { margin-top: 8px; }
 .sr .sr-pwa .sr-block > .sr-more-row, .sr .sr-pwa .sr-block > :not(.sr-block-head):empty { background: none; }
 /* Строки группы: одинаковые поля и линия сверху; у первой строки линию срезает overflow группы */
-.sr .sr-pwa .sr-block :is(.sr-row, .sr-field, .sr-kv, .sr-check, .sr-plugin, .sr-tile, .sr-details, .sr-rc-metrics, .sr-seg.full, .sr-chips) {
+.sr .sr-pwa .sr-block :is(.sr-row, .sr-field, .sr-kv, .sr-check, .sr-plugin, .sr-tile, .sr-details, .sr-rc-metrics, .sr-chips) {
   padding: var(--sr-m-row); box-shadow: 0 -1px 0 var(--an-glass-border); }
 .sr .sr-pwa .sr-block :is(.sr-form, .sr-grid, .sr-plugins, .sr-stack) { display: block; gap: 0; padding: 0; }
 .sr .sr-pwa .sr-block > div:has(> .sr-btn):not(.sr-block-head) { display: flex; flex-wrap: wrap; gap: 8px; padding: var(--sr-m-row); }
 .sr .sr-pwa .sr-row { min-height: 52px; box-sizing: border-box; align-items: center; }
 .sr .sr-pwa .sr-kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; box-sizing: border-box; font-size: 15px; }
 .sr .sr-pwa .sr-kv b { font-weight: 400; color: var(--an-text-secondary); }
-.sr .sr-pwa .sr-seg.full { margin: 0; border-radius: 0; }
 
 /* Подключения и правила: строки, а не плитки */
 .sr .sr-pwa .sr-block .sr-tile { margin: 0; border: 0; border-radius: 0; background: none; }
@@ -967,3 +966,18 @@ button.sr-svc:disabled { cursor: default; }
 /* Шапка PWA всегда у верхнего края: fixed, а не sticky — у корня панели overflow: hidden, sticky в нём не держится */
 .sr .sr-pwa { overflow: visible; padding-top: calc(56px + env(safe-area-inset-top)); }
 .sr .sr-pwa > .sr-appbar { position: fixed; top: 0; left: 0; right: 0; }
+
+/* Сегменты в PWA: тихая дорожка в тон группы, выбранный пункт — ступень поверхности (без тёмной коробки) */
+.sr .sr-pwa .sr-seg { padding: 3px; gap: 2px; border: 0; box-shadow: none; border-radius: 10px;
+  background: color-mix(in srgb, var(--an-text) 7%, transparent); }
+.sr .sr-pwa .sr-seg button { min-height: 36px; border-radius: 8px; }
+.sr .sr-pwa .sr-seg-thumb { border-radius: 8px; background: var(--an-surface-card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--an-glass-border); }
+.sr .sr-pwa .sr-seg:not(.has-thumb) button[aria-pressed=true] { background: var(--an-surface-card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.sr .sr-pwa .sr-block > .sr-seg.full { width: calc(100% - 2 * var(--sr-m-pad)); }
+
+/* Плашка «Изменено» в PWA: текст сверху, две равные кнопки снизу */
+.sr .sr-pwa .sr-changes { flex-wrap: wrap; gap: 8px; padding: 12px; width: calc(100vw - 24px); box-sizing: border-box; }
+.sr .sr-pwa .sr-changes > div:first-child { flex: 1 0 100%; }
+.sr .sr-pwa .sr-changes-text { white-space: nowrap; font-size: 15px; font-weight: 500; }
+.sr .sr-pwa .sr-changes > .sr-btn { flex: 1 1 0; min-width: 0; min-height: 44px; justify-content: center; }
+.sr .sr-pwa .sr-changes > .sr-btn.primary { flex-grow: 2; }
