@@ -88,7 +88,10 @@ export class RpcError extends Error {
 
 export type Bridge = Record<string, (args?: Record<string, unknown>) => Promise<unknown>>
 let bridge: Bridge | null = null
-export function setBridge(b: Bridge) { bridge = b }
+let remote = false
+/** remoteMode — панель открыта снаружи через ноду: управление удалённым доступом скрыто. */
+export function setBridge(b: Bridge, remoteMode = false) { bridge = b; remote = remoteMode }
+export const isRemote = () => remote
 
 async function call<T>(method: string, args?: Record<string, unknown>, keep?: (r: Record<string, unknown>) => boolean): Promise<T> {
   const fn = bridge?.[method]
@@ -191,6 +194,15 @@ export const rpc = {
   z2Install: () => call<{}>('zapret2_install'),
   z2Clear: (key?: Z2Key) => call<{}>('zapret2_clear', key ? { key } : {}),
   z2Access: () => call<{ access: boolean }>('write_access', { method: 'zapret2_test' }),
+  /* Удалённый доступ через ноду xsteer (бэкенд steer_ui.remote): только из домашней сети. */
+  remoteStatus: () => call<RemoteStatus>('remote_status'),
+  remoteSet: (a: { enabled?: boolean; label?: string; host?: string; profile?: string }) => call<RemoteStatus>('remote_set', a),
+  remotePair: () => call<RemotePairStart>('remote_pair'),
+  remoteConfirm: (a: { id: string; sas: string; role: RemoteRole; days: number; name?: string }) => call<{ device: { id: string; name: string; role: RemoteRole; expires: number } }>('remote_confirm', a),
+  remoteCancel: (id: string) => call<{}>('remote_cancel', { id }),
+  remoteRevoke: (id: string) => call<{}>('remote_revoke', { id }),
+  remoteJournal: (limit?: number) => call<{ rows: RemoteJournalRow[] }>('remote_journal', limit ? { limit } : {}),
+  remoteAccess: () => call<{ access: boolean }>('write_access', { method: 'remote_set' }),
   pluginJob: (job: string) => call<{ state: 'running' | 'done' | 'failed'; phase?: CorePhase; log_tail?: string; version?: string; code?: string; message?: string; detail?: string; action?: string; plugin_code?: string; updated?: { id: string; old?: string; version: string }[] }>('plugin_job', { job }, (r) => r.state === 'failed'),
 }
 
@@ -290,3 +302,14 @@ export interface Z2Results {
   key: Z2Key; mode: Z2Key; target: Z2Target | null; group: Z2Group; at: number; urls: number; done: boolean; stopped: boolean
   control: { ok: number; total: number; fail: string[] } | null; items: Z2Item[]; current: string[]
 }
+
+export type RemoteRole = 'view' | 'full'
+export interface RemoteDevice { id: string; name: string; role: RemoteRole; created?: number; expires: number; expired: boolean; online: { since: number; last: number } | null }
+export interface RemotePairing { id: string; expires: number; pending: { sas: string; at: number; name: string } | null }
+export interface RemotePairStart { id: string; token: string; url: string; expires: number }
+export interface RemoteStatus {
+  enabled: boolean; label: string; host: string; profile: string; profiles: string[]; fingerprint: string
+  link: { state: 'up' | 'down' | 'connecting' | 'unsupported' | 'disabled'; since: number; error: string }
+  devices: RemoteDevice[]; pairings: RemotePairing[]
+}
+export interface RemoteJournalRow { t: number; ev: string; dev: string; name: string; m: string; ok: boolean | null; note: string }

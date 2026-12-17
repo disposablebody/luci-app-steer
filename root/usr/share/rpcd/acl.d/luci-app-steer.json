@@ -31,7 +31,9 @@
           "dns_map",
           "awg_options",
           "zapret2_status",
-          "zapret2_results"
+          "zapret2_results",
+          "remote_status",
+          "remote_journal"
         ]
       }
     },
@@ -73,7 +75,12 @@
           "zapret2_apply",
           "zapret2_auto",
           "zapret2_install",
-          "zapret2_clear"
+          "zapret2_clear",
+          "remote_set",
+          "remote_pair",
+          "remote_confirm",
+          "remote_cancel",
+          "remote_revoke"
         ]
       }
     }
