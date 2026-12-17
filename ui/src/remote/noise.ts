@@ -45,9 +45,9 @@ async function aesKey(raw: Uint8Array, usage: KeyUsage[]): Promise<CryptoKey> {
 
 export interface StaticKey { priv: CryptoKey; pub: Bytes }
 
-/** Новый неизвлекаемый ключ X25519. */
-export async function generateKey(): Promise<StaticKey> {
-  const k = await subtle().generateKey({ name: 'X25519' }, false, ['deriveBits']) as CryptoKeyPair
+/** Новый ключ X25519. Извлекаемый — только когда браузер не умеет хранить CryptoKey (см. store.ts). */
+export async function generateKey(extractable = false): Promise<StaticKey> {
+  const k = await subtle().generateKey({ name: 'X25519' }, extractable, ['deriveBits']) as CryptoKeyPair
   return { priv: k.privateKey, pub: new Uint8Array(await subtle().exportKey('raw', k.publicKey)) }
 }
 /** Ключ из сырых 32 байт — только для проверочных векторов. */

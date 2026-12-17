@@ -5,7 +5,7 @@ import type { Pwa } from '../shell'
 import { Logo } from '../ui/Logo'
 import { connect, pair, parseCode, RemoteError, bridge, type Device, type Link, type Pairing } from './client'
 import { generateKey } from './noise'
-import { devices } from './store'
+import { devices, keyMode } from './store'
 
 /* SteerUI снаружи — PWA на имени входа нод (remote.steerui.click).
  *
@@ -222,7 +222,8 @@ function Request({ code, done, fail }: { code: Pairing; done: (d: Device) => voi
     setSent(true)
     try {
       setStep('Создаю ключ устройства…')
-      const key = await generateKey()
+      // Проверить хранилище ДО заявки: после «Разрешить» терять ключ уже нельзя.
+      const key = await generateKey(await keyMode() === 'bytes')
       setStep('Отправляю заявку роутеру…')
       // Вход — та нода, что отдала страницу (по http — только локальная проверка).
       const host = location.protocol === 'http:' ? `ws://${location.host}/r/ws` : code.host || location.host
