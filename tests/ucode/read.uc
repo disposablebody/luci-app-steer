@@ -1,10 +1,11 @@
 'use strict';
 import * as fs from 'fs';
 import {methods as m,p,base,save,spec,manifest} from './fixture.uc';
-import {opkg_state} from 'steer_ui.read';
+import {opkg_state,bootstrap_mode} from 'steer_ui.read';
 const db='Package: libc\nStatus: install ok installed\n';
 assert(opkg_state(db)===false && opkg_state(db+'\nPackage: x\nProvides: splify2\nStatus: install ok installed\n')===true && opkg_state('')===null);
-assert(m.state().mode=='no_source'); save(base+'/spec.json','{}'); assert(m.state().mode=='no_source'); fs.unlink(base+'/spec.json');
+// Демон работает, а спеки нет: свежая установка — панель сразу пишет первую спеку.
+assert(m.state().mode=='write' && m.state().rev=='absent'); save(base+'/spec.json','{}'); assert(m.state().mode=='no_source'); fs.unlink(base+'/spec.json');
 save(spec,'{"version":2,"lists":{"one":{"srs":["lists/core/a.srs"]}}}');
 let s=m.state(); assert(s.mode=='write' && s.spec.version==2 && length(s.rev)==71 && s.plugins.tgws=='1.0' && join(',',s.kinds)=='direct,warp',s);
 p.packages=()=>({installed:true}); assert(m.state().mode=='readonly_splify2'); p.packages=()=>({installed:null}); assert(m.state().mode=='readonly_unverified'); p.packages=()=>({installed:false});
@@ -27,4 +28,9 @@ for (let action in ['stop','start','restart']) assert(m.engine({action}).ok && t
 assert(!m.engine({action:'disable'}).ok);
 save(base+'/reject-reload','on'); assert(m.plugin_set({id:'tgws',settings:{pick:false}}).code=='apply' && m.plugin_get({id:'tgws'}).settings.pick===true);
 fs.unlink(base+'/reject-reload'); save(base+'/lost-reload','on'); assert(m.plugin_set({id:'tgws',settings:{pick:false}}).code=='unknown' && m.state().mode=='readonly_unverified');
+// Каталога настроек нет (rm -rf /etc/steer): панель создаёт его сама, а не просит команд в терминале.
+const gone=base+'/gone-etc/steer'; fs.mkdir(base+'/gone-etc');
+const bm=bootstrap_mode({...p,base:gone,trustedBase:()=>fs.lstat(gone)?.type=='directory',ctl:()=>({code:0,spec_path:gone+'/spec.json'}),
+    engine:()=>0,offline:()=>false,packages:()=>({installed:false}),objects:()=>[],residue:()=>false});
+assert(fs.lstat(gone)?.type=='directory' && (fs.lstat(gone).mode & 511)==493 && bm[0]=='write',bm);
 print('RPC read, catalog refresh, WARP, plugins, engine: OK\n');

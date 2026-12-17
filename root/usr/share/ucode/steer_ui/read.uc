@@ -35,8 +35,17 @@ export function coexist(p) {
 export const untrusted='Каталог /etc/steer принадлежит не root или открыт на запись другим — панель в него не пишет. Так бывает после пакетов steer 2.3.0–2.4.0 для apk: chown root:root /etc/steer и файлы в нём.';
 // Only first apply may write without a real source; other RPC mutations still use mode().
 export const absent='absent', emptySpec={version:2};
+// Демон работает, но спеки нет ни под одним именем: свежая установка steer или удалённый /etc/steer.
+// Он отвечает путём по умолчанию — первую спеку можно положить и перезапустить его от неё.
+export function idle_daemon(p) {
+    if (fs.lstat(p.base+'/spec.json') || fs.lstat(p.base+'/spec.yaml')) return false;
+    const v=p.ctl('version');
+    return !!v && v.code===0 && !v.error && index([p.base+'/spec.json',p.base+'/spec.yaml'],v.spec_path)>=0;
+};
 export function bootstrap_mode(p) {
     if (fs.stat(p.cli)?.type!='file' || !fs.access(p.cli,'x')) return ['no_core','Клиент Steer не установлен или не исполняется.'];
+    // Каталога настроек нет совсем (например, после rm -rf /etc/steer) — создаём его сами: root, 0755.
+    if (!fs.lstat(p.base) && fs.lstat(replace(p.base,/\/[^\/]+\/?$/,'') || '/')?.type=='directory') { fs.mkdir(p.base); fs.chmod(p.base,493); }
     const entries=p.trustedBase() ? fs.lsdir(p.base) : null;
     if (!entries) return ['readonly_unverified',untrusted];
     if (index(entries,'.steer-ui-pending')>=0) return ['readonly_unverified','Предыдущая запись не завершена. Проверьте .steer-ui-pending.'];
@@ -46,7 +55,7 @@ export function bootstrap_mode(p) {
     }
     const shared=coexist(p); if (shared) return shared;
     if (index(entries,'spec.yaml')>=0) return ['conflict','Файл spec.yaml уже существует.'];
-    if (p.engine('running')!==1 || !p.offline()) return ['no_source','Для создания spec.yaml служба Steer должна быть остановлена, а сокет недоступен.'];
+    if ((p.engine('running')!==1 || !p.offline()) && !idle_daemon(p)) return ['no_source','Для создания spec.yaml служба Steer должна быть остановлена, а сокет недоступен.'];
     return ['write'];
 };
 export function source(p) {

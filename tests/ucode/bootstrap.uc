@@ -10,6 +10,7 @@ function blocked(mode) {
 }
 // Observe the persistence barriers without flushing unrelated host filesystems.
 p.sync=()=>!!fs.lstat(marker);
+let r0;
 function stopped() { return p.engine('running')===1 && p.engine('enabled')===1; }
 save(base+'/stopped','yes'); save(base+'/disabled','yes');
 const s=m.state(); assert(s.mode=='write' && s.rev=='absent' && s.spec.version===2 && length(keys(s.spec))===1,s);
@@ -22,7 +23,18 @@ p.packages=()=>({installed:true}); blocked('readonly_splify2'); p.packages=()=>(
 p.objects=()=>null; blocked('readonly_unverified'); p.objects=()=>[];
 save(marker,'pending'); blocked('readonly_unverified'); fs.unlink(marker);
 fs.chmod(base,511); blocked('readonly_unverified'); fs.chmod(base,448);
-fs.unlink(base+'/stopped'); blocked('no_source'); save(base+'/stopped','yes');
+// Демон работает без спеки (свежая установка, удалённый /etc/steer): запись разрешена, служба перезапускается.
+fs.unlink(base+'/stopped'); assert(m.state().mode=='write' && m.state().rev=='absent');
+save(base+'/reject-check','yes'); r0=apply(); assert(r0.code=='check' && !fs.lstat(spec) && !fs.lstat(marker) && !fs.lstat(log) && p.engine('running')===0,r0); fs.unlink(base+'/reject-check');
+r0=apply(true); assert(r0.ok && r0.rev==p.rev() && fs.readfile(log)=='enable\nrestart\n' && p.engine('running')===0 && m.state().mode=='write',r0);
+fs.unlink(spec); fs.unlink(log);
+// Демон не подтвердил новый путь — спека убирается, демон снова работает как был, служба не выключается.
+const ctl0=p.ctl; p.ctl=(cmd,args,input,seconds)=>{ const v=ctl0(cmd,args,input,seconds); return cmd=='version' && v && fs.lstat(spec) ? {...v,spec_path:base+'/other'} : v; };
+r0=apply(true); p.ctl=ctl0;
+assert(r0.code=='apply' && !fs.lstat(spec) && !fs.lstat(marker) && p.engine('running')===0 && fs.readfile(log)=='enable\nrestart\nrestart\n',r0);
+fs.unlink(log);
+// Каталога настроек нет совсем — панель создаёт его сама.
+save(base+'/stopped','yes'); save(base+'/disabled','yes');
 assert(!fs.lstat(log));
 // A package may already be enabled even though there was no spec at boot.
 fs.unlink(base+'/disabled'); save(base+'/reject-check','yes'); let r=apply();

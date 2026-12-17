@@ -54,7 +54,8 @@ export function takeover_scan(p) {
     else if (json) push(items,{id:'spec_json',fix:true,text:yaml ? 'Рядом с spec.yaml лежит чужой spec.json — он уйдёт в резервную копию, steer будет работать от spec.yaml.' : 'Steer настроен чужим spec.json — он станет spec.yaml (тот же JSON, это допустимый YAML), оригинал уйдёт в резервную копию.'});
     if (fs.lstat(p.base+'/.steer-ui-pending')) push(items,{id:'pending',fix:false,text:'Предыдущая запись панели не завершена (.steer-ui-pending). Её перехват не трогает: откройте панель ещё раз — она доведёт или откатит запись сама.'});
     const v=p.ctl('version');
-    if (v && v.code===0 && v.spec_path && v.spec_path!=p.base+'/spec.yaml') push(items,{id:'daemon',fix:true,text:'Демон steer работает от '+v.spec_path+' — он будет перезапущен от '+p.base+'/spec.yaml.'});
+    // Без спеки демон отвечает путём по умолчанию spec.json — это свежая установка, её панель берёт сама.
+    if (v && v.code===0 && v.spec_path && v.spec_path!=p.base+'/spec.yaml' && (json || yaml)) push(items,{id:'daemon',fix:true,text:'Демон steer работает от '+v.spec_path+' — он будет перезапущен от '+p.base+'/spec.yaml.'});
     const s=source(p), m=mode(p,s);
     const fixable=filter(items,i=>i.fix);
     return {ok:true,mode:m[0],reason:m[1] ?? null,items:items,can:length(fixable)>0};

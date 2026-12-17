@@ -8,7 +8,7 @@ import {commit_drafts} from 'steer_ui.drafts';
 import {patch_nodes} from 'steer_ui.node_settings';
 import {sub_store,sub_refs,record,stage_store,rejection} from 'steer_ui.subs';
 import {active_job} from 'steer_ui.plugin_jobs';
-import {absent,emptySpec,bootstrap_mode,coexist,mode,source,untrusted} from 'steer_ui.read';
+import {absent,emptySpec,bootstrap_mode,coexist,idle_daemon,mode,source,untrusted} from 'steer_ui.read';
 
 // Preserve original numeric tokens, including uint64/decimals outside VM precision.
 const token = /"([^"\\]|\\.)*"|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/g;
@@ -99,24 +99,27 @@ function bootstrap_gate(p) {
     const m=bootstrap_mode(p);
     return m[0]=='write' ? null : m[0]=='conflict' ? conflict(p) : error('readonly',m[1]);
 }
-function start_bootstrap(p,dst) {
-    for (let action in ['enable','start'])
+function start_bootstrap(p,dst,restart) {
+    // Демон, работавший без спеки, перезапускается: он берёт только что положенную spec.yaml.
+    for (let action in ['enable',restart ? 'restart' : 'start'])
         if (p.engine(action)!==0) return error('apply','Не выполнена команда службы steer '+action+'.');
     const until=time()+15;
+    let other=null;
     while (time()<until) {
         const v=p.ctl('version',[],null,1);
-        if (v) return v.code===0 && !v.error && v.spec_path===dst ? null : error('apply','Демон не подтвердил путь '+dst+'.');
+        if (v && v.code===0 && !v.error && v.spec_path===dst) return null;
+        if (v) other=v;
         sleep(250);
     }
-    return error('apply','Сокет Steer не ответил за 15 секунд.');
+    return other ? error('apply','Демон не подтвердил путь '+dst+'.') : error('apply','Сокет Steer не ответил за 15 секунд.');
 }
 // Caller holds the regular apply lock. Keep the staging hard link as evidence of
 // ownership: a journal written before publication is NOT proof we created dst.
 function bootstrap(p,tx,s,checkFile) {
-    const check=p.checkOffline(checkFile), denied=bootstrap_gate(p);
+    const idle=idle_daemon(p), check=p.checkOffline(checkFile), denied=bootstrap_gate(p);
     if (denied) return denied;
     let result=check.code===0 ? null : error('check',check.text || 'Не выполнена автономная проверка.');
-    if (result && p.engine('enabled')===1) return result; // already stopped and disabled
+    if (result && (idle || p.engine('enabled')===1)) return result; // already stopped and disabled, or someone else's idle daemon
     const rev=p.sha(s.tmp), marker=p.base+'/.steer-ui-pending', journal=tx.scratch(p.base);
     s.bootstrap=true;
     if (!rev || !put(journal,sprintf('%J',tx.rows)) || !p.createLink(journal,marker)) die('io');
@@ -133,7 +136,7 @@ function bootstrap(p,tx,s,checkFile) {
                 s.installed=true;
                 for (let row in tx.rows) if (row!==s) tx.install(row);
                 starting=true;
-                result=start_bootstrap(p,s.dst) ?? {ok:true,rev};
+                result=start_bootstrap(p,s.dst,idle) ?? {ok:true,rev};
             }
         }
     } catch (e) { result=error('io'); }
@@ -141,12 +144,14 @@ function bootstrap(p,tx,s,checkFile) {
     if (s.installed && !ours()) return error('unknown');
     if (!result.ok) {
         // A conflict belongs to another writer: never stop/disable their service.
-        if (starting || result.code=='check') {
+        if (!idle && (starting || result.code=='check')) {
             if (starting) p.engine('stop');
             p.engine('disable');
             if (p.engine('running')!==1 || p.engine('enabled')!==1) return error('unknown');
         }
         if ((s.installed && !ours()) || !tx.undo()) return error('unknown');
+        // Демон работал без спеки до нас — после отката он снова такой же.
+        if (idle && starting) p.engine('restart');
     }
     // Persist the terminal state (including rc.d links) before retiring the journal.
     return p.sync() && fs.unlink(marker) ? result : error('unknown');
