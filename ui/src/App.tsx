@@ -103,10 +103,11 @@ export default function App() {
           ))}
         </nav>
         <div class="sr-rail-foot">
-          <Updates />
+          {!pwa && <Updates />}
           <div class="sr-links">
             <a class="sr-nav-item" href="https://t.me/ssplify" target="_blank" rel="noopener noreferrer"><Icon name="chat" size={18} />Чат в Telegram</a>
             <a class="sr-nav-item" href="https://pay.cloudtips.ru/p/fb925110" target="_blank" rel="noopener noreferrer"><Icon name="heart" size={18} />Поддержать проект</a>
+            {pwa && <button type="button" class="sr-nav-item" onClick={() => { setDrawer(false); window.dispatchEvent(new Event('steer:check-updates')) }}><Icon name="refresh" size={18} />Проверить обновления</button>}
             {pwa && <button type="button" class="sr-nav-item" onClick={pwa.logout}><Icon name="power" size={18} />Выйти</button>}
           </div>
           {/* Версия ядра уже в шапке рядом с логотипом. Здесь только лампа состояния. */}
@@ -119,6 +120,7 @@ export default function App() {
 
       <main class="sr-main">
         {!pwa && <MobileHint />}
+        {pwa && <div class="sr-pwa-updates"><Updates /></div>}
         {st.state && st.state.mode !== 'write' && st.state.mode !== 'migrate_zm' && !noCore && (
           <div class="sr-callout" style={{ marginBottom: 16 }}>
             <b>Только просмотр.</b> {READONLY[st.state.mode] ?? ''} {st.state.reasons.join(' ')}
