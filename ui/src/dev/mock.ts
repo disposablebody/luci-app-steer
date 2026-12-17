@@ -35,9 +35,11 @@ const zmParam = new URLSearchParams(location.search).get('zm')
 let zmPending = !!zmParam
 let coreInstalled = !fresh
 const v25 = new URLSearchParams(location.search).get('core') !== '2.4'
-const v27 = new URLSearchParams(location.search).get('core') === '2.7'
+/* ?core=2.7.5 — ядро с удалённым доступом (по умолчанию раздел «Удалённый доступ» просит обновить steer). */
+const v275 = new URLSearchParams(location.search).get('core') === '2.7.5'
+const v27 = new URLSearchParams(location.search).get('core') === '2.7' || v275
 const v26 = new URLSearchParams(location.search).get('core') === '2.6'
-const coreVersion = fresh ? '2.4.1' : v27 ? '2.7.0' : v26 ? '2.6.0' : v25 ? '2.5.0' : '2.3.1'
+const coreVersion = fresh ? '2.4.1' : v275 ? '2.7.5' : v27 ? '2.7.0' : v26 ? '2.6.0' : v25 ? '2.5.0' : '2.3.1'
 const azProfiles = (data: unknown) => [{ kind: 'awg' }, ...(String(data).startsWith('vpn://') ?
   [{ kind: 'tunnel', protocol: 'vless' }, { kind: 'tunnel', protocol: 'shadowsocks' }] : [])]
 const azPaths = new Map<string, string>()

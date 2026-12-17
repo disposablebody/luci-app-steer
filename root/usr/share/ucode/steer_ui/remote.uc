@@ -88,7 +88,7 @@ export function set(p,a) {
         if (length(all)!=1) return fail('no_profile','Выберите профиль xsteer для связи с нодой.');
         v.profile=all[0];
     }
-    if (v.enabled && !p.remoteKey()) return fail('key','Не удалось создать ключ роутера. Обновите steer и плагин xsteer.');
+    if (v.enabled && !p.remoteKey()) return fail('key','Не удалось создать ключ роутера: нужен steer 2.7.5 или новее с плагином xsteer той же версии.');
     if (!save(p,v)) return fail('io','Не удалось сохранить настройки удалённого доступа.');
     restart(p,v);
     return status(p);

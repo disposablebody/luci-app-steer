@@ -3,6 +3,8 @@ import { rpc, RpcError, isRemote, type RemoteJournalRow, type RemotePairStart, t
 import { Block, Btn, Field, Page, Seg, State, Switch } from '../ui/kit'
 import { startTask, type TaskHandle } from '../ui/tasks'
 import { qrSvg } from '../ui/qr'
+import { useStore } from '../store'
+import { coreAtLeast } from '../model'
 
 /* Удалённый доступ: панель роутера с телефона вне дома. Браузер держит WebSocket с нодой xsteer,
  * нода пересылает шифр в служебную сессию роутера; ключи — только у устройства и роутера.
@@ -17,6 +19,15 @@ const EVENT: Record<string, string> = {
   link_up: 'Связь с нодой', link_down: 'Связь потеряна', pair_wait: 'Заявка устройства', paired: 'Доступ разрешён',
   connect: 'Подключилось', disconnect: 'Отключилось', denied: 'Отказ', revoked: 'Доступ отозван', call: 'Вызов',
 }
+/* Служебная сессия — команда steer xsteer-remote ядра и плагина xsteer. На старом ядре раздел
+ * объясняет, что обновить, и не опрашивает роутер. */
+export const REMOTE_CORE = '2.7.5'
+export function remoteUpgrade(core: string | null | undefined, xsteer: string | null | undefined): string {
+  if (!coreAtLeast(core, REMOTE_CORE)) return `Удалённый доступ работает со steer ${REMOTE_CORE} или новее${core ? `, сейчас стоит ${core}` : ''}. Обновите ядро в разделе «Настройки».`
+  if (xsteer && !coreAtLeast(xsteer, REMOTE_CORE)) return `Нужен плагин xsteer ${REMOTE_CORE} или новее, сейчас ${xsteer}. Обновите плагины в разделе «Настройки».`
+  return ''
+}
+
 const DAYS = [{ v: '7', label: 'Неделя' }, { v: '30', label: 'Месяц' }, { v: '365', label: 'Год' }]
 
 const date = (t: number) => new Date(t * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -24,6 +35,8 @@ const time = (t: number) => new Date(t * 1000).toLocaleString('ru-RU', { day: 'n
 const msg = (e: unknown) => e instanceof Error ? e.message : String(e)
 
 export default function Remote() {
+  const app = useStore().state
+  const upgrade = app ? remoteUpgrade(app.core.version, app.plugins.xsteer) : ''
   const [st, setSt] = useState<RemoteStatus | null>(null)
   const [err, setErr] = useState('')
   const [write, setWrite] = useState(false)
@@ -36,13 +49,15 @@ export default function Remote() {
     } catch (e) { setErr(msg(e)) }
   }
   useEffect(() => {
+    if (upgrade) return
     void load()
     rpc.remoteAccess().then((a) => setWrite(a.access === true), () => setWrite(false))
     const t = window.setInterval(() => void load(), pairing ? 1500 : 5000)
     return () => window.clearInterval(t)
-  }, [!!pairing])
+  }, [!!pairing, !!upgrade])
   const sub = 'Панель этого роутера с телефона вне дома — через ноду xsteer, со сквозным шифрованием'
   if (isRemote()) return <Page title="Удалённый доступ" sub={sub}><div class="sr-callout">Привязывать и отзывать устройства можно только из домашней сети.</div></Page>
+  if (upgrade) return <Page title="Удалённый доступ" sub={sub}><div class="sr-callout">{upgrade}</div></Page>
   if (!st) return <Page title="Удалённый доступ" sub={sub}>{err ? <div class="sr-callout bad">{err}</div> : <div class="sr-empty"><span class="sr-spin" /></div>}</Page>
   const online = st.devices.filter((d) => d.online)
   const pend = pairing ? st.pairings.find((p) => p.id === pairing.id) : undefined
