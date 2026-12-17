@@ -1,0 +1,6 @@
+#!/usr/bin/ucode
+'use strict';
+// Фоновые задания вкладки Zapret2: test, auto, tick (cron), install. Запускается из rpcd и cron.
+import {adapter} from 'steer_ui.platform';
+import {worker} from 'steer_ui.zapret2';
+exit(worker(adapter(),ARGV) ? 0 : 1);

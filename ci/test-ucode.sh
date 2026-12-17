@@ -6,8 +6,8 @@ args=(-L "$repo/root/usr/share/ucode")
 if [[ -n ${UCODE_MODULES:-} ]]; then args+=(-L "$UCODE_MODULES"); fi
 work=$(mktemp -d); trap 'rm -rf -- "$work"' EXIT
 export ZM_FIXTURES="$repo/tests/fixtures/zm"
-export FAKE_STEER="$repo/tests/ucode/fake-steer" FAKE_CURL="$repo/tests/ucode/fake-curl"
-for suite in read apply bootstrap zm_migrate plugins warp xsteer xssub amnezia dns_map select nodes profiles recheck subs awg core update fetch; do
+export REPO="$repo" FAKE_STEER="$repo/tests/ucode/fake-steer" FAKE_CURL="$repo/tests/ucode/fake-curl"
+for suite in read apply bootstrap zm_migrate plugins warp xsteer xssub amnezia dns_map select nodes profiles recheck subs awg core update fetch zapret2; do
     export FIX="$work/$suite"; mkdir -m700 "$FIX"
     if [[ $suite == amnezia && -n ${AMNEZIA_CLI:-} ]]; then
         python3 "$repo/tests/ucode/amnezia-links.py" "$FIX"
@@ -54,4 +54,5 @@ if [[ ${UCODE_CHECK_ENTRY:-0} == 1 ]]; then
     "$UCODE" "${args[@]}" -c -o "$tmp" "$repo/root/usr/libexec/steer-ui-update"
     "$UCODE" "${args[@]}" -c -o "$tmp" "$repo/root/usr/libexec/steer-ui-fw-sync"
     "$UCODE" "${args[@]}" -c -o "$tmp" "$repo/root/usr/libexec/steer-ui-sub-refresh"
+    "$UCODE" "${args[@]}" -c -o "$tmp" "$repo/root/usr/libexec/steer-ui-zapret2"
 fi

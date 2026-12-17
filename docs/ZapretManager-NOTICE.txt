@@ -1,0 +1,25 @@
+Вкладка Zapret2 в SteerUI: заимствования из Zapret Manager
+
+Zapret Manager
+Copyright 2026 StressOzz
+https://github.com/StressOzz/Zapret-Manager
+Licensed under the Apache License, Version 2.0
+https://www.apache.org/licenses/LICENSE-2.0
+
+Перенесено с изменениями (переложено с zapret на секции strategy zapret2,
+переписано на ucode и sh):
+
+- порядок теста стратегий и автоподбора, правило «применять, только если открылось
+  заметно больше» (5 %, не меньше 2 сайтов), замер «без zapret» и проверка текущей
+  настройки: _do_test_run_core, _za_main, _za_youtube, _za_need, test_auto_tick
+  (ZapretManager_LuCI.sh) -> usr/share/ucode/steer_ui/zapret2.uc;
+- проверка открываемости сайта curl и разбор причин отказа: _test_check_url
+  -> usr/libexec/steer-ui-zapret2-check;
+- список проверяемых сайтов и адресов YouTube: _test_prepare_urls, TEST_YT_DOMAINS;
+- подбор сборки zapret2 под архитектуру и версию OpenWrt: _z2_gh_arch_cands, _z2_gh_pick;
+- набор стратегий v1–v10, alt11, MAIN_TLS_v1, V_circular, Routerich_circular, Yt, Yv01–Yv11
+  и других из files/Zapret2/zapret2 -> usr/share/steer-ui/zapret2-strategies.json.
+
+Сайты для проверки дополняются набором dpi-checkers (hyperion-cs/dpi-checkers),
+который скачивается во время теста. Пакеты zapret2 скачиваются из выпусков
+alex0310/zapret2-openwrt и распространяются их авторами на их условиях.

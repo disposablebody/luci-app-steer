@@ -14,6 +14,8 @@ var methodArgs = {
 
 	core_status: [], core_install: [], update_status: ['force'], update_run: ['target'], awg_status: [], awg_install: [], state: [], live: [], diag: [], nodes: ['out'], explain: ['target'], dns_log: [], catalog: [],
 	node_settings: ['out'], plugin_status: [], plugin_update: ['id'], plugin_migrate: [], plugin_install: ['id'], plugin_remove: ['id'], plugin_job: ['job'], plugin_get: ['id'], warp: ['cmd', 'args'], apply: ['rev', 'patch', 'files'],
+	zapret2_status: [], zapret2_results: ['key'], zapret2_test: ['mode', 'target', 'domains', 'custom'], zapret2_stop: [], zapret2_apply: ['key', 'name', 'group'],
+	zapret2_auto: ['time', 'mode', 'youtube', 'nochange', 'run'], zapret2_install: [], zapret2_clear: ['key'],
 	plugin_set: ['id', 'settings'], select: ['group', 'member', 'auto'], subs: [], sub_set: ['path', 'every'], sub_refresh: ['path'], fetch_lists: [], engine: ['action']
 };
 
@@ -129,7 +131,7 @@ return view.extend({
 		Object.keys(methodArgs).forEach(function(method) {
 			var keys = methodArgs[method];
 			var migration = method === 'zm_migrate_apply' || method === 'zm_migrate_undo';
-			var longCall = migration || method.indexOf('amnezia_') === 0 || method.indexOf('xsteer_') === 0 || ['zm_migrate_preview', 'sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install'].indexOf(method) >= 0;
+			var longCall = migration || method.indexOf('amnezia_') === 0 || method.indexOf('xsteer_') === 0 || ['zm_migrate_preview', 'sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install', 'zapret2_apply'].indexOf(method) >= 0;
 			var call = rpc.declare({ object: 'steer-ui', method: method, params: keys, reject: true, nobatch: longCall });
 			bridge[method] = function(args) {
 				var values = keys.map(function(key) { return args && args[key]; });

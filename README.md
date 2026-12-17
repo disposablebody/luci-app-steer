@@ -90,7 +90,7 @@ node tests/bridge.mjs                         # имена и порядок а�
 
 ## Лицензия
 
-[GPL-2.0-only](LICENSE). Флаги стран в `ui/src/assets/flags` — по их [лицензии](ui/src/assets/flags/LICENSE.md).
+[GPL-2.0-only](LICENSE). Флаги стран в `ui/src/assets/flags` — по их [лицензии](ui/src/assets/flags/LICENSE.md). Логика теста стратегий и автоподбора zapret2 и набор стратегий перенесены из [Zapret Manager](https://github.com/StressOzz/Zapret-Manager) (Apache-2.0), подробности — [docs/ZapretManager-NOTICE.txt](docs/ZapretManager-NOTICE.txt).
 
 ## Поддержка
 

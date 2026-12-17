@@ -45,6 +45,9 @@ HOOK
   echo '('
   tail -n +2 "$payload/usr/libexec/steer-ui-mobile-host"
   echo ')'
+  echo '('
+  tail -n +2 "$payload/usr/libexec/steer-ui-zapret2-cron"
+  echo ')'
   tail -n +2 "$payload/usr/libexec/steer-ui-fw-zone"
 } > "$tmp/postrm"
 chmod 0755 "$tmp/postinst" "$tmp/postrm"

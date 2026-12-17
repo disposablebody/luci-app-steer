@@ -1,0 +1,39 @@
+#!/bin/sh
+# Also embedded in postrm, when the installed helper may already be gone.
+# set ЧАС МИНУТА — автоподбор zapret2 раз в сутки; remove — убрать строку.
+set -eu
+umask 077
+tab=/etc/crontabs/root
+cron=/etc/init.d/cron
+lock=/var/run/steer-ui-zapret2-cron.lock
+tag='# steer-ui-zapret2'
+line=
+case "${1:-}" in
+    set)
+        case "${2:-x}" in [0-9]|1[0-9]|2[0-3]) ;; *) exit 2 ;; esac
+        case "${3:-x}" in [0-9]|[1-5][0-9]) ;; *) exit 2 ;; esac
+        line="$3 $2 * * * /usr/libexec/steer-ui-zapret2 tick $tag" ;;
+    remove) ;;
+    *) exit 2 ;;
+esac
+exec 9>"$lock"
+flock -x 9
+if [ ! -f "$tab" ]; then
+    [ -n "$line" ] || exit 0
+    mkdir -p "${tab%/*}"
+fi
+src=$tab; [ -f "$src" ] || src=/dev/null
+# A no-op must not even normalize the last newline of someone else's crontab.
+same=$(awk -v tag="$tag" -v line="$line" 'substr($0, length($0) - length(tag) + 1) == tag { n++; if ($0 != line) d++ } END { print n + 0, d + 0 }' "$src")
+case "$line:$same" in
+    ":0 0") exit 0 ;;
+    *":1 0") [ -n "$line" ] && exit 0 ;;
+esac
+tmp=$(mktemp "${tab%/*}/.steer-ui.XXXXXX"); trap 'rm -f "$tmp"' EXIT
+awk -v tag="$tag" -v line="$line" '
+    substr($0, length($0) - length(tag) + 1) == tag { next }
+    { print }
+    END { if (line != "") print line }
+' "$src" > "$tmp"
+mv -f "$tmp" "$tab"
+if [ -x "$cron" ]; then "$cron" restart 9>&-; fi

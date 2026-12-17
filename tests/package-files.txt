@@ -10,14 +10,19 @@ usr/libexec/steer-ui-mobile-host
 usr/libexec/steer-ui-sub-cron
 usr/libexec/steer-ui-sub-refresh
 usr/libexec/steer-ui-update
+usr/libexec/steer-ui-zapret2
+usr/libexec/steer-ui-zapret2-check
+usr/libexec/steer-ui-zapret2-cron
 usr/share/luci/menu.d/luci-app-steer.json
 usr/share/rpcd/acl.d/luci-app-steer.json
 usr/share/rpcd/ucode/steer-ui.uc
 usr/share/steer-ui/JetBrainsMono-OFL.txt
 usr/share/steer-ui/Onest-OFL.txt
 usr/share/steer-ui/TwemojiCountryFlags-LICENSE.md
+usr/share/steer-ui/ZapretManager-NOTICE.txt
 usr/share/steer-ui/catalog.json
 usr/share/steer-ui/fw-if-members.uc
+usr/share/steer-ui/zapret2-strategies.json
 usr/share/ucode/steer_ui/amnezia.uc
 usr/share/ucode/steer_ui/api.uc
 usr/share/ucode/steer_ui/apply.uc
@@ -39,6 +44,7 @@ usr/share/ucode/steer_ui/subs.uc
 usr/share/ucode/steer_ui/update.uc
 usr/share/ucode/steer_ui/xssub.uc
 usr/share/ucode/steer_ui/xsteer.uc
+usr/share/ucode/steer_ui/zapret2.uc
 usr/share/ucode/steer_ui/zm_migrate.uc
 usr/share/ucode/steer_ui/zm_plan.uc
 usr/share/ucode/steer_ui/zm_source.uc

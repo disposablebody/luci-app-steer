@@ -1,0 +1,31 @@
+#!/bin/sh
+# Открываются ли сайты: на каждую строку «имя|https://адрес» одна попытка curl, по 8 параллельно.
+# Параметры и разбор причин — как _test_check_url в Zapret Manager (StressOzz, Apache-2.0).
+# Вывод: «ok имя» или «fail имя dns|ip|dpi». Файл stop прерывает проверку между пачками.
+list=$1 out=$2 stop=${3:-/nonexistent} par=8
+[ -f "$list" ] || exit 2
+: >"$out"
+check() {
+    w=$(curl -sL --connect-timeout 4 --max-time 6 --speed-time 3 --speed-limit 1 --range 0-65535 \
+        -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) curl/8.0' -o /dev/null -w '%{time_connect}' -- "$2" 2>/dev/null)
+    rc=$?
+    if [ "$rc" = 0 ]; then echo "ok $1"; return; fi
+    why=dpi
+    case $rc in
+        6) why=dns ;;
+        7) why=ip ;;
+        28) case $w in *[1-9]*) ;; *) why=ip ;; esac ;;
+    esac
+    echo "fail $1 $why"
+}
+n=0
+while IFS='|' read -r name url; do
+    [ -n "$url" ] || continue
+    check "$name" "$url" >>"$out" &
+    n=$((n + 1))
+    if [ "$n" -ge "$par" ]; then
+        wait; n=0
+        [ -f "$stop" ] && break
+    fi
+done <"$list"
+wait

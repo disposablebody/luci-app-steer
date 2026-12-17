@@ -18,6 +18,7 @@ import {sub_import,sub_status,sub_reenroll} from 'steer_ui.xssub';
 import {cleanup} from 'steer_ui.drafts';
 import {awg_options} from 'steer_ui.awg_options';
 import {amnezia} from 'steer_ui.amnezia';
+import {z2_status,z2_results,z2_test,z2_stop,z2_apply,z2_auto,z2_install,z2_clear} from 'steer_ui.zapret2';
 function bad() { return fail('invalid_args','Проверьте параметры запроса.'); }
 function id(s) { return type(s)=='string' && length(s)<=63 && index(s,chr(0))<0 && !!match(s,/^[a-zA-Z0-9_]/) && !match(s,/[^a-zA-Z0-9_.-]/); }
 function settings(p,name) {
@@ -180,6 +181,9 @@ export function api(p) {
         xsteer_rebuild:a=>apply(p,{rev:a.rev},spec=>xs_path(p,spec,a,false)),
         plugin_update:a=>write(()=>manage_plugins(p,'update',a ?? {}),true),
         plugin_migrate:a=>write(()=>manage_plugins(p,'migrate',a ?? {}),true),
+        zapret2_status:()=>z2_status(p),zapret2_results:a=>z2_results(p,a),zapret2_test:a=>z2_test(p,a),
+        zapret2_stop:()=>z2_stop(p),zapret2_apply:a=>z2_apply(p,a),zapret2_auto:a=>z2_auto(p,a),
+        zapret2_install:()=>z2_install(p),zapret2_clear:a=>z2_clear(p,a),
         catalog:()=>catalog(p),plugin_get:a=>settings(p,a.id),apply:a=>apply(p,a),
         warp:a=>a.cmd=='action' ? write(()=>warp(p,a.cmd,a.args ?? {})) : warp(p,a.cmd,a.args ?? {}),
         subs:()=>{ const s=source(p); return s.spec ? subs(p,s.spec) : fail('no_source',s.spec_error); },

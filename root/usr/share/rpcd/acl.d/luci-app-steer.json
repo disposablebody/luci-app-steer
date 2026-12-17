@@ -29,7 +29,9 @@
           "xsteer_nodes",
           "xsteer_sub_status",
           "dns_map",
-          "awg_options"
+          "awg_options",
+          "zapret2_status",
+          "zapret2_results"
         ]
       }
     },
@@ -65,7 +67,13 @@
           "xsteer_sub_reenroll",
           "amnezia_preview",
           "amnezia_import",
-          "amnezia_cleanup"
+          "amnezia_cleanup",
+          "zapret2_test",
+          "zapret2_stop",
+          "zapret2_apply",
+          "zapret2_auto",
+          "zapret2_install",
+          "zapret2_clear"
         ]
       }
     }
