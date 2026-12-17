@@ -17,19 +17,43 @@ export const isConnection = (o: Obj) => !['direct', 'block'].includes(str(o.kind
 export const isGenerated = (name: string) => /^(auto|fast|bal|man|loc)_[0-9a-z]{6}$/.test(name)
 /** Вариант подписки, который панель завела для правил: та же подписка, один узел (`nodes: [узел]`). */
 export const isLocation = (name: string) => /^loc_[0-9a-z]{6}$/.test(name)
-/** Узел варианта подписки — имя или номер. */
-export const locNode = (o: Obj) => { const n = (Array.isArray(o.nodes) ? o.nodes : [])[0]; return n === undefined ? '' : String(n) }
+/** Узел варианта подписки — имя или номер; у локации xsteer — страна или имя ноды (`node`). */
+export const locNode = (o: Obj) => {
+  if (str(o.kind) === 'xsteer') return str(o.node)
+  const n = (Array.isArray(o.nodes) ? o.nodes : [])[0]; return n === undefined ? '' : String(n)
+}
+
+/* Названия подписок xsteer из файлов .sub роутера: выход `avb_3` показывается названием подписки. */
+let xsTitles: Record<string, string> = {}
+const xsConfTitle = new Map<string, string>()
+/** Файл профиля xsteer относительно /etc/steer, как его понимает панель на роутере. */
+export const xsConfOf = (name: string, o: Obj) => (str(o.conf) || 'xsteer/' + name + '.conf').replace(/^\/etc\/steer\//, '').replace(/^\.\//, '')
+export function setXsTitles(spec: Spec | null, t: Record<string, string> | undefined) {
+  xsTitles = t ?? {}
+  xsConfTitle.clear()
+  for (const [n, o] of Object.entries(spec?.outputs ?? {})) if (xsTitles[n] && str(o.kind) === 'xsteer') xsConfTitle.set(xsConfOf(n, o), xsTitles[n])
+}
+const titled = (n: string) => xsTitles[n] ?? n
+/** Страна по-русски: «NL» → «Нидерланды». */
+export function countryName(cc: string): string {
+  try { return new Intl.DisplayNames(['ru'], { type: 'region' }).of(cc) ?? cc } catch { return cc }
+}
+const xsLocTitle = (name: string, o: Obj) => {
+  const conf = xsConfOf(name, o), n = str(o.node)
+  return `${xsConfTitle.get(conf) ?? conf.replace(/^xsteer\//, '').replace(/\.conf$/, '')} · ${/^[A-Z]{2}$/.test(n) ? countryName(n) : n}`
+}
 export function routeTitle(name: string, o: Obj): string | null {
   if (!isGenerated(name)) return null
+  if (isLocation(name) && str(o.kind) === 'xsteer') return xsLocTitle(name, o)
   if (isLocation(name)) { const n = locNode(o).trim(); return `${str(o.subscription).replace(/^sub\//, '')} · ${/^\d+$/.test(n) ? `узел ${Number(n) + 1}` : n}` }
   const m = arr(o.members)
   if (name.startsWith('auto_')) {
     const f = [...arr(o.only), ...arr(o.exclude).map((c) => '−' + c), ...arr(o.tags ?? o.members_tags).map((t) => '«' + t + '»')]
     return f.length ? `Авто · ${f.join(' ')}` : 'Авто'
   }
-  if (name.startsWith('bal_')) return `Балансир · ${m.join(' + ')}`
-  if (name.startsWith('man_')) return `Вручную · ${m.join(', ')}`
-  return `Самый быстрый · ${m.join(', ')}`
+  if (name.startsWith('bal_')) return `Балансир · ${m.map(titled).join(' + ')}`
+  if (name.startsWith('man_')) return `Вручную · ${m.map(titled).join(', ')}`
+  return `Самый быстрый · ${m.map(titled).join(', ')}`
 }
 export function outTitle(name: string, o?: Obj): string {
   if (!o) return name
@@ -39,6 +63,7 @@ export function outTitle(name: string, o?: Obj): string {
   if (k === 'direct') return 'Напрямую'
   if (k === 'block') return 'Блокировать'
   if (k === 'interface' && o.device && str(o.device) !== name) return `${name} (${str(o.device)})`
+  if (k === 'xsteer' && xsTitles[name]) return xsTitles[name]
   return name
 }
 

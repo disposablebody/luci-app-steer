@@ -10,7 +10,7 @@
  * есть любое из слов. Члены считает панель (и пересчитывает при каждой правке спеки).
  */
 import type { Obj, Spec } from './rpc'
-import { arr, isGenerated, isLocation, outTitle, str } from './model'
+import { arr, isGenerated, isLocation, outTitle, str, xsConfOf } from './model'
 import { hasWord } from './ui/Words'
 export { isGenerated, isLocation }
 
@@ -39,17 +39,33 @@ function hash(v: unknown): string {
  * один и тот же вариант в разных правилах — один выход и один туннель. Настройки подписки меняются у неё самой,
  * варианты следуют за ней (syncGenerated); подписку удалили — исчезают и её варианты. */
 const LOC_DROP = ['nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'active', 'by', 'pick', 'tolerance', 'tags']
-function locDef(base: Obj, node: string | number): Obj {
+/* Локация xsteer — тот же файл профиля (ядро держит один профиль на несколько выходов), своя страна
+ * или нода в `node`. Своё устройство TUN — по имени выхода, поэтому `device` базы не копируется. */
+const isXs = (o: Obj | undefined) => str(o?.kind) === 'xsteer'
+function locDef(base: Obj, node: string | number, baseName = ''): Obj {
+  if (isXs(base)) {
+    const x: Obj = { ...base, conf: xsConfOf(baseName, base), node: String(node) }
+    delete x.device
+    // Скрытые панелью секреты (***) не переносятся: доверие подписки — в самом файле профиля.
+    for (const k of Object.keys(x)) if (x[k] === '***') delete x[k]
+    if (/^[A-Z]{2}$/.test(String(node))) delete x.fixed_endpoint; else x.fixed_endpoint = true
+    return x
+  }
   const x: Obj = { ...base }
   for (const k of LOC_DROP) delete x[k]
   x.nodes = [node]
   return x
 }
 /** Имя варианта: от файла подписки, протокола и узла (не от имени подключения — переименование его не ломает). */
-export const locName = (base: Obj, node: string | number) => 'loc_' + hash({ s: str(base.subscription), p: str(base.protocol), n: node })
+export const locName = (base: Obj, node: string | number, baseName = '') => 'loc_' + hash(isXs(base) ? { x: xsConfOf(baseName, base), n: String(node) } : { s: str(base.subscription), p: str(base.protocol), n: node })
 /** Подписка, к которой относится вариант: несгенерированный туннель с тем же файлом и протоколом. */
 export function locBase(spec: Spec | null, o: Obj | undefined): string {
   if (!o) return ''
+  if (isXs(o)) {
+    const conf = str(o.conf)
+    const x = Object.entries(spec?.outputs ?? {}).find(([n, b]) => !isGenerated(n) && isXs(b) && xsConfOf(n, b) === conf)
+    return x ? x[0] : ''
+  }
   const hit = Object.entries(spec?.outputs ?? {}).find(([n, b]) => !isGenerated(n) && str(b.kind) === 'tunnel' && str(b.subscription) === str(o.subscription) && str(b.protocol) === str(o.protocol))
   return hit ? hit[0] : ''
 }
@@ -74,8 +90,8 @@ const pendingLoc = new Map<string, Obj>()
 export function ensureLoc(d: Spec, base: string, node: string | number): string {
   const b = d.outputs?.[base]
   if (!b) return ''
-  const name = locName(b, node)
-  const def = locDef(b, node)
+  const name = locName(b, node, base)
+  const def = locDef(b, node, base)
   pendingLoc.set(name, def)
   d.outputs ??= {}
   d.outputs[name] ??= def
@@ -189,7 +205,7 @@ export function syncGenerated(d: Spec, tagsInCore = false) {
     if (!isLocation(n)) continue
     const base = locBase(d, o)
     if (!base) { delete outs[n]; continue }
-    const want = locDef(outs[base], (o.nodes as (string | number)[])[0])
+    const want = isXs(o) ? locDef(outs[base], str(o.node), base) : locDef(outs[base], (o.nodes as (string | number)[])[0])
     if (JSON.stringify(want) !== JSON.stringify(o)) outs[n] = want
   }
   for (const [n, o] of Object.entries(outs)) {

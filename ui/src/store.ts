@@ -5,7 +5,7 @@ import { syncGenerated } from './route'
 import { forgetNodes } from './nodes'
 import { recheckDraftError } from './recheckConfig'
 import { xsError } from './xsteer'
-import { coreAtLeast, mixedRule } from './model'
+import { coreAtLeast, mixedRule, setXsTitles } from './model'
 
 /* Одно хранилище на экран: исходное дерево спеки с роутера (base), черновик (draft), который
  * правят разделы, файлы к применению и живое состояние. Изменения копятся в черновике и уходят
@@ -132,6 +132,7 @@ export async function load(keepDraft = false) {
     const st = await rpc.state()
     const base = st.spec ? clone(st.spec) : (st.mode === 'write' ? clone(EMPTY) : null)
     if (!keepDraft) releaseImports(null)
+    setXsTitles(st.spec, st.xs_titles)
     set({ state: st, base, draft: keepDraft && s.draft ? s.draft : clone(base), loading: false, files: keepDraft ? s.files : {} })
   } catch (e) {
     set({ loading: false, loadError: e instanceof Error ? e.message : String(e) })

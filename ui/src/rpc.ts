@@ -15,6 +15,8 @@ export interface State {
   mode: Mode; reasons: string[]; rev: string; spec: Spec | null; spec_error?: string
   core: { version: string | null; running: boolean; enabled: boolean }
   plugins: Record<string, string>; kinds: string[]
+  /** Названия подписок xsteer по имени выхода (из файлов .sub). */
+  xs_titles?: Record<string, string>
   plugins_available?: { id: string; name?: string; version?: string; source?: 'seed' | 'repo'; needs_network?: boolean; installed?: boolean
     latest?: string; state?: string; update?: string | null; bad_versions?: Record<string, string> }[]
 }

@@ -143,6 +143,18 @@ export function sub_import(p,s,a) {
     return {...r,title:info.title,tail:substr(url,-4)};
 };
 
+// Названия подписок для доски и правил: только локальные файлы <conf>.sub, без запросов к панели.
+export function sub_titles(p,spec) {
+    const r={};
+    for (let out in keys(spec?.outputs ?? {})) {
+        const o=spec.outputs[out];
+        if (o?.kind!='xsteer' || !id(out)) continue;
+        const rel=conf_of(p,out,o), f=rel ? load(p,rel) : null;
+        const t=f?.row?.info?.title;
+        if (type(t)=='string' && length(t)) r[out]=t;
+    }
+    return r;
+};
 export function sub_status(p,s,a) {
     const out=a?.out, o=s.spec?.outputs?.[out];
     if (!id(out) || o?.kind!='xsteer') return bad();

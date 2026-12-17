@@ -2,8 +2,8 @@ import { Fragment, type ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
-import { CATEGORIES, arr, narrowOf, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
-import { hasMethod, rpc, type Obj, type Spec } from '../rpc'
+import { CATEGORIES, countryName, arr, narrowOf, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
+import { hasMethod, rpc, RpcError, type Obj, type Spec, type XsNode } from '../rpc'
 import { connections, ensureLoc, fitsLatency, isLocation, locBase, locName, matchesWords, recheckOutputs, routeOf, setRoute, type Mode, type Route } from '../route'
 import { flagOf, splitFlag, useNodes, variantCount, variantsText } from '../nodes'
 import { Words } from '../ui/Words'
@@ -71,9 +71,11 @@ function useRoute(rule: Obj, index: number): RouteCtl {
   const toggleLoc = (base: string, node: string | number) => {
     const b = getStore().draft?.outputs?.[base]
     if (!w || !b) return
-    const name = locName(b, node)
+    const name = locName(b, node, base)
     const on = rt.members.includes(name)
-    const members = on ? rt.members.filter((x) => x !== name) : [...rt.members, name]
+    // Локация xsteer уточняет само подключение: отмеченная, она заменяет «как в подписке».
+    const narrowed = str(b.kind) === 'xsteer' && !on ? rt.members.filter((x) => x !== base) : rt.members
+    const members = on ? rt.members.filter((x) => x !== name) : [...narrowed, name]
     const weights = rt.mode === 'bal' ? members.map((m) => rt.weights[rt.members.indexOf(m)] ?? 1) : []
     const n = { ...rt, members, weights }
     setRt(n)
@@ -87,6 +89,7 @@ function Body({ rule, index, name }: { rule: Obj; index: number; name: Component
   const route = useRoute(rule, index)
   const picking = ['fast', 'bal', 'manual'].includes(route.rt.mode)
   const subs = picking ? connections(st.draft).filter(([, o]) => str(o.kind) === 'tunnel' && !!str(o.subscription) && (route.rt.mode !== 'fast' || fitsLatency(o))) : []
+  const xs = picking ? connections(st.draft).filter(([, o]) => str(o.kind) === 'xsteer' && (route.rt.mode !== 'fast' || fitsLatency(o))) : []
   return (
     <>
       <div class="sr-cols">
@@ -99,6 +102,7 @@ function Body({ rule, index, name }: { rule: Obj; index: number; name: Component
         <What rule={rule} index={index} />
       </div>
       {subs.map(([n, o]) => <Variants key={n} base={n} o={o} members={route.rt.members} disabled={!canWrite()} onToggle={(node) => route.toggleLoc(n, node)} />)}
+      {xs.map(([n, o]) => <XsLocations key={n} base={n} o={o} members={route.rt.members} disabled={!canWrite()} onToggle={(node) => route.toggleLoc(n, node)} />)}
     </>
   )
 }
@@ -217,13 +221,14 @@ function Where({ rule, route }: { rule: Obj; index: number; route: RouteCtl }) {
             const on = rt.members.includes(name)
             const os = outState(name, o, st.live)
             const i = rt.members.indexOf(name)
-            const sub = str(o.kind) === 'tunnel' && !!str(o.subscription)
+            const xsl = str(o.kind) === 'xsteer'
+            const sub = (str(o.kind) === 'tunnel' && !!str(o.subscription)) || xsl
             return (
               <Fragment key={name}>
               <div class={`sr-pick-row${on ? ' on' : ''}`}>
                 <button type="button" role="checkbox" aria-checked={on} disabled={!w} onClick={() => toggle(name)}>
                   <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
-                  <span>{outTitle(name, o)}{sub && <span class="sr-muted sr-small sr-any">{locsOf(spec, name, rt.members) ? `вариантов отмечено: ${locsOf(spec, name, rt.members)} — ниже` : 'любой вариант · конкретные — ниже'}</span>}</span><span class="sr-badge">{kindLabel(o)}</span>
+                  <span>{outTitle(name, o)}{sub && <span class="sr-muted sr-small sr-any">{locsOf(spec, name, rt.members) ? `${xsl ? 'локаций' : 'вариантов'} отмечено: ${locsOf(spec, name, rt.members)} — ниже` : xsl ? 'как в подписке · локации — ниже' : 'любой вариант · конкретные — ниже'}</span>}</span><span class="sr-badge">{kindLabel(o)}</span>
                   <span class="sr-pick-meta"><State tone={os.tone} text={os.text} /></span>
                 </button>
                 {rt.mode === 'bal' && on && rt.members.length > 1 && (
@@ -319,6 +324,46 @@ function Variants({ base, o, members, disabled, onToggle }: { base: string; o: O
           </div>
           {!found.length && <p class="sr-muted sr-small">Ничего не нашлось.</p>}
           {folded && <button type="button" class="sr-more-row" onClick={() => setAll(true)}><Icon name="down" size={14} />Показать все {found.length}</button>}
+        </>}
+    </Block>
+  )
+}
+
+/** Локации подключения xsteer: страны нод каталога. Россия не предлагается: через неё подписка идёт сама,
+ *  когда прямой путь к нодам закрыт. Нода без страны — по названию. */
+function XsLocations({ base, o, members, disabled, onToggle }: { base: string; o: Obj; members: string[]; disabled: boolean; onToggle: (node: string) => void }) {
+  const st = useStore()
+  const [nodes, setNodes] = useState<XsNode[] | null>(null)
+  const [err, setErr] = useState('')
+  const can = hasMethod('xsteer_nodes')
+  useEffect(() => {
+    if (can) rpc.xsNodes(base).then((r) => setNodes(r.nodes), (e) => setErr(e instanceof RpcError ? e.message : 'Каталог нод недоступен.'))
+  }, [base])
+  const picked = locsOf(st.draft, base, members)
+  const countries = [...new Set((nodes ?? []).map((n) => n.country).filter((c) => c && c !== 'RU'))].sort((a, b) => countryName(a).localeCompare(countryName(b), 'ru'))
+  const loose = (nodes ?? []).filter((n) => n.name && !n.country)
+  const row = (key: string, label: ComponentChildren) => {
+    const on = members.includes(locName(o, key, base))
+    return <div key={key} class={`sr-pick-row${on ? ' on' : ''}`}>
+      <button type="button" role="checkbox" aria-checked={on} disabled={disabled} onClick={() => onToggle(key)}>
+        <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>{label}
+      </button>
+    </div>
+  }
+  return (
+    <Block class="sr-variants" title={<>Локации {outTitle(base, o)}</>}
+      note={picked ? `Отмечено ${picked} · каждая локация — своё соединение с нодой` : 'Без отметок правило идёт через выход, выбранный в подписке'}>
+      {!can ? <p class="sr-small sr-muted">Локации появятся с обновлением панели на роутере.</p>
+        : err ? <p class="sr-small sr-muted">{err}</p>
+        : !nodes ? <p class="sr-small sr-muted">Загружаю локации…</p>
+        : <>
+          <p class="sr-small sr-muted" style={{ marginBottom: 8 }}>Россия здесь не предлагается: через неё подписка идёт сама, когда прямой путь к нодам закрыт.</p>
+          <div class="sr-pick sr-variants-grid">
+            {countries.map((c) => row(c, <><span class="sr-flag" aria-hidden="true">{flagOf(c)}</span><span class="sr-variant-name">{countryName(c)}</span></>))}
+            {loose.map((n) => row(n.name, <span class="sr-variant-name">{n.display || n.name}</span>))}
+          </div>
+          {!countries.length && !loose.length && <p class="sr-small sr-muted">В каталоге нет нод с выходом вне России.</p>}
+          {loose.length > 0 && <p class="sr-small sr-muted" style={{ marginTop: 8 }}>У части нод не указана страна. Задайте её в панели нод xsteer — здесь появится страна вместо имени ноды.</p>}
         </>}
     </Block>
   )

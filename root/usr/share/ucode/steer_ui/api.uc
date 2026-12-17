@@ -15,7 +15,7 @@ import {zm_scan,zm_preview,zm_apply,zm_undo} from 'steer_ui.zm_migrate';
 import {takeover_scan,takeover_apply,takeover_reset} from 'steer_ui.takeover';
 import {awg_status,awg_install} from 'steer_ui.awg';
 import {xs_pending,xs_import,xs_query,xs_path} from 'steer_ui.xsteer';
-import {sub_import,sub_status,sub_reenroll} from 'steer_ui.xssub';
+import {sub_import,sub_status,sub_reenroll,sub_titles} from 'steer_ui.xssub';
 import {cleanup} from 'steer_ui.drafts';
 import {awg_options} from 'steer_ui.awg_options';
 import {amnezia} from 'steer_ui.amnezia';
@@ -155,7 +155,7 @@ export function api(p) {
         const s=source(p);
         return panel_mode(p,s)[0]=='write' ? fn(s) : error('readonly');
     }); }
-    return {...r,takeover_scan:()=>takeover_scan(p),takeover_apply:a=>takeover_apply(p,a),takeover_reset:a=>takeover_reset(p,a),zm_migrate_scan:()=>zm_scan(p),zm_migrate_preview:()=>zm_preview(p),
+    return {...r,state:()=>{ const x=r.state(); if (x?.ok && x.spec) x.xs_titles=sub_titles(p,x.spec); return x; },takeover_scan:()=>takeover_scan(p),takeover_apply:a=>takeover_apply(p,a),takeover_reset:a=>takeover_reset(p,a),zm_migrate_scan:()=>zm_scan(p),zm_migrate_preview:()=>zm_preview(p),
         zm_migrate_apply:a=>zm_apply(p,a),zm_migrate_undo:a=>zm_undo(p,a),core_status:()=>core_status(p),core_install:()=>core_install(p),
         update_status:a=>update_status(p,a),update_run:a=>update_run(p,a),awg_status:()=>awg_status(p),
         awg_install:()=>!p.trustedBase() ? error('readonly') : locked(p,()=>panel_mode(p,source(p))[0]=='write' ? awg_install(p) : error('readonly'),true),

@@ -74,6 +74,8 @@ assert(length(calls)==1 && st.devices.used==1 && st.support=='https://t.me/sspli
 // Сервисы подписки: только id каталога, без адресов и сумм; неверные id отброшены.
 assert(length(st.services)==2 && st.services[0].name=='Discord' && join(',',st.services[0].lists)=='svc_itdoginfo_discord,itdoginfo:discord' &&
     st.services[1].id=='tg' && st.services[1].name=='tg' && !length(st.services[1].lists), sprintf('%J',st.services));
+// Название подписки в состоянии — из локального файла .sub, без запроса к панели.
+calls=[]; const state=m.state(); assert(state.ok && state.xs_titles.s=='Стенд' && !length(calls) && !('wg' in state.xs_titles), sprintf('%J',state.xs_titles));
 assert(m.xsteer_sub_status({out:'wg'}).code=='invalid_args' && m.xsteer_sub_status({out:'none'}).code=='invalid_args');
 
 // Re-enroll replaces the profile under apply and is limited to once per 10 minutes.
