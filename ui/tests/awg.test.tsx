@@ -30,7 +30,8 @@ test('Первый WARP запускает установку только по 
   await waitFor(() => expect(enable.disabled).toBe(false))
   expect(install).not.toHaveBeenCalled(); expect(screen.getByText(/Они не подписаны OpenWrt/)).toBeTruthy()
   fireEvent.click(enable)
-  await screen.findByText(/Не удалось загрузить модуль/)
+  // Ошибка видна дважды: на странице и в окне задания (ui/tasks.tsx).
+  expect((await screen.findAllByText(/Не удалось загрузить модуль/)).length).toBeGreaterThanOrEqual(2)
   expect(install).toHaveBeenCalledTimes(1); expect(getStore().draft?.outputs?.warp?.kind).toBe('warp')
 })
 test('Без ассета нет установки; указаны причина и проект', async () => {

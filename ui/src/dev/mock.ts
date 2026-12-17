@@ -150,7 +150,7 @@ let subEvery = 86400
 /* Zapret2: ?z2=absent — не установлен, ?z2=legacy — сборка с одной строкой NFQWS2_OPT. Тест идёт по шагу на каждый опрос. */
 const z2Param = new URLSearchParams(location.search).get('z2')
 const z2 = {
-  installed: z2Param !== 'absent', installPolls: -1, legacy: z2Param === 'legacy',
+  installed: z2Param !== 'absent', installPolls: -1, started: 0, legacy: z2Param === 'legacy',
   main: [{ name: 'V_circular', source: 'config', on: true }, { name: 'v1', source: 'config', on: false }, { name: 'v2', source: 'config', on: false },
     { name: 'v3', source: 'config', on: false }, { name: 'v4', source: 'catalog', on: false }, { name: 'v5', source: 'catalog', on: false },
     { name: 'v6', source: 'catalog', on: false }, { name: 'v7', source: 'catalog', on: false }, { name: 'v8', source: 'catalog', on: false },
@@ -188,9 +188,9 @@ function z2Step() {
   if (z2.installPolls >= 0) {
     z2.installPolls++
     const steps = ['Ищем последний выпуск zapret2 на GitHub (alex0310/zapret2-openwrt)…', 'Скачиваем zapret2-openwrt-1.0.9-r1-x86_64-25.12.6-apk.zip…', 'Установка пакета zapret2…', 'Включаем и запускаем zapret2…']
-    if (z2.installPolls < steps.length) { z2.progress = { running: true, kind: 'install', state: 'running', phase: 'install', log: steps.slice(0, z2.installPolls + 1) }; return }
+    if (z2.installPolls < steps.length) { z2.progress = { running: true, kind: 'install', started: z2.started, state: 'running', phase: 'install', log: steps.slice(0, z2.installPolls + 1) }; return }
     z2.installPolls = -1; z2.installed = true
-    z2.progress = { running: false, kind: 'install', state: 'done', message: 'zapret2 v1.0.9-r1 установлен.', log: [...steps, '==> zapret2 v1.0.9-r1 установлен.'] }
+    z2.progress = { running: false, kind: 'install', started: z2.started, state: 'done', message: 'zapret2 v1.0.9-r1 установлен.', log: [...steps, '==> zapret2 v1.0.9-r1 установлен.'] }
     return
   }
   const j = z2.job; if (!j) return
@@ -284,7 +284,7 @@ export const bridge: Bridge = {
     if (a?.run) { z2Start(z2.auto.mode === 'youtube' ? 'youtube' : 'main', undefined, true); return { ok: true } }
     Object.assign(z2.auto, { time: a?.time, mode: a?.mode, youtube: a?.youtube, nochange: a?.nochange }); return { ok: true }
   },
-  zapret2_install: async () => { z2.installPolls = 0; z2.progress = { running: true, kind: 'install', state: 'running', log: ['Ищем последний выпуск zapret2…'] }; return { ok: true } },
+  zapret2_install: async () => { z2.installPolls = 0; z2.started = Math.floor(Date.now() / 1000); z2.progress = { running: true, kind: 'install', started: z2.started, state: 'running', log: ['Ищем последний выпуск zapret2…'] }; return { ok: true } },
   zapret2_clear: async (a) => { if (a?.key) delete z2.results[String(a.key)]; else { z2.results = {}; z2.auto.log = []; z2.auto.last_main = null; z2.auto.last_youtube = null }; return { ok: true } },
 
   recheck_status: async () => rcAbsent() ? rcMissing : plugins.recheck ? { ok:true, mode:'plugin', outputs:rcOutputs() } : { ok: true, ...rc, queued: rc.queued += rc.running ? 7 : 0, watched: rc.watched += rc.running ? 2 : 0 },

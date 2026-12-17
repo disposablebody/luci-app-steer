@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'preact/hooks'
 import { rpc, type UpdateStatus } from '../rpc'
 import { canWrite, load } from '../store'
+import { jobTick, startTask, taskFor } from './tasks'
+
+const title = (t: 'core' | 'ui') => t === 'core' ? 'Обновление steer' : 'Обновление SteerUI'
 
 const message = (e: unknown) => e instanceof Error ? e.message : String(e)
 const HOUR = 3600_000
@@ -40,6 +43,7 @@ export function Updates() {
       try {
         const r = await rpc.pluginJob(job.id)
         if (!live) return
+        jobTick(taskFor(job.id, title(job.target)), r, job.target === 'ui' ? 'Перезагружаю страницу…' : 'Готово')
         if (r.state === 'running') { setStep(r.message || r.log_tail || 'Обновляю…'); timer = window.setTimeout(poll, 1500); return }
         setJob(null); setStep('')
         if (r.state === 'failed') { setError({ target: job.target, text: r.message || 'Обновление не удалось.' }); return }
@@ -49,7 +53,8 @@ export function Updates() {
       } catch (e) {
         if (!live) return
         // Панель меняется под собственным запросом: обрыв во время обновления панели — ожидаемый перезапуск rpcd.
-        if (job.target === 'ui') { setJob(null); setDone('ui'); reloadWhenBack(); return }
+        if (job.target === 'ui') { taskFor(job.id, title('ui')).done('Перезагружаю страницу…'); setJob(null); setDone('ui'); reloadWhenBack(); return }
+        taskFor(job.id, title(job.target)).fail(message(e))
         setJob(null); setStep(''); setError({ target: job.target, text: message(e) })
       }
     }
@@ -58,7 +63,7 @@ export function Updates() {
   }, [job])
   const run = async (target: 'core' | 'ui') => {
     setError(null); setDone(null); setStep('Скачиваю…')
-    try { const r = await rpc.updateRun(target); setJob({ id: r.job, target }) } catch (e) { setStep(''); setError({ target, text: message(e) }) }
+    try { const r = await rpc.updateRun(target); taskFor(r.job, title(target), 'Скачиваю…'); setJob({ id: r.job, target }) } catch (e) { startTask(title(target)).fail(message(e)); setStep(''); setError({ target, text: message(e) }) }
   }
   if (!st) return null
   const w = canWrite()

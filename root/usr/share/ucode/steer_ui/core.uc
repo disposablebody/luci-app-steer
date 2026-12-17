@@ -67,6 +67,13 @@ export function valid_package(p,file,apk) {
     const files=map(split(r.text ?? '','\n'),name=>replace(name,/^\.\//,''));
     return r.code===0 && index(files,'control.tar.gz')>=0 && index(files,'data.tar.gz')>=0;
 };
+/* Последние строки вывода apk/opkg — в журнал задания и в текст ошибки: без них «не удалось» не объяснить. */
+export function pm_tail(text,n) {
+    // Адреса репозиториев могут нести ключ или закрытый хост: адрес целиком заменяется словом.
+    const clean=l=>replace(replace(l,/[[:cntrl:]]/g,''),/[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^[:space:]]*/g,'<адрес>');
+    const lines=filter(map(split(text ?? '','\n'),l=>trim(clean(l))),l=>length(l)>0);
+    return join('\n',map(slice(lines,-(n ?? 4)),l=>substr(l,0,240)));
+};
 export function install_package(p,mgr,apk,file,label,step) {
     step('install','Установка пакета '+label+'…');
     const args=[mgr,...(apk ? ['add','--allow-untrusted'] : ['install']),file];
@@ -76,7 +83,7 @@ export function install_package(p,mgr,apk,file,label,step) {
         if (p.command([mgr,'update'],90,true).code!==0) return fail('index','Не удалось обновить индекс пакетов для установки зависимостей.');
         r=p.packageInstall(args);
     }
-    if (r.code!==0) return fail('install','Пакетный менеджер отклонил '+label+'. Проверьте зависимости и свободное место.');
+    if (r.code!==0) { const t=pm_tail(r.text); return fail('install','Пакетный менеджер отклонил '+label+'. Проверьте зависимости и свободное место.'+(t ? '\n'+t : '')); }
     fs.unlink(file); // The supervisor also removes partial downloads and failed installs.
     return null;
 };

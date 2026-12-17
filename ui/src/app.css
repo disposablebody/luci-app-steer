@@ -1036,3 +1036,34 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-pwa .sr-block .sr-stack > p { padding: var(--sr-m-row); box-shadow: 0 -1px 0 var(--an-glass-border); margin: 0; }
 .sr .sr-pwa .sr-block .sr-z2-progress .sr-details { padding: 0; box-shadow: none; }
 .sr .sr-pwa .sr-block .sr-stack > .sr-seg { margin: 12px 16px; }
+
+/* Окно хода задания (ui/tasks.tsx): справа сверху, на телефоне — под шапкой во всю ширину.
+ * Успех закрывает окно сам, ошибка оставляет его открытым с выводом. */
+.sr-tasks { position: fixed; z-index: 9100; top: 64px; right: 16px; width: min(380px, calc(100vw - 24px)); display: grid; gap: 8px; pointer-events: none; }
+.sr .sr-pwa ~ .sr-tasks, .sr-pwa .sr-tasks { top: calc(64px + env(safe-area-inset-top)); }
+@media (max-width: 600px) { .sr-tasks { left: 12px; right: auto; width: calc(100vw - 24px); } }
+.sr .sr-task { pointer-events: auto; padding: 12px 14px; border-radius: 12px; background: var(--an-surface-card); border: 1px solid var(--an-glass-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); color: var(--an-text); animation: sr-task-in 220ms var(--an-ease, ease-out) both; }
+.sr .sr-task.is-leaving { animation: sr-task-out 220ms cubic-bezier(0.4, 0, 1, 1) both; }
+.sr .sr-task.is-fail { border-color: color-mix(in srgb, var(--an-danger) 45%, var(--an-glass-border)); }
+@keyframes sr-task-in { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes sr-task-out { to { opacity: 0; transform: translateY(-8px); } }
+.sr .sr-task-head { background: none; padding: 0; display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.sr .sr-task-head b { flex: 1; font-weight: 500; font-size: 15px; }
+.sr .sr-task-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; flex: none; }
+.sr .sr-task-mark.is-ok { background: var(--an-success-soft); color: var(--an-success); }
+.sr .sr-task-mark.is-fail { background: var(--an-danger-soft); color: var(--an-danger); }
+.sr .sr-task-x { display: inline-grid; place-items: center; width: 32px; height: 32px; margin: -6px -8px -6px 0; border: 0; border-radius: 8px; background: none; color: var(--an-text-muted); cursor: pointer; }
+.sr .sr-task-x:hover { background: var(--an-glass-hover); color: var(--an-text); }
+.sr .sr-task-steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; max-height: 40vh; overflow: auto; }
+.sr .sr-task-steps li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 18px; color: var(--an-text-secondary); overflow-wrap: anywhere; }
+.sr .sr-task-steps li.is-run { color: var(--an-text); }
+.sr .sr-task-steps li.is-fail { color: var(--an-danger-ink, var(--an-danger)); }
+.sr .sr-task-dot { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; color: var(--an-text-muted); }
+.sr .sr-task-steps li.is-ok .sr-task-dot { color: var(--an-success); }
+.sr .sr-task-steps li.is-fail .sr-task-dot { color: var(--an-danger); }
+.sr .sr-task-dot .sr-spin, .sr .sr-task-mark .sr-spin { width: 12px; height: 12px; }
+.sr .sr-task-err { margin: 10px 0 0; font-size: 13px; color: var(--an-danger-ink, var(--an-danger)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sr .sr-task-more { margin-top: 8px; padding: 4px 0; border: 0; background: none; color: var(--an-accent); font: inherit; font-size: 13px; cursor: pointer; }
+.sr .sr-task-out { margin: 8px 0 0; padding: 8px 10px; max-height: 30vh; overflow: auto; border-radius: 8px; background: var(--an-glass-field); font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .sr .sr-task, .sr .sr-task.is-leaving { animation: none; } }

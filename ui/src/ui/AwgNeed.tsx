@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { rpc, type AwgStatus } from '../rpc'
 import { canWrite, load } from '../store'
 import { Btn } from './kit'
+import { jobTick, startTask, taskFor } from './tasks'
 
 // Core kind awg covers WG configuration files; warp is supplied by warpbox → awg.
 export const needsAwg = (kind: unknown) => ['awg', 'wg', 'warp', 'warpbox'].some(k => k === kind)
@@ -29,6 +30,7 @@ export function useAwg() {
       try {
         const r = await rpc.pluginJob(job)
         if (!live) return
+        jobTick(taskFor(job, 'Установка AmneziaWG'), r, 'Модуль AmneziaWG загружен')
         if (r.state === 'running') {
           setProgress(r.log_tail || 'Установка…'); timer = window.setTimeout(poll, 1200); return
         }
@@ -36,7 +38,7 @@ export function useAwg() {
         else setProgress(r.log_tail || 'Модуль AmneziaWG загружен.')
         const s = await rpc.awgStatus()
         if (live) { setStatus(s); if (s.loaded && !status?.loaded) void load(true) }
-      } catch (e) { if (live) { setError(message(e)); setProgress('') } }
+      } catch (e) { if (live) { taskFor(job, 'Установка AmneziaWG').fail(message(e)); setError(message(e)); setProgress('') } }
       if (live) setJob(null)
     }
     void poll()
@@ -49,10 +51,10 @@ export function useAwg() {
     setStarting(true); setError(''); setProgress('Подготовка установки…')
     try {
       const r = await rpc.awgInstall()
-      if ('job' in r) setJob(r.job)
+      if ('job' in r) { taskFor(r.job, 'Установка AmneziaWG', 'Подготовка установки…'); setJob(r.job) }
       else { setStatus(await rpc.awgStatus()); setProgress('Модуль AmneziaWG уже загружен.') }
       return true
-    } catch (e) { setError(message(e)); setProgress(''); return false }
+    } catch (e) { startTask('Установка AmneziaWG').fail(message(e)); setError(message(e)); setProgress(''); return false }
     finally { setStarting(false) }
   }
   return { status, error, progress, canInstall, ensure, refresh: () => { setError(''); setRetry(n => n + 1) } }

@@ -1,9 +1,10 @@
 import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
-import { rpc, type Z2Group, type Z2Item, type Z2Key, type Z2LogEntry, type Z2Results, type Z2Status, type Z2Target } from '../rpc'
+import { rpc, type Z2Group, type Z2Item, type Z2Key, type Z2LogEntry, type Z2Progress, type Z2Results, type Z2Status, type Z2Target } from '../rpc'
 import { Icon } from '../icons'
 import { Block, Btn, Field, Group, Page, Row, Seg, Spin, State, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
+import { feed, startTask, taskFor, taskOpen } from '../ui/tasks'
 
 /* Тест стратегий и автоподбор для zapret2. Порядок подбора — как в Zapret Manager (StressOzz, Apache-2.0):
  * замер без zapret2, перебор, лучшая сверху; автоподбор меняет стратегию, только если она открывает заметно больше. */
@@ -29,13 +30,27 @@ const RESULT: Record<string, (e: Z2LogEntry) => string> = {
 }
 const toneOf = (r: string) => r === 'applied' ? 'ok' : r === 'error' || r === 'rollback' ? 'bad' : 'idle'
 
+const Z2_TITLE = { install: 'Установка zapret2', test: 'Тест стратегий zapret2', auto: 'Автоподбор zapret2' } as const
+/** Ход задания zapret2 → окно задания. Окно открывается только для задания, которое застали идущим. */
+function z2Task(p: Z2Progress | null) {
+  if (!p?.started) return
+  const key = `z2:${p.kind}:${p.started}`
+  if (!p.running && !taskOpen(key)) return
+  const h = taskFor(key, Z2_TITLE[p.kind])
+  const log = p.log.filter((l) => !l.startsWith('!! '))
+  feed(h, log.join('\n'), p.running && p.total ? `${p.message || log[log.length - 1] || ''} (${p.n ?? 0} из ${p.total})`.trim() : undefined)
+  if (p.running) return
+  if (p.state === 'failed') h.fail(p.message || 'Не получилось.', p.log.join('\n'))
+  else h.done(p.kind === 'install' ? p.message : undefined)
+}
+
 export function useZapret2(active: boolean) {
   const [status, setStatus] = useState<Z2Status | null>(null)
   const [error, setError] = useState('')
   const gen = useRef(0)
   const refresh = useCallback(async () => {
     const id = ++gen.current
-    try { const s = await rpc.z2Status(); if (id === gen.current) { setStatus(s); setError('') } }
+    try { const s = await rpc.z2Status(); if (id === gen.current) { setStatus(s); setError(''); z2Task(s.progress) } }
     catch (e) { if (id === gen.current) setError(msg(e)) }
   }, [])
   const running = !!status?.progress?.running
@@ -71,7 +86,7 @@ function Install({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh
   const p = st.progress?.kind === 'install' ? st.progress : null
   const start = async () => {
     setBusy(true); setErr('')
-    try { await rpc.z2Install(); await refresh() } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
+    try { await rpc.z2Install(); await refresh() } catch (e) { startTask('Установка zapret2').fail(msg(e)); setErr(msg(e)) } finally { setBusy(false) }
   }
   const running = !!p?.running
   return <Block title="Zapret2 не установлен" note="Подбор стратегий работает только с установленным zapret2">

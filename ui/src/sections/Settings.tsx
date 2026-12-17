@@ -7,6 +7,7 @@ import { Block, Btn, Beta, IconBtn, Modal, Page, State, SvcIco } from '../ui/kit
 import type { Spec } from '../rpc'
 import { xsMasked, xsRestore } from '../xsteer'
 import pkg from '../../package.json'
+import { jobTick, startTask, taskFor } from '../ui/tasks'
 
 /* Плагины ядра, которые знает панель: что дают человеку. Порядок — по пользе. */
 const PLUGINS: { id: string; name: string; text: string; color: string; mark: string }[] = [
@@ -211,10 +212,14 @@ function Plugins() {
     const t = window.setTimeout(async () => {
       try {
         const r = await rpc.pluginJob(job.id)
+        jobTick(taskFor(job.id, `${VERB[job.verb]}: ${job.plugin === 'all' ? 'все плагины' : job.plugin}`), r)
         setJob({ ...job, state: r.state, log: r.log_tail, message: [r.message, r.detail].filter(Boolean).join(': '), action: r.action ?? (r.code === 'plugin.lib_abi_breaks' || r.plugin_code === 'plugin.lib_abi_breaks' ? 'plugin_migrate' : undefined),
           updated: r.updated ? (r.updated.length ? r.updated.map((u) => `${u.id} ${u.version}`).join(', ') : 'менять нечего') : undefined })
         if (r.state !== 'running') await load(true)
-      } catch (e) { setJob({ ...job, state: 'failed', message: e instanceof Error ? e.message : String(e) }) }
+      } catch (e) {
+        taskFor(job.id, `${VERB[job.verb]}: ${job.plugin}`).fail(e instanceof Error ? e.message : String(e))
+        setJob({ ...job, state: 'failed', message: e instanceof Error ? e.message : String(e) })
+      }
     }, 1200)
     return () => clearTimeout(t)
   }, [job])
@@ -225,10 +230,11 @@ function Plugins() {
     try {
       const r = verb === 'install' ? await rpc.pluginInstall(id) : verb === 'remove' ? await rpc.pluginRemove(id)
         : verb === 'migrate' ? await rpc.pluginMigrate() : await rpc.pluginUpdate(id === 'all' ? undefined : id)
-      if (r.job) setJob({ id: r.job, plugin: id, verb, state: 'running' })
+      if (r.job) { taskFor(r.job, `${VERB[verb]}: ${id === 'all' ? 'все плагины' : id}`, 'Запускаю…'); setJob({ id: r.job, plugin: id, verb, state: 'running' }) }
       else { setJob({ id: '', plugin: id, verb, state: 'done' }); await load(true) }
     } catch (e) {
       const m = e instanceof RpcError ? [e.code === 'in_use' ? 'нужен подключениям' : e.message, e.detail].filter(Boolean).join(': ') : String(e)
+      startTask(`${VERB[verb]}: ${id === 'all' ? 'все плагины' : id}`).fail(m)
       setJob({ id: '', plugin: id, verb, state: 'failed', message: m })
     }
   }

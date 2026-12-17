@@ -7,7 +7,7 @@
 import * as fs from 'fs';
 import {decode,fail,local_text} from 'steer_ui.platform';
 import {private_dir} from 'steer_ui.plugin_catalog';
-import {arch,install_package} from 'steer_ui.core';
+import {arch,install_package,pm_tail} from 'steer_ui.core';
 
 const REPO='alex0310/zapret2-openwrt';
 const API='https://api.github.com/repos/'+REPO+'/releases/latest', DL='https://github.com/'+REPO+'/releases/download/';
@@ -529,11 +529,20 @@ function run_install(p,z,o,js) {
     if (!o.download(z.dl+tag+'/'+pick.file,dir+'/pkg.zip',120)) return fail('download','Архив zapret2 не скачался.');
     let uz=unzip_bin(z);
     if (!uz) {
+        // unzip ставится сам. Первая попытка — по готовому индексу (opkg без него не может), при неудаче
+        // индекс обновляется и попытка повторяется; вывод менеджера уходит в журнал и в текст ошибки.
+        const add=[mgr,...(apk ? ['add'] : ['install']),'unzip'];
         step('unzip','Ставим unzip…');
         if (!apk) p.command([mgr,'update'],120,true);
-        p.packageInstall([mgr,...(apk ? ['add'] : ['install']),'unzip']);
-        uz=unzip_bin(z);
-        if (!uz) return fail('unzip','Не удалось поставить unzip для распаковки архива.');
+        let r=p.packageInstall(add); uz=unzip_bin(z);
+        if (!uz) {
+            const t=pm_tail(r?.text); if (t) js.set({},t);
+            step('unzip','Обновляем список пакетов и ставим unzip ещё раз…');
+            const u=p.packageInstall([mgr,'update']);
+            if (u?.code!==0 && pm_tail(u?.text)) js.set({},pm_tail(u.text));
+            r=p.packageInstall(add); uz=unzip_bin(z);
+        }
+        if (!uz) { const t=pm_tail(r?.text); return fail('unzip','Не удалось поставить unzip для распаковки архива.'+(t ? '\n'+t : '')); }
     }
     step('unzip','Распаковываем…');
     if (!private_dir(p,dir+'/x') || p.command([uz,'-o','-q',dir+'/pkg.zip','-d',dir+'/x'],60,true).code!==0) return fail('unzip','Архив zapret2 не распаковался.');

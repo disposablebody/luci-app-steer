@@ -4,6 +4,7 @@ import { Icon } from './icons'
 import { apply, canWrite, changes, discard, load, openPanel, startLive, useStore } from './store'
 import { rpc } from './rpc'
 import { Beta, Btn, Spin, useLeave } from './ui/kit'
+import { TaskDock } from './ui/tasks'
 import { Updates } from './ui/Updates'
 import { Logo } from './ui/Logo'
 import pkg from '../package.json'
@@ -153,6 +154,7 @@ export default function App() {
         ))}
       </nav>}
 
+      <TaskDock />
       {(n > 0 || st.applying || st.applyError || st.flash) && canWrite() && (
         <ChangesBar>
           {st.flash && !n ? <span class="sr-changes-text"><Icon name="check" size={16} style={{ verticalAlign: '-3px', color: 'var(--an-success)' }} /> {st.flash}</span> : (

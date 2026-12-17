@@ -209,7 +209,8 @@ assert(m.zapret2_status().busy && m.zapret2_install().code=='busy');
 downloads[z2.paths(p).api]=sprintf('%J',{tag_name:'v1.0.9-r1',assets:map(assets,name=>({name}))});
 downloads[z2.paths(p).dl+'v1.0.9-r1/zapret2-openwrt-1.0.9-r1-aarch64_cortex-a53-24.10.5.zip']='ZIP';
 put(f+'/bin/opkg',`#!/bin/sh\necho "$*" >> ${f}/opkg.log\ncase "$1" in install) printf '#!/bin/sh\\n' > ${f}/bin/zapret2; chmod +x ${f}/bin/zapret2; cp ${f}/conf.orig ${f}/config/zapret2;; esac\n`);
-put(f+'/bin/unzip',`#!/bin/sh\necho "$*" >> ${f}/unzip.log\nwhile [ "$1" != -d ]; do shift; done\n: > "$2/luci-app-zapret2_1.0.9-r1_all.ipk"; : > "$2/zapret2_1.0.9-r1_aarch64_cortex-a53.ipk"\n`);
+const UZ=`#!/bin/sh\necho "$*" >> ${f}/unzip.log\nwhile [ "$1" != -d ]; do shift; done\n: > "$2/luci-app-zapret2_1.0.9-r1_all.ipk"; : > "$2/zapret2_1.0.9-r1_aarch64_cortex-a53.ipk"\n`;
+put(f+'/bin/unzip',UZ);
 fs.chmod(f+'/bin/opkg',448); fs.chmod(f+'/bin/unzip',448);
 put(f+'/conf.orig',CONF);
 calls=[];
@@ -219,6 +220,23 @@ assert(s.installed && !s.busy && s.progress.state=='done' && index(s.progress.me
 assert(match(fs.readfile(f+'/opkg.log'),/install .*\/zapret2_1\.0\.9-r1_aarch64_cortex-a53\.ipk/) && index(fs.readfile(f+'/opkg.log'),'luci-app')<0);
 assert(index(calls,'enable')>=0 && index(calls,'start')>=0);
 assert(m.zapret2_install().code=='installed');
+// unzip нет: первая попытка отказана, после update unzip ставится сам; вывод opkg — в журнале задания.
+fs.unlink(f+'/bin/zapret2'); fs.unlink(f+'/bin/unzip'); fs.writefile(f+'/uz.src',UZ);
+put(f+'/bin/opkg',`#!/bin/sh\necho "$*" >> ${f}/opkg.log\ncase "$1 $2" in "install unzip") if [ -f ${f}/updated2 ]; then cp ${f}/uz.src ${f}/bin/unzip; chmod +x ${f}/bin/unzip; else echo "Collected errors: unzip download failed"; exit 255; fi;; "update "*) [ -f ${f}/updated1 ] && : > ${f}/updated2; : > ${f}/updated1;; install*) printf '#!/bin/sh\\n' > ${f}/bin/zapret2; chmod +x ${f}/bin/zapret2;; esac\n`);
+fs.chmod(f+'/bin/opkg',448);
+assert(worker('install'));
+s=m.zapret2_status();
+assert(s.installed && s.progress.state=='done' && fs.access(f+'/bin/unzip','x'),s.progress);
+assert(index(join('\n',s.progress.log),'unzip download failed')>=0 && index(join('\n',s.progress.log),'ещё раз')>=0,s.progress.log);
+// unzip не ставится и после update: ошибка с выводом менеджера.
+fs.unlink(f+'/bin/zapret2'); fs.unlink(f+'/bin/unzip'); fs.unlink(f+'/updated1'); fs.unlink(f+'/updated2');
+put(f+'/bin/opkg',`#!/bin/sh\ncase "$1 $2" in "install unzip") echo "Collected errors: no space left"; exit 255;; esac\n`); fs.chmod(f+'/bin/opkg',448);
+assert(!worker('install'));
+s=m.zapret2_status();
+assert(s.progress.code=='unzip' && index(s.progress.message,'no space left')>=0,s.progress);
+put(f+'/bin/unzip',UZ); fs.chmod(f+'/bin/unzip',448);
+put(f+'/bin/opkg',`#!/bin/sh\necho "$*" >> ${f}/opkg.log\ncase "$1" in install) printf '#!/bin/sh\\n' > ${f}/bin/zapret2; chmod +x ${f}/bin/zapret2; cp ${f}/conf.orig ${f}/config/zapret2;; esac\n`); fs.chmod(f+'/bin/opkg',448);
+assert(worker('install') && m.zapret2_status().installed);
 // Выпуск без подходящей сборки: понятный отказ, ничего не ставится.
 fs.unlink(f+'/bin/zapret2'); fs.writefile(f+'/release',"DISTRIB_ARCH='mips_24kc'\nDISTRIB_RELEASE='24.10.4'\n");
 assert(!worker('install') && m.zapret2_status().progress.code=='unavailable');
