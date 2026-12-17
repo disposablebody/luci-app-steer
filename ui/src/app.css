@@ -981,3 +981,6 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-pwa .sr-changes-text { white-space: nowrap; font-size: 15px; font-weight: 500; }
 .sr .sr-pwa .sr-changes > .sr-btn { flex: 1 1 0; min-width: 0; min-height: 44px; justify-content: center; }
 .sr .sr-pwa .sr-changes > .sr-btn.primary { flex-grow: 2; }
+/* Пункт сегмента не переносится внутри («Раз в 6 / ч»): если всё не влезает, на новую строку уходит пункт целиком */
+.sr .sr-pwa .sr-seg { flex-wrap: wrap; }
+.sr .sr-pwa .sr-seg button { flex: 1 1 auto; white-space: nowrap; padding: 0 10px; font-size: 14px; }
