@@ -964,3 +964,6 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-pwa .sr-block > .sr-row { padding: var(--sr-m-row) !important; }
 .sr .sr-pwa .sr-cols > .sr-block { margin-top: 28px !important; }
 .sr .sr-pwa .sr-view .sr-tile:has(> .sr-open):not(.sr-block .sr-tile) { padding-right: 40px; width: auto; }
+/* Шапка PWA всегда у верхнего края: fixed, а не sticky — у корня панели overflow: hidden, sticky в нём не держится */
+.sr .sr-pwa { overflow: visible; padding-top: calc(56px + env(safe-area-inset-top)); }
+.sr .sr-pwa > .sr-appbar { position: fixed; top: 0; left: 0; right: 0; }
