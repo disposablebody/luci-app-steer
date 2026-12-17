@@ -181,6 +181,16 @@ export const rpc = {
   /* Провал задания приходит как {ok:false, state:"failed", code, message, log_tail} — это ответ, а не исключение: журнал нужен человеку. */
   /* steer 2.5.0: локальное состояние менеджера плагинов, ручной повтор обновления и совместный переход net1. */
   nodeApply: (rev: string, file: { path: string; rev: string; patch: PatchOp[] }) => call<{ rev: string; warn?: string }>('apply', { rev, patch: [], files: [file] }),
+  /* Вкладка Zapret2: тест стратегий и автоподбор (бэкенд steer_ui.zapret2). Долгие задания идут в фоне. */
+  z2Status: () => call<Z2Status>('zapret2_status'),
+  z2Results: (key: Z2Key) => call<{ results: Z2Results | null }>('zapret2_results', { key }),
+  z2Test: (a: { mode: Z2Key; target?: Z2Target; domains?: string[]; custom?: string }) => call<{}>('zapret2_test', a),
+  z2Stop: () => call<{}>('zapret2_stop'),
+  z2Apply: (a: { key: Z2Key; name: string } | { group: Z2Group; name: string }) => call<{}>('zapret2_apply', a),
+  z2Auto: (a: { time: string; mode: 'main' | 'youtube'; youtube: boolean; nochange: boolean } | { run: true }) => call<{}>('zapret2_auto', a),
+  z2Install: () => call<{}>('zapret2_install'),
+  z2Clear: (key?: Z2Key) => call<{}>('zapret2_clear', key ? { key } : {}),
+  z2Access: () => call<{ access: boolean }>('write_access', { method: 'zapret2_test' }),
   pluginJob: (job: string) => call<{ state: 'running' | 'done' | 'failed'; phase?: CorePhase; log_tail?: string; version?: string; code?: string; message?: string; detail?: string; action?: string; plugin_code?: string; updated?: { id: string; old?: string; version: string }[] }>('plugin_job', { job }, (r) => r.state === 'failed'),
 }
 
@@ -255,4 +265,28 @@ export interface ZmMigratePreview {
   check: 'passed' | 'failed' | 'blocked'; plan: string | null; running_before: boolean
   items: { kind: 'configuration' | 'output' | 'list' | 'rule'; id: string; status: 'kept' | 'changed' | 'skipped'; code: string }[]
   warnings: string[]
+}
+
+/** Zapret2. Ключи результатов: текущая настройка, основная группа, YouTube, ваши сайты, свои стратегии. */
+export type Z2Key = 'current' | 'main' | 'youtube' | 'domains' | 'custom'
+export type Z2Group = 'main' | 'youtube'
+export type Z2Target = 'sites' | 'youtube' | 'domains'
+export interface Z2Member { name: string; source: 'config' | 'catalog'; on: boolean; missing?: string }
+export interface Z2Progress {
+  running: boolean; kind: 'test' | 'auto' | 'install'; state: 'running' | 'done' | 'failed'; started?: number; finished?: number
+  phase?: string; key?: Z2Key; n?: number; total?: number; name?: string; message?: string; code?: string; log: string[]
+}
+export type Z2Result = 'applied' | 'kept' | 'close' | 'ctrl' | 'useless' | 'nochange' | 'none' | 'rollback' | 'error'
+export interface Z2LogEntry { at: number; kind: Z2Group; best: string | null; best_ok: number; total: number; cur: string; cur_ok: number; ctrl_ok: number; result: Z2Result; message?: string }
+export interface Z2Summary { at: number; done: boolean; stopped: boolean; count: number; control: { ok: number; total: number } | null; best: { name: string; ok: number; total: number } | null }
+export interface Z2Status {
+  installed: boolean; zapret1: boolean; busy: boolean; format: 'sections' | 'legacy' | 'unknown' | 'none'; version?: string | null; service?: boolean
+  groups: Record<Z2Group, Z2Member[]>; catalog: number; progress: Z2Progress | null; results: Partial<Record<Z2Key, Z2Summary>>
+  auto: { time: string; mode: 'main' | 'youtube'; youtube: boolean; nochange: boolean; log: Z2LogEntry[]; last_main: Z2LogEntry | null; last_youtube: Z2LogEntry | null }
+  domains: string[]; custom: string
+}
+export interface Z2Item { name: string; ok: number; total: number; fail: string[]; why?: Record<string, 'dns' | 'ip'>; error?: 'blob' | 'start' | 'uci'; detail?: string; probe?: boolean; source?: 'config' | 'catalog' | 'custom' }
+export interface Z2Results {
+  key: Z2Key; mode: Z2Key; target: Z2Target | null; group: Z2Group; at: number; urls: number; done: boolean; stopped: boolean
+  control: { ok: number; total: number; fail: string[] } | null; items: Z2Item[]; current: string[]
 }

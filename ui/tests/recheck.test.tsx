@@ -10,11 +10,11 @@ afterEach(() => { cleanup(); sessionStorage.clear() })
 function open(overrides: typeof bridge = {}) {
   setBridge({ ...bridge, ...overrides }); sessionStorage.setItem('steer-ui:section','recheck'); render(<App />)
 }
-test('Раздел под DNS доступен и без пакета, без кнопки установки', async () => {
+test('Раздел под Zapret2 доступен и без пакета, без кнопки установки', async () => {
   open({ recheck_status: async () => ({ ok:false,code:'not_installed' }) })
   await screen.findByText('ReCheck не установлен')
   const rail = screen.getAllByRole('navigation')[0]; const buttons = within(rail).getAllByRole('button')
-  const names = buttons.map(b => b.textContent); expect(names[names.indexOf('DNS')+1]).toBe('ReCheckbeta')
+  const names = buttons.map(b => b.textContent); expect(names[names.indexOf('DNS')+1]).toBe('Zapret2'); expect(names[names.indexOf('Zapret2')+1]).toBe('ReCheckbeta')
   expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull()
 })
 test('Частичное сохранение не стирает адреса; очищение памяти требует подтверждения', async () => {

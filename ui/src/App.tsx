@@ -18,12 +18,14 @@ import { CoreInstall } from './ui/CoreInstall'
 import Warp from './sections/Warp'
 import Settings from './sections/Settings'
 import ZmMigrate from './sections/ZmMigrate'
+import Zapret2 from './sections/Zapret2'
 
-export type SectionId = 'rules' | 'devices' | 'dns' | 'recheck' | 'telegram' | 'warp' | 'settings'
+export type SectionId = 'rules' | 'devices' | 'dns' | 'zapret2' | 'recheck' | 'telegram' | 'warp' | 'settings'
 const SECTIONS: { id: SectionId; label: string; short: string; icon: string }[] = [
   { id: 'rules', label: 'Правила и VPN', short: 'Правила', icon: 'rules' },
   { id: 'devices', label: 'Устройства', short: 'Устройства', icon: 'devices' },
   { id: 'dns', label: 'DNS', short: 'DNS', icon: 'dns' },
+  { id: 'zapret2', label: 'Zapret2', short: 'Zapret2', icon: 'zapret' },
   { id: 'recheck', label: 'ReCheck', short: 'ReCheck', icon: 'recheck' },
   { id: 'telegram', label: 'Telegram', short: 'Telegram', icon: 'telegram' },
   { id: 'warp', label: 'WARP', short: 'WARP', icon: 'warp' },
@@ -134,6 +136,7 @@ export default function App() {
               {section === 'rules' && <Rules view={view} setView={setView} />}
               {section === 'devices' && <Devices />}
               {section === 'dns' && <Dns />}
+              {section === 'zapret2' && <Zapret2 />}
               {section === 'recheck' && <Recheck data={rc} open={open} />}
               {section === 'telegram' && <Telegram />}
               {section === 'warp' && <Warp />}
