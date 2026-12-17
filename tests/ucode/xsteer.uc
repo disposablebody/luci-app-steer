@@ -98,7 +98,7 @@ assert(change({conf:r.conf,transport:'auto',receive_kbps:0,on_fail:'direct',futu
 assert(!fs.lstat(receipt(r)) && cleanup([r.draft]).ok && fs.stat(path));
 save(base+'/status','{"protocol":2,"transport":"auto","node":"n0.test.xst","token_label":"Дом","device_until":4102444800,"key":"NEVER"}');
 save(base+'/peers','{"out":"home","up":true,"hub_key":"NEVER","transport":"quic","delivered_kbps":7000,"xlink":{"rtt_us":930,"rate_kbps":8000,"entry":"10.1.1.2:443","unknown":"NEVER"},"path_summary":"Путь"}');
-r=status(); assert(r.protocol==2 && r.up && r.token_label=='Дом' && r.node=='n0.test.xst' && r.device_until===4102444800 && r.active_transport=='quic' && r.delivered_kbps==7000 && r.rtt_us==930 && r.rate_kbps==8000 && r.path_summary=='Путь',r);
+r=status(); assert(r.protocol==2 && r.up && r.token_label=='Дом' && r.node=='n0.test.xst' && r.device_until===4102444800 && r.active_transport=='quic' && r.delivered_kbps==7000 && r.rtt_us==930 && r.rate_kbps==8000 && r.path_summary=='Путь' && !('entry' in r) && index(sprintf('%J',r),'10.1.1.2')<0,r);
 assert(m.xsteer_rebuild({out,rev:'old'}).code=='conflict');
 assert(m.xsteer_rebuild({out:'wg',rev:p.rev()}).code=='invalid_args');
 const before=fs.readfile(spec), originalFile=fs.readfile(path);
@@ -134,8 +134,8 @@ assert(!fs.stat(base+'/service-log') && !fs.stat(base+'/reloads'));
 p.ctl=ctl;
 save(base+'/peers','{"out":"home","up":false,"last_down":"отозван NEVER"}'); assert(match(status().warning,/отозван/));
 save(base+'/status','{"protocol":2,"device_until":1,"token_label":"xs://NEVER"}'); assert(match(status().warning,/истёк/));
-save(base+'/nodes','*\tn0.test.xst\tDE\t\tquic\t0\t0\n \tn1.test.xst\tFR\tПариж\ttcp quic\t78\t12300\n \tn2.test.xst\t\t\ttcp \t21\t2\n');
-r=nodes(); assert(length(r.nodes)==3 && r.nodes[0].selected && r.nodes[1].country=='FR' && r.nodes[1].rtt_us==12300 && r.nodes[2].transports[0]=='tcp',r);
+save(base+'/nodes','*\tn0.test.xst\tDE\t\tquic\t0\t0\n \tn1.test.xst\tFR\tПариж\ttcp quic\t78\t12300\n \tn2.test.xst\t\t\ttcp \t21\t2\n \tn3.test.xst\t\t\tquic\t0\t4060086273\n');
+r=nodes(); assert(length(r.nodes)==4 && r.nodes[3].rtt_us===0 && r.nodes[0].selected && r.nodes[1].country=='FR' && r.nodes[1].rtt_us==12300 && r.nodes[2].transports[0]=='tcp',r);
 r=probe(); assert(r.results[0].rate_kbps===10080 && r.results[0].rtt_us===20790 && r.results[1].transport=='quic',r);
 save(base+'/fail','1'); assert(probe().code=='unsupported'); fs.unlink(base+'/fail');
 for (let v in ['FR;id','--spec','xx','ZZ','n1.test.xst\n','../a','','$(id)']) assert(select(v).code=='invalid_args',v);
@@ -172,6 +172,8 @@ save(base+'/status','NEVER'); assert(status().code=='status');
 version='2.5.0'; assert(nodes().code=='upgrade' && probe().code=='upgrade' && select('auto').code=='upgrade' && rebuild().code=='upgrade');
 save(base+'/peers','{"out":"home","up":true,"hub":"vpn.example:9443","stream":true,"hub_key":"NEVER"}');
 r=status(); assert(r.protocol===1 && r.up && r.stream && r.hub=='vpn.example:9443',r);
+save(base+'/peers','{"out":"home","up":true,"hub":"203.0.113.9:9443","stream":true}');
+r=status(); assert(r.up && !r.hub,r); // IP хаба в панель не попадает
 save(base+'/peers','{"out":"home","up":true,"hub":"xs://NEVER","stream":false}');
 r=status(); assert(!r.hub && r.stream===false);
 version='2.6.0';

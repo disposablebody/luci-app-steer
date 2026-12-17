@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { equal } from '../diff'
-import { coreAtLeast, str } from '../model'
+import { catalogServices, coreAtLeast, listNameFor, listObjFor, str } from '../model'
 import { hasMethod, rpc, RpcError, type Obj, type XsNode, type XsRate, type XsStatus, type XsSub } from '../rpc'
-import { beginImport, cancelImport, canWrite, changes, edit, finishImport, load, setFlash, useStore } from '../store'
+import { addFile, apply, beginImport, cancelImport, canWrite, changes, edit, finishImport, load, setFlash, useStore } from '../store'
+import { allowedSvc, rememberSub } from '../xsServices'
 import { xsError, xsKeys, xsTrust, xsUpgrade } from '../xsteer'
 import { Block, Btn, Field, Group, Row, Seg, Spin, State, Switch } from '../ui/kit'
 import { Num } from '../ui/Num'
@@ -218,7 +219,7 @@ export function XsPanel({ name, o }: { name: string; o: Obj }) {
   if (!saved || !equal(saved, o)) return <Block title="Состояние xsteer"><p class="sr-small sr-muted">Примените настройки, чтобы проверить подключение.</p></Block>
   if (!hasMethod('xsteer_status')) return null
   return <>
-    {hasMethod('xsteer_sub_status') && <XsSubBlock key={'sub' + name + st.state?.rev} name={name} />}
+    {hasMethod('xsteer_sub_status') && <XsSubBlock key={'sub' + name + st.state?.rev} name={name} o={o} />}
     <XsLive key={name + st.state?.rev} name={name} o={o} />
   </>
 }
@@ -231,15 +232,45 @@ const gb = (n: number) => (n / 1e9).toLocaleString('ru-RU', { maximumFractionDig
 const day = (t: number) => new Date(t * 1000).toLocaleDateString('ru-RU')
 const resets: Record<string, string> = { day: 'ежедневно', week: 'еженедельно', month: 'ежемесячно' }
 
-function XsSubBlock({ name }: { name: string }) {
+function XsSubBlock({ name, o }: { name: string; o: Obj }) {
   const st = useStore(), w = canWrite() && !st.applying
   const reenroll = useAccess('xsteer_sub_reenroll')
   const [sub, setSub] = useState<XsSub>(), [busy, setBusy] = useState('read'), [error, setError] = useState('')
+  const [nodes, setNodes] = useState<XsNode[]>([])
   const read = async (refresh?: boolean) => {
     setBusy('read'); setError('')
-    try { setSub(await rpc.xsSubStatus(name, refresh)) } catch (e) { setError(reason(e)) } finally { setBusy('') }
+    try { const s = await rpc.xsSubStatus(name, refresh); rememberSub(name, s); setSub(s) } catch (e) { setError(reason(e)) } finally { setBusy('') }
   }
-  useEffect(() => { void read() }, [name])
+  useEffect(() => {
+    void read()
+    if (hasMethod('xsteer_nodes') && !xsUpgrade(st.state)) rpc.xsNodes(name).then(r => setNodes(r.nodes), () => setNodes([]))
+  }, [name])
+  /* Выход подписки: нода из каталога закрепляется, страна и «Авто» оставляют выбор клиенту. Применяется сразу. */
+  const exit = str(o.node) || 'auto'
+  const countries = [...new Set(nodes.map(n => n.country).filter(Boolean))].sort()
+  const pickExit = async (v: string) => {
+    if (!w || changes() > 0 || v === exit) return
+    edit(d => {
+      const x = d.outputs![name]
+      if (v === 'auto') { delete x.node; delete x.fixed_endpoint } else { x.node = v; if (countries.includes(v)) delete x.fixed_endpoint; else x.fixed_endpoint = true }
+    })
+    await apply()
+  }
+  /* Правило «сервисы подписки → это подключение» из каталога SteerUI. */
+  const svcRule = () => {
+    if (!sub?.services?.length) return
+    const ok = allowedSvc(sub.services, st.catalog), pick = catalogServices(st.catalog).filter(ok)
+    if (!pick.length) { setError(st.catalog ? 'Этих сервисов нет в каталоге списков SteerUI. Обновите списки.' : 'Каталог списков ещё не загружен.'); return }
+    edit(d => {
+      d.lists ??= {}
+      const to: string[] = []
+      for (const s of pick) { const n = listNameFor(s); if (!d.lists![n]) d.lists![n] = listObjFor(s.entry!); if (!to.includes(n)) to.push(n) }
+      d.rules ??= []
+      d.rules.push({ name: 'Сервисы подписки · ' + (sub.title || name), to, out: name })
+    })
+    for (const s of pick) if (!s.entry!.present && s.entry!.url) addFile({ path: 'lists/' + s.entry!.file, url: s.entry!.url })
+    setFlash('Правило добавлено. Примените изменения')
+  }
   const again = async () => {
     if (!st.state || changes() > 0) return
     if (!confirm('Зарегистрировать роутер в подписке заново? Прежнее устройство будет отозвано, соединение через «' + name + '» ненадолго прервётся.')) return
@@ -270,10 +301,21 @@ function XsSubBlock({ name }: { name: string }) {
       </Row>}
       {sp && (sp.down_mbps > 0 || sp.up_mbps > 0) && <Row label="Скорость">↓ {sp.down_mbps || '∞'} · ↑ {sp.up_mbps || '∞'} Мбит/с</Row>}
       {d && d.limit > 0 && <Row label="Устройства">{d.used} из {d.limit}</Row>}
-      {!!sub.nodes?.length && <Row label="Ноды">{sub.nodes.map(n => n.name || [n.country, n.city].filter(Boolean).join(' · ')).join(', ')}</Row>}
+      {sub.services && <Row label="Сервисы" hint={sub.services.length ? 'Нода пропускает только их' : undefined}>
+        {sub.services.length ? sub.services.map(s => s.name).join(', ') : 'Весь интернет'}
+      </Row>}
+      {nodes.length > 0 ? <Group label="Выход" hint={changes() > 0 ? 'Сначала примените или отмените правки.' : 'Нода закрепляется. Страна и «Авто» — выбор по нагрузке и задержке.'}>
+        <Select value={exit} disabled={!w || !!busy || changes() > 0} onChange={e => void pickExit(e.target.value)}>
+          <option value="auto">Авто</option>
+          {countries.map(c => <option key={c} value={c}>Страна · {c}</option>)}
+          {nodes.filter(n => n.name).map(n => <option key={n.name} value={n.name}>{[n.display || n.name, n.country, n.load ? n.load + '%' : ''].filter(Boolean).join(' · ')}</option>)}
+          {exit !== 'auto' && !countries.includes(exit) && !nodes.some(n => n.name === exit) && <option value={exit} disabled>{exit}</option>}
+        </Select>
+      </Group> : !!sub.nodes?.length && <Row label="Ноды">{sub.nodes.map(n => n.name || [n.country, n.city].filter(Boolean).join(' · ')).join(', ')}</Row>}
       {!!sub.checked && <p class="sr-small sr-muted">Проверено {new Date(sub.checked * 1000).toLocaleString('ru-RU')}</p>}
       <div class="sr-xs-actions">
         {sub.support && <a class="sr-btn sm" href={sub.support} target="_blank" rel="noopener noreferrer">Поддержка</a>}
+        {w && !!sub.services?.length && <Btn sm disabled={!!busy} onClick={svcRule}>Правило для сервисов</Btn>}
         {w && reenroll && <Btn sm disabled={!!busy || reWait > 0 || changes() > 0} onClick={again}>
           {busy === 'reenroll' ? 'Регистрирую…' : reWait ? 'Заново через ' + reWait + ' мин' : 'Зарегистрировать заново'}
         </Btn>}
@@ -342,7 +384,6 @@ function XsLive({ name, o }: { name: string; o: Obj }) {
       {status.token_label && <Row label="Метка">{status.token_label}</Row>}
       {transport && <Row label={status.active_transport ? 'Транспорт' : 'Настройка транспорта'}>{transport === 'auto' ? 'Авто' : transport.toUpperCase()}</Row>}
       {status.device_until !== undefined && <Row label="Сертификат до">{new Date(status.device_until * 1000).toLocaleString('ru-RU')}</Row>}
-      {status.entry && <Row label="Вход"><span class="sr-mono">{status.entry}</span></Row>}
       {status.path_summary && <Row label="Путь">{status.path_summary}</Row>}
       {status.rtt_us !== undefined && <Row label="RTT">{delay(status.rtt_us)}</Row>}
       {status.rate_kbps !== undefined && <Row label="Скорость пути">{rate(status.rate_kbps)}</Row>}
@@ -357,7 +398,7 @@ function XsLive({ name, o }: { name: string; o: Obj }) {
               <option value="auto">Авто</option>
               {countries.map(c => <option key={c} value={c}>Страна · {c}</option>)}
               {nodes.filter(n => n.name).map(n => <option key={n.name} value={n.name}>{[
-                (n.selected ? '★ ' : '') + n.name, n.display, n.country, n.transports.join('/').toUpperCase(),
+                (n.selected ? '★ ' : '') + (n.display || n.name), n.country, n.transports.join('/').toUpperCase(),
                 n.load + '%', n.rtt_us ? delay(n.rtt_us) : '',
               ].filter(Boolean).join(' · ')}</option>)}
               {!valid && <option value={choice} disabled>{choice}</option>}

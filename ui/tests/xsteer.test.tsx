@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, expect, test, vi } from 'vitest'
 import { bridge } from '../src/dev/mock'
 import { rpc, setBridge, type Bridge, type Spec, type State } from '../src/rpc'
@@ -6,6 +6,7 @@ import { apply, discard, edit, getStore, load, openPanel } from '../src/store'
 import { connections, routeOf, rulesUsing, setRoute } from '../src/route'
 import { xsError, xsMasked, xsRestore } from '../src/xsteer'
 import ConnEditor from '../src/sections/ConnEditor'
+import RuleEditor from '../src/sections/RuleEditor'
 
 afterEach(() => { cleanup(); discard(); sessionStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 const draftId = expect.stringMatching(/^[0-9a-f]{32}$/)
@@ -322,4 +323,67 @@ test('Карточка подписки: статус, трафик, устро�
   vi.stubGlobal('confirm', vi.fn(() => true))
   fireEvent.click(await screen.findByRole('button', { name: 'Зарегистрировать заново' }))
   await waitFor(() => expect(reenroll).toHaveBeenCalledWith({ out: 'xs', rev: expect.any(String) }))
+})
+
+const subBlock = () => screen.getByRole('heading', { name: 'Подписка · Стенд' }).closest('section') as HTMLElement
+async function choose(scope: HTMLElement, current: string, option: string) {
+  const btn = await waitFor(() => { const b = within(scope).getAllByRole('button').find((x) => x.getAttribute('aria-haspopup') === 'listbox' && x.textContent === current); expect(b).toBeTruthy(); return b! })
+  await waitFor(() => expect(btn.hasAttribute('disabled')).toBe(false))
+  fireEvent.click(btn)
+  fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name: option }))
+}
+const subWithServices = async () => ({ tail: 'WXYZ', checked: 1, profile: true, title: 'Стенд', status: 'active', expire: 0,
+  nodes: [{ name: 'Амстердам', country: 'NL', city: '', role: 'exit' }],
+  services: [{ id: 'discord', name: 'Discord', lists: ['svc_itdoginfo_discord', 'itdoginfo:discord'] }, { id: 'youtube', name: 'YouTube', lists: ['itdoginfo:youtube'] }] })
+const catalogNodes = async () => ({ nodes: [
+  { selected: true, name: 'aa.test.xst', country: 'NL', display: 'Амстердам', transports: ['quic'], load: 3, rtt_us: 0 },
+  { selected: false, name: 'ad.test.xst', country: 'RU', display: 'Москва', transports: ['tcp', 'quic'], load: 0, rtt_us: 0 }] })
+
+test('Подписка: сервисы, выход по названию ноды применяется сразу, правило для сервисов, без IP входа', async () => {
+  const applied = vi.fn(async () => ({ rev: 'sha256:9' }))
+  await open(false, { xsteer_status: async () => ({ protocol: 2, up: true, node: 'aa.test.xst', entry: '192.0.2.7:8443' }),
+    xsteer_sub_status: subWithServices, xsteer_nodes: catalogNodes, apply: applied, write_access: async () => ({ access: true }) }, '2.7.4')
+  expect(await screen.findByText('Discord, YouTube')).toBeTruthy()
+  expect(document.body.textContent).not.toContain('192.0.2.7')
+  await choose(subBlock(), 'Авто', 'Москва · RU')
+  await waitFor(() => expect(applied).toHaveBeenCalled())
+  const patch = JSON.stringify((applied.mock.calls[0] as unknown as [{ patch: unknown }])[0].patch)
+  expect(patch).toContain('"node"')
+  expect(patch).toContain('ad.test.xst')
+  expect(patch).toContain('"fixed_endpoint"')
+  await waitFor(() => expect(getStore().applying).toBe(false))
+  await waitFor(() => expect(getStore().catalog).toBeTruthy())
+  fireEvent.click(await screen.findByRole('button', { name: 'Правило для сервисов' }))
+  const rule = getStore().draft!.rules!.at(-1)!
+  expect(rule.out).toBe('xs')
+  const lists = (rule.to as string[]).map((t) => JSON.stringify(getStore().draft!.lists![t]))
+  expect(lists.some((l) => l.includes('discord.srs'))).toBe(true)
+  expect(lists.some((l) => l.includes('youtube.srs'))).toBe(true)
+  expect(lists.some((l) => l.includes('telegram'))).toBe(false)
+})
+
+test('Правило в подписку с сервисами: в каталоге только разрешённые, лишнее помечено', async () => {
+  await open(false, { xsteer_sub_status: subWithServices })
+  cleanup()
+  await waitFor(() => expect(getStore().catalog).toBeTruthy())
+  const tg = getStore().catalog!.entries.find((e) => e.id === 'svc_itdoginfo_telegram')!
+  edit((d) => { d.lists ??= {}; d.lists.tg = { srs: ['lists/' + tg.file] }; d.rules ??= []; d.rules.push({ name: 'Сервисы', to: ['tg'], out: 'xs' }) })
+  render(<RuleEditor index={getStore().draft!.rules!.length - 1} onBack={() => {}} onIndex={() => {}} />)
+  expect(await screen.findByText(/выходит только к сервисам: Discord, YouTube/)).toBeTruthy()
+  expect(screen.getByText(/нода не пропустит/)).toBeTruthy()
+  const grid = document.querySelector('.sr-svc-grid') as HTMLElement
+  expect(within(grid).queryByText('Telegram')).toBeNull()
+  expect(within(grid).getAllByText(/Discord|YouTube/).length).toBeGreaterThan(0)
+})
+
+test('Чистая конфигурация: двухшаговое подтверждение, сброс и перечитывание состояния', async () => {
+  const { ResetClean } = await import('../src/sections/Takeover')
+  const reset = vi.fn(async () => ({ ok: true, mode: 'write', backup: '/etc/steer-ui/reset-1', log: ['Удаляю /etc/steer и создаю заново…'] }))
+  await open(false, { takeover_reset: reset })
+  cleanup()
+  render(<ResetClean block />)
+  fireEvent.click(screen.getByRole('button', { name: 'Начать с чистой конфигурации' }))
+  expect(reset).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Да, удалить и начать заново' }))
+  await waitFor(() => expect(reset).toHaveBeenCalledWith({ confirm: true }))
 })

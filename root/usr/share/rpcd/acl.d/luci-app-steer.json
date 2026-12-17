@@ -59,6 +59,7 @@
           "core_install",
           "update_run",
           "takeover_apply",
+          "takeover_reset",
           "zm_migrate_apply",
           "zm_migrate_undo",
           "xsteer_import",

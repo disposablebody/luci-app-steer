@@ -52,6 +52,20 @@ function nodes(list) {
     }
     return r;
 }
+// Services the node lets this subscription reach (empty: the whole internet). Only catalog ids are
+// kept: the panel routes with its own copy of the splify2-lists catalog, the node checks addresses itself.
+function services(list) {
+    const r=[];
+    for (let s in (type(list)=='array' ? list : [])) {
+        if (length(r)>=64) break;
+        if (type(s)!='object' || type(s.id)!='string' || !match(s.id,/^[a-z0-9][a-z0-9_-]{0,31}$/)) continue;
+        const lists=[];
+        for (let l in (type(s.lists)=='array' ? s.lists : []))
+            if (length(lists)<16 && type(l?.id)=='string' && length(l.id)<=96 && match(l.id,/^[A-Za-z0-9_.:-]+$/)) push(lists,l.id);
+        push(r,{id:s.id,name:text(s.name,64) || s.id,lists});
+    }
+    return r;
+}
 // Only the fields the panel UI shows. Never the enroll invitation.
 function clean(v,p) {
     const t=v.traffic ?? {}, sp=v.speed ?? {}, d=v.devices ?? {};
@@ -61,7 +75,7 @@ function clean(v,p) {
     return {title:text(v.title,80),status:index(statuses,v.status)>=0 ? v.status : 'unknown',reason:text(v.reason,200),
         expire:num(v.expire),traffic:{used:num(t.used),limit:num(t.limit),reset:text(t.reset,16),reset_at:num(t.reset_at)},
         speed:{down_mbps:num(sp.down_mbps),up_mbps:num(sp.up_mbps)},devices:{used:num(d.used),limit:num(d.limit)},
-        enrolled:v.install?.enrolled===true,nodes:nodes(v.nodes),support,
+        enrolled:v.install?.enrolled===true,nodes:nodes(v.nodes),services:services(v.services),support,
         update_hours:num(v.update_hours) || 12,min_steer:need,outdated:!!(need && core && cmp(core,need)<0)};
 }
 function query(p,url,reenroll) {

@@ -75,6 +75,25 @@ function keep(p,dir,path) {
     return p.command(['/bin/cp','-a',path,dir+'/'],30,true).code===0;
 }
 
+function drop_splify(p,dir,step,log) {
+    for (let init in ['/etc/init.d/splify2','/etc/init.d/splify2d']) if (fs.stat(init)) {
+        step('Останавливаю '+init+'…');
+        p.command([init,'stop'],30,true); p.command([init,'disable'],10,true);
+    }
+    for (let f in ['/etc/config/splify2']) keep(p,dir,f);
+    const pk=installed_splify(p);
+    if (length(pk)) {
+        step('Удаляю '+join(', ',pk)+'…');
+        const apk=!!fs.stat(p.apk ?? '/usr/bin/apk');
+        const r=p.packageInstall(apk ? [p.apk ?? '/usr/bin/apk','del',...pk] : [p.opkg ?? '/bin/opkg','remove','--force-depends',...pk]);
+        if (r.code!==0) return fail('splify2','Не удалось удалить splify2.',join('\n',[...log,r.text ?? '']));
+    }
+    const residue='/usr/libexec/rpcd/splify2';
+    if (fs.lstat(residue)) { step('Убираю обработчик splify2 из rpcd…'); keep(p,dir,residue); fs.unlink(residue); }
+    p.command(['/etc/init.d/rpcd','reload'],20,true);
+    return null;
+}
+
 /* Перехват: выполняет то, что нашёл takeover_scan, и возвращает журнал шагов. */
 export function takeover_apply(p,a) {
     if (a?.confirm!==true) return fail('invalid_args','Перехват нужно подтвердить.');
@@ -94,21 +113,8 @@ export function takeover_apply(p,a) {
             p.command(['/bin/chmod','-R','go-w',p.base],30,true).code!==0) return fail('perms','Не удалось исправить права '+p.base+'.',join('\n',log));
     }
     if (has('splify2') || has('splify2_residue')) {
-        for (let init in ['/etc/init.d/splify2','/etc/init.d/splify2d']) if (fs.stat(init)) {
-            step('Останавливаю '+init+'…');
-            p.command([init,'stop'],30,true); p.command([init,'disable'],10,true);
-        }
-        for (let f in ['/etc/config/splify2']) keep(p,dir,f);
-        const pk=installed_splify(p);
-        if (length(pk)) {
-            step('Удаляю '+join(', ',pk)+'…');
-            const apk=!!fs.stat(p.apk ?? '/usr/bin/apk');
-            const r=p.packageInstall(apk ? [p.apk ?? '/usr/bin/apk','del',...pk] : [p.opkg ?? '/bin/opkg','remove','--force-depends',...pk]);
-            if (r.code!==0) return fail('splify2','Не удалось удалить splify2.',join('\n',[...log,r.text ?? '']));
-        }
-        const residue='/usr/libexec/rpcd/splify2';
-        if (fs.lstat(residue)) { step('Убираю обработчик splify2 из rpcd…'); keep(p,dir,residue); fs.unlink(residue); }
-        p.command(['/etc/init.d/rpcd','reload'],20,true);
+        const e=drop_splify(p,dir,step,log);
+        if (e) return e;
     }
     if (has('spec_json')) {
         const json=p.base+'/spec.json', yaml=p.base+'/spec.yaml';
@@ -136,5 +142,63 @@ export function takeover_apply(p,a) {
     }
     const s=source(p), m=mode(p,s);
     step(m[0]=='write' ? 'Готово: панель управляет steer.' : 'Режим после перехвата: '+(m[1] ?? m[0]));
+    return {ok:m[0]=='write',mode:m[0],backup:dir,log,...(m[0]=='write' ? {} : {code:'mode',message:m[1] ?? 'Панель всё ещё не может писать.',detail:join('\n',log)})};
+};
+
+/* Сброс к чистой конфигурации («Настройки → Начать заново»). Когда перехват не помогает:
+   каталог steer удаляется целиком и создаётся заново (root:root, 0755), в нём — пустая спека,
+   steer запускается от неё, панель переходит в режим записи. Перед удалением в
+   /etc/steer-ui/reset-<время>/ сохраняются спеки, профили xsteer, AWG и подписок; списки сайтов
+   не сохраняются — они скачиваются заново. splify2 удаляется, как при перехвате. */
+const CLEAN='{"version": 2}\n';
+export function takeover_reset(p,a) {
+    if (a?.confirm!==true) return fail('invalid_args','Сброс нужно подтвердить.');
+    const log=[], step=t=>push(log,t), base=p.base;
+    if (!match(base,/^\/[A-Za-z0-9._\/-]+$/) || match(base,/(^|\/)\.\.?(\/|$)/) || length(split(base,'/'))<3)
+        return fail('invalid_args','Недопустимый каталог steer.');
+    const STATE=p.uiState ?? STATE_DEFAULT;
+    if (fs.lstat(STATE) && fs.lstat(STATE).type!='directory') fs.unlink(STATE);
+    if (!fs.lstat(STATE) && !fs.mkdir(STATE,448)) return fail('io','Не удалось создать '+STATE+'.');
+    p.command(['/bin/chown','root:root',STATE],10,true); fs.chmod(STATE,448);
+    let dir=null;
+    for (let i=0;i<20 && !dir;i++) { const d=STATE+'/reset-'+time()+(i ? '-'+i : ''); if (fs.mkdir(d,448)) dir=d; }
+    if (!dir) return fail('io','Не удалось создать резервную копию в '+STATE+'.');
+    step('Резервная копия: '+dir);
+    const st=fs.lstat(base);
+    if (st?.type=='directory') {
+        for (let f in ['spec.json','spec.yaml','ui-subs.json','.steer-ui-pending','xsteer','awg','sub'])
+            if (!keep(p,dir,base+'/'+f)) return fail('io','Не удалось сохранить '+base+'/'+f+' в резервную копию.',join('\n',log));
+        p.command(['/bin/sh','-c','ls -lnR "$1" > "$2/permissions.txt" 2>&1','sh',base,dir],20,true);
+    } else if (st) p.command(['/bin/sh','-c','ls -ln "$1" > "$2/permissions.txt" 2>&1','sh',base,dir],10,true);
+    const e=drop_splify(p,dir,step,log);
+    if (e) return e;
+    step('Останавливаю steer…');
+    p.engine('stop');
+    step('Удаляю '+base+' и создаю заново…');
+    // Ссылка удаляется сама, без цели: rm -rf не идёт по ссылке верхнего уровня.
+    if (st && p.command(['/bin/rm','-rf',base],60,true).code!==0) return fail('io','Не удалось удалить '+base+'.',join('\n',log));
+    if (!fs.mkdir(base,493) || !fs.mkdir(base+'/lists',493)) return fail('io','Не удалось создать '+base+'.',join('\n',log));
+    p.command(['/bin/chown','-R','root:root',base],10,true);
+    fs.chmod(base,493); fs.chmod(base+'/lists',493);
+    const fp=fs.open(base+'/spec.yaml','wx',420);
+    if (!fp) return fail('io','Не удалось записать '+base+'/spec.yaml.',join('\n',log));
+    const ok=fp.write(CLEAN)===length(CLEAN); fp.close();
+    if (!ok) return fail('io','Не удалось записать '+base+'/spec.yaml.',join('\n',log));
+    fs.chmod(base+'/spec.yaml',420);
+    step('Запускаю steer с чистой конфигурацией…');
+    p.engine('enable');
+    if (p.engine('restart')!==0 && p.engine('start')!==0) step('Служба steer не запустилась — запустите её на вкладке «Настройки».');
+    else {
+        const until=time()+15;
+        let seen=false;
+        while (time()<until && !seen) {
+            const v=p.ctl('version',[],null,1);
+            if (v && v.code===0 && !v.error && v.spec_path===base+'/spec.yaml') seen=true; else sleep(250);
+        }
+        step(seen ? 'steer работает от '+base+'/spec.yaml.' : 'steer не подтвердил новую спеку за 15 секунд.');
+    }
+    p.command(['/bin/sh','-c','rm -f /tmp/luci-indexcache* /tmp/luci-modulecache/* 2>/dev/null; true'],10,true);
+    const s=source(p), m=mode(p,s);
+    step(m[0]=='write' ? 'Готово: чистая конфигурация, панель управляет steer.' : 'Режим после сброса: '+(m[1] ?? m[0]));
     return {ok:m[0]=='write',mode:m[0],backup:dir,log,...(m[0]=='write' ? {} : {code:'mode',message:m[1] ?? 'Панель всё ещё не может писать.',detail:join('\n',log)})};
 };

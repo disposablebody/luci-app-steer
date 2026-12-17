@@ -1,4 +1,4 @@
-import { Takeover } from './sections/Takeover'
+import { ResetClean, Takeover } from './sections/Takeover'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
@@ -131,11 +131,13 @@ export default function App() {
           <div class="sr-callout" style={{ marginBottom: 16 }}>
             <b>Только просмотр.</b> {READONLY[st.state.mode] ?? ''} {st.state.reasons.join(' ')}
             <Takeover />
+            <details class="sr-details"><summary>Не получается? Начать с чистой конфигурации</summary><ResetClean /></details>
           </div>
         )}
         {st.loading ? <div class="sr-empty"><Spin /></div>
           : st.loadError ? (
-            <div class="sr-callout bad">Не удалось прочитать состояние steer: {st.loadError} <Btn sm onClick={() => void load()}>Повторить</Btn></div>
+            <div class="sr-callout bad">Не удалось прочитать состояние steer: {st.loadError} <Btn sm onClick={() => void load()}>Повторить</Btn>
+              <details class="sr-details"><summary>Не получается? Начать с чистой конфигурации</summary><ResetClean /></details></div>
           ) : noCore ? <CoreInstall /> : st.state?.mode === 'migrate_zm' ? <ZmMigrate /> : (
             <div class="sr-view" key={`${section}:${again}`}>
               {section === 'rules' && <Rules view={view} setView={setView} />}

@@ -1,4 +1,4 @@
-import { Takeover } from './Takeover'
+import { ResetClean, Takeover } from './Takeover'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { canWrite, edit, load, useStore } from '../store'
@@ -52,6 +52,7 @@ export default function Settings({ onRemote }: { onRemote?: () => void } = {}) {
           <Lists />
           <RawSpec />
           <ZmUndo />
+          <ResetClean block />
           <Block title="SteerUI">
             <div class="sr-kv"><span>Версия панели</span><b>{pkg.version}</b></div>
             <div class="sr-kv"><span>Режим</span><b>{st.state?.mode === 'write' ? 'изменения разрешены' : 'только просмотр'}</b></div>

@@ -129,6 +129,7 @@
 .sr-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 8px; border-radius: 8px; background: var(--an-glass-field); border: 1px solid var(--an-glass-border); max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sr-chip button { color: var(--an-text-muted); display: inline-flex; }
 .sr-chip button:hover { color: var(--an-text); }
+.sr-chip.sr-chip-bad { border-color: var(--an-danger-border); color: var(--an-danger-ink); max-width: 260px; }
 .sr-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .sr-more { font-size: 12px; color: var(--an-accent); padding: 3px 6px; }
 .sr-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; background: var(--an-text-muted); }

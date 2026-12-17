@@ -19,12 +19,13 @@ export interface State {
     latest?: string; state?: string; update?: string | null; bad_versions?: Record<string, string> }[]
 }
 export type XsImport = { pending: true } | { pending: false; conf: string; protocol: 1 | 2 }
+export interface XsService { id: string; name: string; lists: string[] }
 export interface XsSubNode { name: string; country: string; city: string; role: '' | 'exit' | 'relay' }
 export interface XsSub {
   none?: true; tail?: string; checked?: number; retry_at?: number; reenroll_at?: number; profile?: boolean; error?: string
   title?: string; status?: 'active' | 'expired' | 'blocked' | 'revoked' | 'quota' | 'throttled' | 'unknown'; reason?: string; expire?: number
   traffic?: { used: number; limit: number; reset: string; reset_at: number }; speed?: { down_mbps: number; up_mbps: number }
-  devices?: { used: number; limit: number }; enrolled?: boolean; nodes?: XsSubNode[]; support?: string; update_hours?: number
+  devices?: { used: number; limit: number }; enrolled?: boolean; nodes?: XsSubNode[]; services?: XsService[]; support?: string; update_hours?: number
   min_steer?: string; outdated?: boolean
 }
 export interface XsRate { transport: 'tcp' | 'quic'; rate_kbps: number; rtt_us: number }
@@ -165,6 +166,7 @@ export const rpc = {
   apply: (rev: string, patch: PatchOp[], files: FileOp[]) => call<{ rev: string; warn?: string }>('apply', { rev, patch, files }),
   takeoverScan: () => call<TakeoverScan>('takeover_scan'),
   takeoverApply: () => call<{ mode: Mode; backup?: string; log: string[] }>('takeover_apply', { confirm: true }),
+  takeoverReset: () => call<{ mode: Mode; backup?: string; log: string[] }>('takeover_reset', { confirm: true }),
   zmMigrateScan: () => call<ZmMigrateScan>('zm_migrate_scan'),
   zmMigratePreview: () => call<ZmMigratePreview>('zm_migrate_preview'),
   zmMigrateApply: (plan: string, confirm: boolean) => call<{ backup: string; rev: string; running: boolean }>('zm_migrate_apply', { plan, confirm }),

@@ -12,6 +12,7 @@ import { exitsOf } from './ConnCard'
 import { Countries } from '../ui/Countries'
 import { Beta, Block, Btn, Field, Group, Modal, Row, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
+import { allowedSvc, useSubServices } from '../xsServices'
 
 export default function RuleEditor({ index, onBack, onIndex }: { index: number | 'new'; onBack: () => void; onIndex: (i: number) => void }) {
   const st = useStore()
@@ -488,10 +489,14 @@ function What({ rule, index }: { rule: Obj; index: number }) {
   const st = useStore()
   const w = canWrite()
   const spec = st.draft!
-  const svcs = useMemo(() => catalogServices(st.catalog), [st.catalog])
+  const catalog = useMemo(() => catalogServices(st.catalog), [st.catalog])
+  /* Подключение из подписки xsteer с сервисами: нода пропустит только их, поэтому и выбирать даём только их. */
+  const only = useSubServices(spec, str(rule.out))
+  const ok = useMemo(() => (only ? allowedSvc(only, st.catalog) : null), [only, st.catalog])
+  const svcs = useMemo(() => (ok ? catalog.filter(ok) : catalog), [catalog, ok])
   const to = arr(rule.to)
   const all = to.includes('all')
-  const onSvc = (s: Svc) => to.some((t) => serviceOfList(t, spec.lists?.[t], svcs)?.id === s.id)
+  const onSvc = (s: Svc) => to.some((t) => serviceOfList(t, spec.lists?.[t], catalog)?.id === s.id)
   const [cat, setCat] = useState('all')
   const [q, setQ] = useState('')
   const [showAll, setShowAll] = useState(false)
@@ -506,7 +511,7 @@ function What({ rule, index }: { rule: Obj; index: number }) {
     if (onSvc(s)) {
       edit((d) => {
         const r = d.rules![index]
-        r.to = arr(r.to).filter((t) => serviceOfList(t, d.lists?.[t], svcs)?.id !== s.id)
+        r.to = arr(r.to).filter((t) => serviceOfList(t, d.lists?.[t], catalog)?.id !== s.id)
         cleanupLists(d)
       })
       return
@@ -542,15 +547,20 @@ function What({ rule, index }: { rule: Obj; index: number }) {
         actions={!all && <Btn sm icon="search" onClick={() => setFind(true)}>Найти сайт или IP <span class="sr-kbd">Ctrl+K</span></Btn>}>
         <Seg full value={all ? 'all' : 'some'} disabled={!w} onChange={setMode}
           options={[{ v: 'some', label: 'Выбранные сервисы и сайты' }, { v: 'all', label: 'Весь трафик' }]} />
+        {only && <p role="note" class="sr-small sr-callout" style={{ marginTop: 12 }}>
+          Подписка этого подключения выходит только к сервисам: {only.map((s) => s.name).join(', ')}. Остальное нода xsteer не пропустит, поэтому в каталоге ниже только они.
+        </p>}
         {all ? (
           <p class="sr-small sr-sec" style={{ marginTop: 12 }}>Всё, что идёт от устройств этого правила, уходит в выбранное подключение. Сервисы не нужны.</p>
         ) : <>
           <div class="sr-chips" style={{ margin: '12px 0 14px' }}>
             {picked.map((t) => {
-              const l = listLabel(t, spec, svcs); const svc = serviceOfList(t, spec.lists?.[t], svcs)
-              return <span class="sr-chip" key={t}>
+              const l = listLabel(t, spec, catalog); const svc = serviceOfList(t, spec.lists?.[t], catalog)
+              const blocked = !!ok && !(svc && ok(svc))
+              return <span class={'sr-chip' + (blocked ? ' sr-chip-bad' : '')} key={t} title={blocked ? 'Подписка не пропускает этот адрес' : undefined}>
                 <SvcIco sm color={l.color} mark={l.mark} />
                 {svc ? <button type="button" class="sr-chip-label" title="Состав списка" onClick={() => setInfo(svc)}>{l.label}</button> : l.label}
+                {blocked && <span class="sr-small"> · нода не пропустит</span>}
                 {w && <button type="button" aria-label={`Убрать ${l.label}`} onClick={() => remove(t)}><Icon name="x" size={12} /></button>}
               </span>
             })}

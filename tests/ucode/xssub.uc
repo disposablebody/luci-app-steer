@@ -61,7 +61,9 @@ assert(again.ok && length(calls)==2 && index(calls[1].u,'&reenroll=1')>0);
 const apply=m.apply({rev:p.rev(),patch:[{op:'set',path:['outputs','s'],value:{kind:'xsteer',conf:again.conf,transport:'auto'}}]});
 assert(apply.ok, sprintf('%J',apply));
 calls=[];
-reply=()=>({status:200,body:body({devices:{used:1,limit:3},install:{enrolled:true},enroll:null})});
+reply=()=>({status:200,body:body({devices:{used:1,limit:3},install:{enrolled:true},enroll:null,services:[
+    {id:'discord',name:'Discord',lists:[{id:'svc_itdoginfo_discord',kind:'domains',format:'srs',url:'https://x.test/NEVER.srs',sha256:'ab'},{id:'itdoginfo:discord'},{id:'bad id'}]},
+    {id:'Bad',name:'x',lists:[]},{id:'tg',name:'',lists:'x'}]})});
 let st=safe(m.xsteer_sub_status({out:'s'}));
 assert(st.ok && st.profile && st.title=='Стенд' && st.tail=='WXYZ' && !length(calls) && st.nodes[0].country=='NL' && !('address' in st.nodes[0]));
 st=safe(m.xsteer_sub_status({out:'s',refresh:true})); assert(!length(calls)); // < 60 s since import
@@ -69,6 +71,9 @@ const row=json(fs.readfile(base+'/xsteer/'+split(again.conf,'/')[1]+'.sub')); ro
 save(base+'/xsteer/'+split(again.conf,'/')[1]+'.sub',sprintf('%J',row));
 st=safe(m.xsteer_sub_status({out:'s'}));
 assert(length(calls)==1 && st.devices.used==1 && st.support=='https://t.me/ssplify' && st.checked>1);
+// Сервисы подписки: только id каталога, без адресов и сумм; неверные id отброшены.
+assert(length(st.services)==2 && st.services[0].name=='Discord' && join(',',st.services[0].lists)=='svc_itdoginfo_discord,itdoginfo:discord' &&
+    st.services[1].id=='tg' && st.services[1].name=='tg' && !length(st.services[1].lists), sprintf('%J',st.services));
 assert(m.xsteer_sub_status({out:'wg'}).code=='invalid_args' && m.xsteer_sub_status({out:'none'}).code=='invalid_args');
 
 // Re-enroll replaces the profile under apply and is limited to once per 10 minutes.

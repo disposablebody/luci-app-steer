@@ -196,7 +196,7 @@ function status(p,out,path,modern,diagnostics) {
         if (live.up) {
             if (result.protocol===1) {
                 if (type(live.stream)=='bool') result.stream=live.stream;
-                if (label(live.hub,259) && match(live.hub,/^[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}$/)) result.hub=live.hub;
+                if (label(live.hub,259) && match(live.hub,/^[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}$/) && !match(live.hub,/^[0-9.]+:/)) result.hub=live.hub;
             }
             result={...result,...identity(live)};
             if (choice(live.node)) result.active_node=live.node;
@@ -207,7 +207,7 @@ function status(p,out,path,modern,diagnostics) {
             if (number(live.delivered_kbps)) result.delivered_kbps=live.delivered_kbps;
             const summary=label(live.path_summary,512) || label(x?.summary,512);
             if (summary) result.path_summary=summary;
-            if (plain(x?.entry,21) && match(x.entry,/^[0-9.]+:[0-9]+$/)) result.entry=x.entry;
+            // Адрес входа (IP ноды) в панель не отдаём: владельцу роутера он не нужен.
         } else err=problem(live.last_down);
     } else if (r.code!==0 && !cfg) err=problem(r.text);
     if (result.device_until && result.device_until<=time()) err=problem('expired');
@@ -229,7 +229,7 @@ function nodes(p,path) {
             index(['tcp','tcp quic','quic'],trim(f[4]))<0 || !match(f[5],/^[0-9]{1,3}$/) ||
             int(f[5])>100 || !match(f[6],/^[0-9]{1,10}$/) || !number(int(f[6]))) return invalid();
         push(rows,{selected:f[0]=='*',name:f[1],country:f[2],display:label(f[3],192),
-            transports:split(trim(f[4]),' '),load:int(f[5]),rtt_us:int(f[6])});
+            transports:split(trim(f[4]),' '),load:int(f[5]),rtt_us:int(f[6])<=60000000 ? int(f[6]) : 0});
     }
     return length(rows) ? {ok:true,nodes:rows} : invalid();
 }

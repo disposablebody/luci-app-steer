@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {p,base,save} from './fixture.uc';
-import {takeover_scan,takeover_apply} from 'steer_ui.takeover';
+import {takeover_scan,takeover_apply,takeover_reset} from 'steer_ui.takeover';
 p.uiState=base+'/ui-state';
 let restarts=0; p.engine=act=>{ if (act=='restart') restarts++; return 0; };
 const has=(s,id)=>length(filter(s.items,i=>i.id==id))>0;
@@ -36,4 +36,26 @@ assert(!has(takeover_scan(p),'splify2'));
 
 // Нечего перехватывать — ничего не меняется и копия не создаётся.
 r=takeover_apply(p,{confirm:true}); assert(r.ok!==false || r.code=='mode',r); assert(!r.backup || !has(takeover_scan(p),'perms'));
-print("Перехват управления: права, чужой spec.json, splify2, копия: OK\n");
+// Чистая конфигурация: каталог steer удаляется и создаётся заново, профили — в копию вне него.
+assert(takeover_reset(p,{}).code=='invalid_args');
+p.uiState=base+'.state';
+save(base+'/spec.json','{"version":2,"rules":[1]}\n');
+fs.mkdir(base+'/xsteer'); save(base+'/xsteer/a.conf','PrivateKey=x\n'); fs.chmod(base+'/xsteer',0o777);
+save(base+'/lists/big.lst','x\n'); save(base+'/.steer-ui-pending','{}');
+let acts=[]; p.engine=a=>{ push(acts,a); return a=='running' ? 0 : 0; };
+const ctl0=p.ctl; p.ctl=(c,...x)=>c=='version' ? {code:0,spec_path:base+'/spec.yaml'} : ctl0(c,...x);
+r=takeover_reset(p,{confirm:true});
+assert(fs.readfile(base+'/spec.yaml')=='{"version": 2}\n' && !fs.lstat(base+'/spec.json') && !fs.lstat(base+'/.steer-ui-pending'),r);
+assert(!fs.lstat(base+'/xsteer') && !fs.lstat(base+'/lists/big.lst') && fs.lstat(base+'/lists').type=='directory',r);
+assert((fs.stat(base).mode & 511)==0o755 && (fs.stat(base+'/lists').mode & 511)==0o755 && (fs.stat(base+'/spec.yaml').mode & 511)==0o644,r);
+assert(index(r.backup,base+'.state/reset-')==0 && fs.readfile(r.backup+'/spec.json')=='{"version":2,"rules":[1]}\n' &&
+    fs.readfile(r.backup+'/xsteer/a.conf')=='PrivateKey=x\n' && !fs.lstat(r.backup+'/lists') && fs.stat(r.backup+'/permissions.txt'),r);
+assert(index(acts,'stop')>=0 && index(acts,'enable')>index(acts,'stop') && index(acts,'restart')>index(acts,'enable'),acts);
+assert(r.ok && r.mode=='write',r);
+// Каталог steer оказался ссылкой: убирается сама ссылка, её цель не трогается.
+fs.rename(base,base+'.real'); fs.symlink(base+'.real',base);
+r=takeover_reset(p,{confirm:true});
+assert(fs.lstat(base).type=='directory' && fs.readfile(base+'/spec.yaml')=='{"version": 2}\n' && fs.lstat(base+'.real/spec.yaml'),r);
+system(['rm','-rf',base+'.real',base+'.state']);
+p.ctl=ctl0;
+print("Перехват управления: права, чужой spec.json, splify2, копия, чистая конфигурация: OK\n");

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { rpc, RpcError, type TakeoverScan } from '../rpc'
+import { hasMethod, isRemote, rpc, RpcError, type TakeoverScan } from '../rpc'
 import { load } from '../store'
 import { Block, Btn } from '../ui/kit'
 import { startTask } from '../ui/tasks'
@@ -40,4 +40,37 @@ export function Takeover({ block }: { block?: boolean }) {
     </div>
   )
   return block ? <Block title="Управление steer">{body}</Block> : body
+}
+
+/* «Начать заново»: когда перехват не помогает. Каталог steer удаляется и создаётся заново с правами
+   root, в нём пустая спека, steer запускается от неё. Копия старого — в /etc/steer-ui/reset-<время>. */
+export function ResetClean({ block }: { block?: boolean }) {
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  if (!hasMethod('takeover_reset') || isRemote()) return null
+  const go = async () => {
+    setBusy(true)
+    const t = startTask('Чистая конфигурация steer', 'Сохраняю резервную копию…')
+    try {
+      const r = await rpc.takeoverReset()
+      for (const line of r.log) t.step(line)
+      t.done('Чистая конфигурация: панель управляет steer')
+      await load()
+    } catch (e) {
+      const err = e instanceof RpcError ? e : null
+      t.fail(e instanceof Error ? e.message : String(e), err?.detail)
+    }
+    setBusy(false); setSure(false)
+  }
+  const body = <div class="sr-takeover">
+    <p class="sr-small sr-sec">Если панель не может управлять steer или он не запускается: каталог /etc/steer удаляется и создаётся заново с правильными правами, steer запускается с пустой конфигурацией. Подключения и правила придётся настроить заново. Копия старых настроек и профилей сохранится в /etc/steer-ui.</p>
+    {!sure
+      ? <Btn sm kind="danger" disabled={busy} onClick={() => setSure(true)}>Начать с чистой конфигурации</Btn>
+      : <div class="sr-takeover-confirm">
+          <span>Все подключения, правила и списки на роутере будут удалены.</span>
+          <Btn kind="danger" sm disabled={busy} onClick={() => void go()}>{busy ? 'Сбрасываю…' : 'Да, удалить и начать заново'}</Btn>
+          <Btn sm disabled={busy} onClick={() => setSure(false)}>Отмена</Btn>
+        </div>}
+  </div>
+  return block ? <Block title="Чистая конфигурация">{body}</Block> : body
 }

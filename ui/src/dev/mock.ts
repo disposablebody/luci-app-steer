@@ -425,7 +425,8 @@ export const bridge: Bridge = {
     title: 'Стенд · Максим', status: 'active', reason: '', expire: 1798761600,
     traffic: { used: 12_400_000_000, limit: 50_000_000_000, reset: 'month', reset_at: 1767225600 }, speed: { down_mbps: 100, up_mbps: 100 },
     devices: { used: 2, limit: 3 }, enrolled: true, support: 'https://t.me/ssplify', update_hours: 12, min_steer: '2.7.0', outdated: false,
-    nodes: [{ name: 'Нидерланды · Амстердам', country: 'NL', city: 'Амстердам', role: 'exit' }, { name: 'Финляндия · Хельсинки', country: 'FI', city: 'Хельсинки', role: 'exit' }] }),
+    nodes: [{ name: 'Нидерланды · Амстердам', country: 'NL', city: 'Амстердам', role: 'exit' }, { name: 'Финляндия · Хельсинки', country: 'FI', city: 'Хельсинки', role: 'exit' }],
+    services: [{ id: 'discord', name: 'Discord', lists: ['svc_itdoginfo_discord', 'itdoginfo:discord'] }, { id: 'youtube', name: 'YouTube', lists: ['itdoginfo:youtube'] }] }),
   xsteer_sub_reenroll: async () => ({ rev: 'sha256:' + ++rev }),
   xsteer_rebuild: async a => v27 ? changePath(a) : ({ rev: 'sha256:' + ++rev }),
   xsteer_import: async a => {
@@ -484,6 +485,7 @@ export const bridge: Bridge = {
       { kind: 'configuration', id: 'selections', status: 'skipped', code: 'zm_selection_state' }],
     warnings: ['no_zm_actions', 'restart', 'local_lists_snapshot', 'zm_tasks_unchanged', 'undo_guard'] }),
   takeover_scan: async () => ({ ok: true, mode: 'write', reason: null, can: true, items: [{ id: 'perms', fix: true, text: 'Каталог /etc/steer или файлы в нём принадлежат не root или открыты на запись другим — права будут исправлены (root:root, без записи для группы и остальных).' }] }),
+  takeover_reset: async () => { await new Promise((r) => setTimeout(r, 900)); return { ok: true, mode: 'write', backup: '/etc/steer-ui/reset-1797500000', log: ['Резервная копия: /etc/steer-ui/reset-1797500000', 'Удаляю /etc/steer и создаю заново…', 'Готово: чистая конфигурация, панель управляет steer.'] } },
   takeover_apply: async () => { await new Promise((r) => setTimeout(r, 900)); return { ok: true, mode: 'write', backup: '/etc/steer-ui/takeover-1797500000', log: ['Резервная копия: /etc/steer-ui/takeover-1797500000', 'Исправляю права /etc/steer…', 'Готово: панель управляет steer.'] } },
   zm_migrate_apply: async () => { await new Promise((r) => setTimeout(r, 800)); zmPending = false; return { ok: true, backup: 'zm-1796650000-a1b2c3d4e5f6', rev: `sha256:${rev}`, running: true } },
   zm_migrate_undo: async () => { zmPending = true; return { ok: true, backup: 'zm-1796650000-a1b2c3d4e5f6', running: true } },
