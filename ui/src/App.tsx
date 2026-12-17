@@ -1,8 +1,9 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
 import { apply, canWrite, changes, discard, load, openPanel, startLive, useStore } from './store'
 import { rpc } from './rpc'
-import { Beta, Btn, Spin } from './ui/kit'
+import { Beta, Btn, Spin, useLeave } from './ui/kit'
 import { Updates } from './ui/Updates'
 import { Logo } from './ui/Logo'
 import pkg from '../package.json'
@@ -130,7 +131,7 @@ export default function App() {
       </nav>
 
       {(n > 0 || st.applying || st.applyError || st.flash) && canWrite() && (
-        <div class="sr-changes" role="status">
+        <ChangesBar>
           {st.flash && !n ? <span class="sr-changes-text"><Icon name="check" size={16} style={{ verticalAlign: '-3px', color: 'var(--an-success)' }} /> {st.flash}</span> : (
             <>
               <div>
@@ -141,8 +142,14 @@ export default function App() {
               <Btn kind="primary" disabled={st.applying || !n} onClick={() => void apply()}>{st.applying ? <Spin /> : null}Сохранить и применить</Btn>
             </>
           )}
-        </div>
+        </ChangesBar>
       )}
     </div>
   )
+}
+
+/** Плашка изменений: выезжает из-под нижнего края и уезжает туда же (useLeave). */
+function ChangesBar({ children }: { children: ComponentChildren }) {
+  const ref = useLeave<HTMLDivElement>()
+  return <div class="sr-changes" role="status" ref={ref}>{children}</div>
 }

@@ -96,14 +96,41 @@ export function Row({ label, hint, children }: { label: ComponentChildren; hint?
   return <div class="sr-row"><div class="sr-row-label">{label}{hint && <small>{hint}</small>}</div><div>{children}</div></div>
 }
 
+/** Уход с анимацией для того, что исчезает вместе с компонентом. Preact убирает узел сразу, поэтому
+ * на его месте остаётся копия с классом is-leaving: она доигрывает уход по CSS и удаляется сама. Так
+ * анимацию получают все пути закрытия, а не только крестик: Esc, клик мимо, закрытие после действия. */
+export function useLeave<T extends HTMLElement>(ms = 360) {
+  const ref = useRef<T>(null)
+  useLayoutEffect(() => {
+    const node = ref.current
+    const parent = node?.parentNode
+    return () => {
+      if (!node || !parent || !node.isConnected) return
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+      const ghost = node.cloneNode(true) as HTMLElement
+      ghost.classList.add('is-leaving')
+      ghost.setAttribute('aria-hidden', 'true')
+      ghost.removeAttribute('role')
+      ghost.inert = true
+      parent.insertBefore(ghost, node.nextSibling)
+      let done = false
+      const drop = () => { if (!done) { done = true; ghost.remove() } }
+      ghost.addEventListener('animationend', (e) => { if (e.target === ghost) drop() })
+      window.setTimeout(drop, ms)
+    }
+  }, [])
+  return ref
+}
+
 export function Modal({ title, onClose, children, wide }: { title: ComponentChildren; onClose: () => void; children: ComponentChildren; wide?: boolean }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [onClose])
   const root = document.querySelector('.sr') as HTMLElement | null
+  const wrap = useLeave<HTMLDivElement>()
   const node = (
-    <div class="sr-modal-wrap" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <div class="sr-modal-wrap" ref={wrap} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div class="sr-modal" role="dialog" aria-modal="true" style={wide ? { width: 'min(860px, 100%)' } : undefined}>
         <div class="sr-modal-head"><span>{title}</span><button type="button" class="sr-icon-btn" aria-label="Закрыть" onClick={onClose}><Icon name="x" size={16} /></button></div>
         {children}

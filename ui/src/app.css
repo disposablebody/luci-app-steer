@@ -741,15 +741,39 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-view { animation: sr-view-in 240ms var(--sr-spring) both; }
 @keyframes sr-view-in { from { opacity: 0; transform: translateY(6px); } }
 
-/* Окно: подложка проявляется, само окно чуть вырастает к месту */
-.sr .sr-modal-wrap { animation: sr-fade-in 180ms ease-out both; }
+/* Окно: подложка проявляется, само окно чуть вырастает к месту. Уходит быстрее, чем входит:
+ * копия с is-leaving (useLeave в ui/kit.tsx) гаснет и чуть оседает. */
+.sr .sr-modal-wrap { animation: sr-scrim-in 200ms ease-out both; }
 .sr .sr-modal { animation: sr-modal-in 300ms var(--sr-spring) both; transform-origin: 50% 0; }
+.sr .sr-modal-wrap.is-leaving { animation: sr-scrim-out 220ms ease-in both; pointer-events: none; }
+.sr .sr-modal-wrap.is-leaving .sr-modal { animation: sr-modal-out 200ms ease-in both; }
 @keyframes sr-fade-in { from { opacity: 0; } }
+/* Затемнение гаснет цветом, а не opacity: иначе вместе с ним просвечивало бы и само окно */
+@keyframes sr-scrim-in { from { background-color: transparent; } }
+@keyframes sr-scrim-out { to { background-color: transparent; } }
 @keyframes sr-modal-in { from { opacity: 0; transform: translateY(8px) scale(0.965); } }
+@keyframes sr-modal-out { to { opacity: 0; transform: scale(0.98); } }
 
-/* Плашка «Изменено»: выезжает снизу */
-.sr .sr-changes { animation: sr-changes-in 340ms var(--sr-spring) both; }
-@keyframes sr-changes-in { from { opacity: 0; transform: translate(-50%, 18px) scale(0.98); } }
+/* Телефон: окно — лист снизу, выезжает из-под края и уезжает туда же */
+@media (max-width: 600px) {
+  .sr-modal-wrap { place-items: end stretch; padding: 10vh 0 0; }
+  .sr .sr-modal { width: 100% !important; max-height: 88vh; border-radius: 16px 16px 0 0; border-bottom: 0;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom)); animation: sr-sheet-in 360ms var(--sr-spring) both; }
+  .sr .sr-modal-wrap.is-leaving .sr-modal { animation: sr-sheet-out 260ms cubic-bezier(0.4, 0, 1, 1) both; }
+}
+@keyframes sr-sheet-in { from { transform: translateY(100%); } }
+@keyframes sr-sheet-out { to { transform: translateY(100%); } }
+
+/* Меню и выпадающий список: проявляются и сдвигаются на 4 px от кнопки */
+.sr .sr-menu, .sr .sr-select-pop { animation: sr-pop-in 160ms var(--sr-spring) both; }
+@keyframes sr-pop-in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* Плашка «Изменено»: выезжает из-под нижнего края (на телефоне — из-под панели разделов) и уезжает туда же */
+.sr .sr-changes { --sr-bar-off: calc(100% + 24px); animation: sr-changes-in 380ms var(--sr-spring) both; }
+.sr .sr-changes.is-leaving { animation: sr-changes-out 240ms cubic-bezier(0.4, 0, 1, 1) both; pointer-events: none; }
+@media (max-width: 900px) { .sr .sr-changes { --sr-bar-off: calc(100% + 84px); } }
+@keyframes sr-changes-in { from { opacity: 0; transform: translate(-50%, var(--sr-bar-off)); } 40% { opacity: 1; } }
+@keyframes sr-changes-out { to { opacity: 0; transform: translate(-50%, var(--sr-bar-off)); } }
 
 /* Нажатие: кнопки, плитки и пункты меню чуть проседают и пружинят обратно */
 .sr .sr-btn, .sr .sr-nav-item, .sr .sr-tile, .sr .sr-svc, .sr .sr-chip, .sr .sr-icon-btn, .sr .sr-tabbar button {
@@ -776,7 +800,8 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-details[open] > :not(summary) { animation: sr-view-in 220ms var(--sr-spring) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sr .sr-view, .sr .sr-modal-wrap, .sr .sr-modal, .sr .sr-changes, .sr .sr-details[open] > :not(summary) { animation: none; }
+  .sr .sr-view, .sr .sr-modal-wrap, .sr .sr-modal, .sr .sr-changes, .sr .sr-details[open] > :not(summary),
+  .sr .sr-modal-wrap.is-leaving, .sr .sr-modal-wrap.is-leaving .sr-modal, .sr .sr-changes.is-leaving, .sr .sr-menu, .sr .sr-select-pop { animation: none; }
   .sr .sr-btn, .sr .sr-nav-item, .sr .sr-tile, .sr .sr-svc, .sr .sr-chip, .sr .sr-icon-btn, .sr .sr-tabbar button,
   .sr .sr-switch, .sr .sr-switch::after, .sr .sr-seg-thumb { transition: none; }
   .sr .sr-btn:active, .sr .sr-icon-btn:active, .sr .sr-nav-item:active, .sr .sr-tabbar button:active, .sr .sr-tile:active, .sr .sr-svc:active, .sr .sr-chip:active { transform: none; }
