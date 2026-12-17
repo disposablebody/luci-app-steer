@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {p,base,save} from './fixture.uc';
-import {takeover_scan,takeover_apply,takeover_reset} from 'steer_ui.takeover';
+import {takeover_scan,takeover_apply,takeover_reset,plugin_repo_missing,restore_plugin_repo} from 'steer_ui.takeover';
 p.uiState=base+'/ui-state';
 let restarts=0; p.engine=act=>{ if (act=='restart') restarts++; return 0; };
 const has=(s,id)=>length(filter(s.items,i=>i.id==id))>0;
@@ -42,6 +42,9 @@ p.uiState=base+'.state';
 save(base+'/spec.json','{"version":2,"rules":[1]}\n');
 fs.mkdir(base+'/xsteer'); save(base+'/xsteer/a.conf','PrivateKey=x\n'); fs.chmod(base+'/xsteer',0o777);
 save(base+'/lists/big.lst','x\n'); save(base+'/.steer-ui-pending','{}');
+fs.mkdir(base+'/plugins'); fs.mkdir(base+'/plugins/repos.d'); fs.mkdir(base+'/plugins/conf');
+save(base+'/plugins/state.json','{"plugins":["xsteer"]}'); save(base+'/plugins/repos.d/splify2-extended-plugins.json','{"id":"ext"}');
+save(base+'/plugins/conf/x.json','{"a":1}'); save(base+'/warp-registration','reg');
 let acts=[]; p.engine=a=>{ push(acts,a); return a=='running' ? 0 : 0; };
 const ctl0=p.ctl; p.ctl=(c,...x)=>c=='version' ? {code:0,spec_path:base+'/spec.yaml'} : ctl0(c,...x);
 r=takeover_reset(p,{confirm:true});
@@ -52,6 +55,18 @@ assert(index(r.backup,base+'.state/reset-')==0 && fs.readfile(r.backup+'/spec.js
     fs.readfile(r.backup+'/xsteer/a.conf')=='PrivateKey=x\n' && !fs.lstat(r.backup+'/lists') && fs.stat(r.backup+'/permissions.txt'),r);
 assert(index(acts,'stop')>=0 && index(acts,'enable')>index(acts,'stop') && index(acts,'restart')>index(acts,'enable'),acts);
 assert(r.ok && r.mode=='write',r);
+// Плагины — не конфигурация: реестр, чужой репозиторий и настройки на месте, официальный репозиторий восстановлен.
+assert(fs.readfile(base+'/plugins/state.json')=='{"plugins":["xsteer"]}' && fs.readfile(base+'/plugins/conf/x.json')=='{"a":1}' &&
+    fs.lstat(base+'/plugins/repos.d/splify2-extended-plugins.json') && !fs.lstat(base+'.state/.reset-plugins'),r);
+assert(match(fs.readfile(base+'/plugins/repos.d/splify2.json'),/"url":"https:\/\/splify2\.github\.io\/plugins\/"/) &&
+    (fs.stat(base+'/plugins/repos.d/splify2.json').mode & 511)==0o600,r);
+assert(fs.readfile(r.backup+'/warp-registration')=='reg' && !fs.lstat(base+'/warp-registration'),r);
+// Репозиторий пропал (как после сброса r65): перехват его видит и возвращает.
+fs.unlink(base+'/plugins/repos.d/splify2.json');
+assert(plugin_repo_missing(p) && has(takeover_scan(p),'plugins_repo'));
+r=takeover_apply(p,{confirm:true}); assert(!plugin_repo_missing(p) && !has(takeover_scan(p),'plugins_repo'),r);
+fs.unlink(base+'/plugins/repos.d/splify2.json'); system(['rm','-rf',base+'/plugins']);
+assert(restore_plugin_repo(p) && !plugin_repo_missing(p) && fs.lstat(base+'/plugins/repos.d').type=='directory');
 // Каталог steer оказался ссылкой: убирается сама ссылка, её цель не трогается.
 fs.rename(base,base+'.real'); fs.symlink(base+'.real',base);
 r=takeover_reset(p,{confirm:true});

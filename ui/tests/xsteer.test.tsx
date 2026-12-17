@@ -393,38 +393,16 @@ test('Метод, которого rpcd ещё не знает: понятная
   await expect(rpc.takeoverReset()).rejects.toThrow(/rpcd reload/)
 })
 
-test('Название подписки вместо имени выхода, локации xsteer в правиле без России', async () => {
+test('Название подписки вместо имени выхода; локаций xsteer в правиле пока нет', async () => {
   const { outTitle } = await import('../src/model')
-  const nodesCalls = vi.fn(async () => ({ nodes: [
-    { selected: true, name: 'aa.test.xst', country: 'NL', display: 'Амстердам', transports: ['quic'], load: 1, rtt_us: 0 },
-    { selected: false, name: 'ab.test.xst', country: 'DE', display: '', transports: ['quic'], load: 1, rtt_us: 0 },
-    { selected: false, name: 'ad.test.xst', country: 'RU', display: 'Москва', transports: ['quic'], load: 1, rtt_us: 0 },
-    { selected: false, name: 'ae.test.xst', country: '', display: 'Без страны', transports: ['quic'], load: 1, rtt_us: 0 }] }))
   const state = await bridge.state() as State
   const spec = structuredClone(state.spec!)
-  spec.outputs!.xs = { kind: 'xsteer', conf: 'xsteer/xs.conf', transport: 'auto', device: 'xs0', certificate: '***' }
+  spec.outputs!.xs = { kind: 'xsteer', conf: 'xsteer/xs.conf', transport: 'auto' }
   spec.rules = [...(spec.rules ?? []), { name: 'Видео', to: [], out: 'xs' }]
-  setBridge({ ...bridge, state: async () => ({ ...state, spec, xs_titles: { xs: 'Стенд · Максим' } }), xsteer_nodes: nodesCalls, xsteer_sub_status: async () => ({ none: true }) })
+  setBridge({ ...bridge, state: async () => ({ ...state, spec, xs_titles: { xs: 'Стенд · Максим' } }), xsteer_sub_status: async () => ({ none: true }) })
   await load()
   expect(outTitle('xs', getStore().draft!.outputs!.xs)).toBe('Стенд · Максим')
-  const index = getStore().draft!.rules!.length - 1
-  render(<RuleEditor index={index} onBack={() => {}} onIndex={() => {}} />)
-  const block = (await screen.findByRole('heading', { name: /Локации Стенд · Максим/ })).closest('section') as HTMLElement
-  await within(block).findByText('Нидерланды')
-  expect(within(block).getByText('Германия')).toBeTruthy()
-  expect(within(block).queryByText('Россия')).toBeNull()
-  expect(within(block).queryByText('Москва')).toBeNull()
-  expect(within(block).getByText('Без страны')).toBeTruthy()
-  fireEvent.click(within(block).getByText('Нидерланды'))
-  const d = getStore().draft!
-  const out = String(d.rules![index].out)
-  expect(out).toMatch(/^loc_[0-9a-z]{6}$/)
-  expect(d.outputs![out]).toEqual({ kind: 'xsteer', conf: 'xsteer/xs.conf', transport: 'auto', node: 'NL' })
-  expect(outTitle(out, d.outputs![out])).toBe('Стенд · Максим · Нидерланды')
-  // Правка подключения доходит до локации; удаление подключения убирает и её.
-  edit((x) => { x.outputs!.xs.transport = 'tcp' })
-  expect(getStore().draft!.outputs![out].transport).toBe('tcp')
-  fireEvent.click(within(block).getByText('Без страны'))
-  const two = Object.entries(getStore().draft!.outputs!).filter(([n, o]) => n.startsWith('loc_') && o.kind === 'xsteer')
-  expect(two.map(([, o]) => [o.node, o.fixed_endpoint ?? false]).sort()).toEqual([['NL', false], ['ae.test.xst', true]])
+  render(<RuleEditor index={getStore().draft!.rules!.length - 1} onBack={() => {}} onIndex={() => {}} />)
+  await screen.findAllByText(/Стенд · Максим/)
+  expect(screen.queryByRole('heading', { name: /Локации/ })).toBeNull()
 })

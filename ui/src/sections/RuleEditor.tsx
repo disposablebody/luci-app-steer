@@ -59,6 +59,10 @@ export default function RuleEditor({ index, onBack, onIndex }: { index: number |
 type RouteCtl = { rt: Route; put: (n: Route) => void; toggleLoc: (base: string, node: string | number) => void; tagsInCore: boolean }
 
 /** Маршрут правила живёт здесь: его меняют и «Куда», и блок вариантов подписки под колонками. */
+/* Локации xsteer (своё соединение на страну) ждут ноды: сейчас вторая сессия того же устройства через
+   другую ноду выбивает первую (проверено на роутере 2026-12-17). Включить, когда нода начнёт держать обе. */
+export const XS_LOCATIONS = false
+
 function useRoute(rule: Obj, index: number): RouteCtl {
   const st = useStore()
   const w = canWrite()
@@ -89,7 +93,7 @@ function Body({ rule, index, name }: { rule: Obj; index: number; name: Component
   const route = useRoute(rule, index)
   const picking = ['fast', 'bal', 'manual'].includes(route.rt.mode)
   const subs = picking ? connections(st.draft).filter(([, o]) => str(o.kind) === 'tunnel' && !!str(o.subscription) && (route.rt.mode !== 'fast' || fitsLatency(o))) : []
-  const xs = picking ? connections(st.draft).filter(([, o]) => str(o.kind) === 'xsteer' && (route.rt.mode !== 'fast' || fitsLatency(o))) : []
+  const xs = XS_LOCATIONS && picking ? connections(st.draft).filter(([, o]) => str(o.kind) === 'xsteer' && (route.rt.mode !== 'fast' || fitsLatency(o))) : []
   return (
     <>
       <div class="sr-cols">
@@ -221,7 +225,7 @@ function Where({ rule, route }: { rule: Obj; index: number; route: RouteCtl }) {
             const on = rt.members.includes(name)
             const os = outState(name, o, st.live)
             const i = rt.members.indexOf(name)
-            const xsl = str(o.kind) === 'xsteer'
+            const xsl = XS_LOCATIONS && str(o.kind) === 'xsteer'
             const sub = (str(o.kind) === 'tunnel' && !!str(o.subscription)) || xsl
             return (
               <Fragment key={name}>

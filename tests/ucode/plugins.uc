@@ -15,7 +15,10 @@ let r=rows();
 assert(join(',',sort(keys(r)))=='awg,net1,repo-demo,tgws,vless,warpbox',r);
 assert(r.vless.source=='seed' && !r.vless.needs_network && !r.vless.installed && r.vless.name=='VLESS' && r.vless.version=='2.3.0');
 assert(r.awg.needs_network && r.warpbox.needs_network && r.tgws.needs_network && r.tgws.source=='repo');
-assert(!fs.lstat(base+'/plugins/repos.d'),'state must not add a feed');
+// Чтение состояния подключает только официальный репозиторий из пакета steer, если его нет:
+// панель сама знает, откуда брать плагины. Расширенный и чужие репозитории так не добавляются.
+assert(join(',',fs.lsdir(base+'/plugins/repos.d'))=='splify2.json','state adds only the official feed');
+assert(json(fs.readfile(base+'/plugins/repos.d/splify2.json')).official===true && (fs.stat(base+'/plugins/repos.d/splify2.json').mode & 511)==0o600);
 for (let id in ['../bad','--file',"a';#",'bad\n','a'+chr(0)+'b',null,'','A'])
     for (let name in ['plugin_install','plugin_remove']) assert(m[name]({id}).code=='invalid_args',id);
 for (let id in ['pruned','other-extended','wrong-arch','unknown']) assert(m.plugin_install({id}).code=='unavailable',id);

@@ -40,6 +40,25 @@ function walk_bad(p,dir) {
 }
 function tree_perms_bad(p) { return base_issue(p)=='perms' || walk_bad(p,p.base); }
 
+/* Официальный репозиторий плагинов — тот же файл, что кладёт пакет steer. Без него менеджер плагинов
+   не видит каталог и ничего не ставит. */
+const OFFICIAL_REPO='{"id":"splify2","url":"https://splify2.github.io/plugins/","mirrors":["https://cdn.jsdelivr.net/gh/splify2/plugins@gh-pages/"],"official":true,"priority":0,"keys":[],"last_generated":null,"auto_update":true}\n';
+export function plugin_repo_missing(p) {
+    return fs.lstat(p.base)?.type=='directory' && !fs.lstat(p.base+'/plugins/repos.d/splify2.json');
+};
+export function restore_plugin_repo(p) {
+    for (let d in [p.base+'/plugins',p.base+'/plugins/repos.d']) {
+        if (!fs.lstat(d) && !fs.mkdir(d,493)) return false;
+        if (fs.lstat(d)?.type!='directory') return false;
+    }
+    const dst=p.base+'/plugins/repos.d/splify2.json', tmp=dst+'.steer-ui';
+    fs.unlink(tmp);
+    const fp=fs.open(tmp,'wx',384); if (!fp) return false;
+    const ok=fp.write(OFFICIAL_REPO)===length(OFFICIAL_REPO); fp.close();
+    if (!ok || !fs.rename(tmp,dst)) { fs.unlink(tmp); return false; }
+    return true;
+};
+
 /* Что мешает записи и что перехват с этим сделает. Ничего не меняет. */
 export function takeover_scan(p) {
     const items=[];
@@ -52,6 +71,7 @@ export function takeover_scan(p) {
     const json=!!fs.lstat(p.base+'/spec.json'), yaml=!!fs.lstat(p.base+'/spec.yaml');
     if (json && zm_source(p).source=='zm') push(items,{id:'zm',fix:true,text:'Steer настроен через Zapret Manager — настройки будут перенесены в панель (как «Перенос из Zapret Manager», с резервной копией и отменой).'});
     else if (json) push(items,{id:'spec_json',fix:true,text:yaml ? 'Рядом с spec.yaml лежит чужой spec.json — он уйдёт в резервную копию, steer будет работать от spec.yaml.' : 'Steer настроен чужим spec.json — он станет spec.yaml (тот же JSON, это допустимый YAML), оригинал уйдёт в резервную копию.'});
+    if (bi!='link' && plugin_repo_missing(p)) push(items,{id:'plugins_repo',fix:true,text:'Нет списка репозиториев плагинов ('+p.base+'/plugins/repos.d) — плагины не ставятся и не обновляются. Официальный репозиторий будет восстановлен.'});
     if (fs.lstat(p.base+'/.steer-ui-pending')) push(items,{id:'pending',fix:false,text:'Предыдущая запись панели не завершена (.steer-ui-pending). Её перехват не трогает: откройте панель ещё раз — она доведёт или откатит запись сама.'});
     const v=p.ctl('version');
     // Без спеки демон отвечает путём по умолчанию spec.json — это свежая установка, её панель берёт сама.
@@ -116,6 +136,10 @@ export function takeover_apply(p,a) {
         const e=drop_splify(p,dir,step,log);
         if (e) return e;
     }
+    if (has('plugins_repo')) {
+        step('Восстанавливаю официальный репозиторий плагинов…');
+        if (!restore_plugin_repo(p)) return fail('io','Не удалось восстановить '+p.base+'/plugins/repos.d/splify2.json.',join('\n',log));
+    }
     if (has('spec_json')) {
         const json=p.base+'/spec.json', yaml=p.base+'/spec.yaml';
         if (!fs.lstat(yaml)) {
@@ -166,7 +190,7 @@ export function takeover_reset(p,a) {
     step('Резервная копия: '+dir);
     const st=fs.lstat(base);
     if (st?.type=='directory') {
-        for (let f in ['spec.json','spec.yaml','ui-subs.json','.steer-ui-pending','xsteer','awg','sub'])
+        for (let f in ['spec.json','spec.yaml','ui-subs.json','.steer-ui-pending','xsteer','awg','sub','warp','warp-registration','select'])
             if (!keep(p,dir,base+'/'+f)) return fail('io','Не удалось сохранить '+base+'/'+f+' в резервную копию.',join('\n',log));
         p.command(['/bin/sh','-c','ls -lnR "$1" > "$2/permissions.txt" 2>&1','sh',base,dir],20,true);
     } else if (st) p.command(['/bin/sh','-c','ls -ln "$1" > "$2/permissions.txt" 2>&1','sh',base,dir],10,true);
@@ -174,10 +198,23 @@ export function takeover_reset(p,a) {
     if (e) return e;
     step('Останавливаю steer…');
     p.engine('stop');
+    // Плагины — не конфигурация: их реестр, репозитории и настройки (plugins/) переживают сброс.
+    // Переносятся рядом и возвращаются в новый каталог, сами программы лежат в /usr/lib/steer.
+    const plug=base+'/plugins', parked=STATE+'/.reset-plugins';
+    let kept=false;
+    if (st?.type=='directory' && fs.lstat(plug)?.type=='directory') {
+        p.command(['/bin/rm','-rf',parked],30,true);
+        kept=fs.rename(plug,parked) || p.command(['/bin/cp','-a',plug,parked],60,true).code===0;
+        if (!kept) return fail('io','Не удалось сохранить плагины перед сбросом.',join('\n',log));
+    }
     step('Удаляю '+base+' и создаю заново…');
     // Ссылка удаляется сама, без цели: rm -rf не идёт по ссылке верхнего уровня.
     if (st && p.command(['/bin/rm','-rf',base],60,true).code!==0) return fail('io','Не удалось удалить '+base+'.',join('\n',log));
     if (!fs.mkdir(base,493) || !fs.mkdir(base+'/lists',493)) return fail('io','Не удалось создать '+base+'.',join('\n',log));
+    if (kept && !fs.rename(parked,plug) && p.command(['/bin/cp','-a',parked,plug],60,true).code!==0)
+        return fail('io','Не удалось вернуть плагины в '+plug+'. Они лежат в '+parked+'.',join('\n',log));
+    if (kept) { p.command(['/bin/rm','-rf',parked],30,true); step('Плагины сохранены.'); }
+    if (plugin_repo_missing(p)) { step('Восстанавливаю официальный репозиторий плагинов…'); restore_plugin_repo(p); }
     p.command(['/bin/chown','-R','root:root',base],10,true);
     fs.chmod(base,493); fs.chmod(base+'/lists',493);
     const fp=fs.open(base+'/spec.yaml','wx',420);
