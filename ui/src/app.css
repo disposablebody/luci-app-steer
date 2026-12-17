@@ -636,7 +636,7 @@ button.sr-svc:disabled { cursor: default; }
 /* Плагины: версия прижата к краю; мусорка не держит место — при наведении версия уезжает, мусорка проявляется */
 .sr .sr-plugin { position: relative; }
 .sr .sr-plugin > .sr-state { transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
-.sr .sr-plugin-rm { position: absolute; right: 6px; top: 50%; opacity: 0; transform: translate(6px, -50%);
+.sr .sr-plugin-rm { position: absolute; right: 6px; top: 19px; opacity: 0; transform: translate(6px, -50%);
   transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; }
 .sr .sr-plugin:hover > .sr-state, .sr .sr-plugin:focus-within > .sr-state { transform: translateX(-30px); }
 .sr .sr-plugin:hover .sr-plugin-rm, .sr .sr-plugin:focus-within .sr-plugin-rm { opacity: 1; transform: translate(0, -50%); pointer-events: auto; }
@@ -879,3 +879,88 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-m-wide { width: 100%; min-height: 48px; justify-content: center; font-size: 15px; }
 .sr .sr-m-err { margin: 0; font-size: 14px; color: var(--an-danger-ink); }
 .sr.sr-m .sr-field input { min-height: 44px; font-size: 16px; }
+
+/* 12. Мобильная подача PWA: разделы — сгруппированные списки, как в приложениях телефона.
+ * Блок — подпись над группой и белая группа на сером фоне; внутри строки с волосяной линией между ними,
+ * без карточек в карточках. Подключения и правила — строки со стрелкой; кнопки добавления — текстом у подписи. */
+.sr .sr-pwa { --sr-m-pad: 16px; --sr-m-row: 12px 16px; background: var(--an-glass-base); }
+.sr .sr-pwa .sr-main { padding: 0 0 calc(112px + env(safe-area-inset-bottom)); }
+.sr .sr-pwa .sr-page-head { margin: 0; padding: 20px var(--sr-m-pad) 4px; }
+.sr .sr-pwa .sr-page-title { font-size: 28px; font-weight: 600; }
+.sr .sr-pwa .sr-page-sub { font-size: 14px; color: var(--an-text-muted); }
+.sr .sr-pwa .sr-page-head .sr-explain { margin-top: 12px; }
+.sr .sr-pwa .sr-stack { gap: 0; }
+.sr .sr-pwa .sr-cols, .sr .sr-pwa .sr-cols.sr-cols-wide { display: block; }
+.sr .sr-pwa .sr-view > .sr-callout, .sr .sr-pwa .sr-main > .sr-callout { margin: 12px var(--sr-m-pad) 0; }
+
+.sr .sr-pwa .sr-block { margin: 28px 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.sr .sr-pwa .sr-block-head { margin: 0; padding: 0 20px 8px; align-items: flex-end; gap: 12px; }
+.sr .sr-pwa .sr-block-title { font-size: 15px; font-weight: 500; }
+.sr .sr-pwa .sr-block-note { margin-top: 2px; font-size: 13px; color: var(--an-text-muted); }
+.sr .sr-pwa .sr-block-head .sr-btn { min-height: 32px; padding: 4px 0; border: 0; background: none; box-shadow: none; color: var(--an-accent); font-weight: 500; }
+/* Группа: всё, что в блоке ниже подписи */
+.sr .sr-pwa .sr-block > :not(.sr-block-head) { margin: 0 var(--sr-m-pad); border-radius: 12px; overflow: hidden; background: var(--an-surface-card); }
+.sr .sr-pwa .sr-block > :not(.sr-block-head) + :not(.sr-block-head) { margin-top: 8px; }
+.sr .sr-pwa .sr-block > .sr-more-row, .sr .sr-pwa .sr-block > :not(.sr-block-head):empty { background: none; }
+/* Строки группы: одинаковые поля и линия сверху; у первой строки линию срезает overflow группы */
+.sr .sr-pwa .sr-block :is(.sr-row, .sr-field, .sr-kv, .sr-check, .sr-plugin, .sr-tile, .sr-details, .sr-rc-metrics, .sr-seg.full, .sr-chips) {
+  padding: var(--sr-m-row); box-shadow: 0 -1px 0 var(--an-glass-border); }
+.sr .sr-pwa .sr-block :is(.sr-form, .sr-grid, .sr-plugins, .sr-stack) { display: block; gap: 0; padding: 0; }
+.sr .sr-pwa .sr-block > div:has(> .sr-btn):not(.sr-block-head) { display: flex; flex-wrap: wrap; gap: 8px; padding: var(--sr-m-row); }
+.sr .sr-pwa .sr-row { min-height: 52px; box-sizing: border-box; align-items: center; }
+.sr .sr-pwa .sr-kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; box-sizing: border-box; font-size: 15px; }
+.sr .sr-pwa .sr-kv b { font-weight: 400; color: var(--an-text-secondary); }
+.sr .sr-pwa .sr-seg.full { margin: 0; border-radius: 0; }
+
+/* Подключения и правила: строки, а не плитки */
+.sr .sr-pwa .sr-block .sr-tile { margin: 0; border: 0; border-radius: 0; background: none; }
+.sr .sr-pwa .sr-tile:has(> .sr-open) { padding-right: 36px; }
+.sr .sr-pwa .sr-tile:has(> .sr-open)::after { content: ''; position: absolute; right: 18px; top: 50%; width: 7px; height: 7px; margin-top: -4px;
+  border-top: 2px solid var(--an-text-muted); border-right: 2px solid var(--an-text-muted); transform: rotate(45deg); opacity: .6; pointer-events: none; }
+.sr .sr-pwa .sr-conn2 .sr-ico { width: 36px; height: 36px; border-radius: 10px; }
+.sr .sr-pwa .sr-conn2 :is(.sr-conn2-facts, .sr-conn2-traffic, .sr-exit-ip) { display: none; }
+.sr .sr-pwa .sr-conn2 .sr-conn2-head { align-items: center; }
+.sr .sr-pwa .sr-conn2 .sr-tile-name { font-size: 16px; }
+.sr .sr-pwa .sr-conn2 .sr-tile-foot { margin-top: 2px; padding-left: 48px; font-size: 13px; }
+.sr .sr-pwa .sr-rule .sr-grip { display: none; }
+.sr .sr-pwa .sr-rule .sr-tile-name { font-size: 16px; }
+.sr .sr-pwa .sr-rule .sr-rule-tools .sr-icon-btn { width: 40px; height: 40px; }
+.sr .sr-pwa .sr-rule:has(> .sr-open)::after { top: 24px; margin-top: 0; }
+.sr .sr-pwa .sr-rule:has(> .sr-open) { padding-right: 16px; }
+.sr .sr-pwa .sr-rule .sr-tile-top { padding-right: 20px; }
+
+/* Плагины: значок, имя, версия, корзина — в строку; обновление — второй строкой */
+.sr .sr-pwa .sr-plugin { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 12px; row-gap: 6px;
+  min-height: 52px; box-sizing: border-box; border: 0; border-radius: 0; background: none; }
+.sr .sr-pwa .sr-plugin-name { font-size: 15px; font-weight: 500; }
+.sr .sr-pwa .sr-plugin > .sr-state { margin: 0; transform: none; }
+.sr .sr-pwa .sr-plugin-rm { position: static; opacity: 1; transform: none; pointer-events: auto; grid-column: 4; grid-row: 1; }
+.sr .sr-pwa .sr-plugin-sub { grid-column: 2 / -1; padding-left: 0; }
+
+/* Поля и переключатели: крупнее под палец */
+.sr .sr-pwa .sr-field input, .sr .sr-pwa .sr-field select, .sr .sr-pwa .sr-field textarea { min-height: 44px; font-size: 16px; }
+.sr .sr-pwa .sr-row-label { font-size: 15px; }
+.sr .sr-pwa .sr-more-row { padding: 12px 0 0; }
+/* Строки, лежащие прямо в блоке подряд, — одна группа: без зазора и скруглений на стыке */
+.sr .sr-pwa .sr-block > :is(.sr-kv, .sr-check, .sr-row, .sr-field, .sr-details) + :is(.sr-kv, .sr-check, .sr-row, .sr-field, .sr-details) {
+  margin-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+.sr .sr-pwa .sr-block > :is(.sr-kv, .sr-check, .sr-row, .sr-field, .sr-details):has(+ :is(.sr-kv, .sr-check, .sr-row, .sr-field, .sr-details)) {
+  border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.sr .sr-pwa .sr-block > .sr-block-head + * { box-shadow: none; }
+/* Ряд кнопок — на сером фоне под группой, а не в своей карточке */
+.sr .sr-pwa .sr-block > div:has(> .sr-btn):not(.sr-block-head) { background: none; padding: 4px 0 0; }
+/* Подключение: значок типа и стрелка в одной строке с именем */
+.sr .sr-pwa .sr-conn2 .sr-conn2-side { align-self: flex-start; margin-top: 2px; }
+/* Сегменты прямо в блоке — дорожка с полями внутри группы, а не во всю ширину */
+.sr .sr-pwa .sr-block > .sr-seg.full { margin: 0 var(--sr-m-pad); padding: 3px; box-shadow: none; border-radius: 12px; }
+/* Пояснение прямо в блоке — текст на сером фоне под группой */
+.sr .sr-pwa .sr-block > :is(p, .sr-small, .sr-muted) { background: none; border-radius: 0; padding: 0 4px; font-size: 13px; color: var(--an-text-muted); }
+/* Плитка подключения вне блока (Telegram, WARP) — отдельная группа */
+.sr .sr-pwa .sr-view .sr-tile:not(.sr-block .sr-tile) { margin: 12px var(--sr-m-pad) 0; border: 0; border-radius: 12px; background: var(--an-surface-card); padding: var(--sr-m-row); }
+.sr .sr-pwa .sr-block .sr-tile:has(> .sr-open) { padding-right: 40px; }
+/* Группа ровно по ширине с полями: у полей ввода своя ширина 100%, с отступами они вылезали за край */
+.sr .sr-pwa .sr-block > :not(.sr-block-head) { width: calc(100% - 2 * var(--sr-m-pad)); box-sizing: border-box; }
+.sr .sr-pwa .sr-block > :is(input, select, textarea) { min-height: 48px; padding: 0 16px; font-size: 16px; border: 0; }
+.sr .sr-pwa .sr-block > .sr-row { padding: var(--sr-m-row) !important; }
+.sr .sr-pwa .sr-cols > .sr-block { margin-top: 28px !important; }
+.sr .sr-pwa .sr-view .sr-tile:has(> .sr-open):not(.sr-block .sr-tile) { padding-right: 40px; width: auto; }
