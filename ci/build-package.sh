@@ -31,6 +31,10 @@ cat > "$tmp/postinst" <<'HOOK'
 /usr/libexec/steer-ui-sub-cron install || exit 1
 /etc/init.d/steer-ui-firewall start
 /usr/libexec/steer-ui-mobile-host install || true
+# Новые методы панели видны только после перезапуска rpcd, новые файлы LuCI — после сброса кэша.
+# С задержкой и в фоне: при обновлении из самой панели установщик запущен из-под rpcd.
+rm -f /tmp/luci-indexcache* 2>/dev/null; rm -rf /tmp/luci-modulecache 2>/dev/null
+( sleep 3; /etc/init.d/rpcd reload ) </dev/null >/dev/null 2>&1 &
 HOOK
 # apk only calls post-deinstall on removal; opkg also calls postrm on upgrade.
 { cat <<'HOOK'

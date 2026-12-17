@@ -387,3 +387,8 @@ test('Чистая конфигурация: двухшаговое подтве
   fireEvent.click(screen.getByRole('button', { name: 'Да, удалить и начать заново' }))
   await waitFor(() => expect(reset).toHaveBeenCalledWith({ confirm: true }))
 })
+
+test('Метод, которого rpcd ещё не знает: понятная подсказка перезапустить rpcd', async () => {
+  await open(false, { takeover_reset: async () => { throw new Error('RPCError: RPC call to steer-ui/takeover_reset failed with ubus code 3: Method not found') } })
+  await expect(rpc.takeoverReset()).rejects.toThrow(/rpcd reload/)
+})

@@ -102,6 +102,9 @@ async function call<T>(method: string, args?: Record<string, unknown>, keep?: (r
   if (!fn) throw new RpcError('transport', `Метод ${method} недоступен`)
   let r: unknown
   try { r = await fn(args) } catch (e) {
+    // ubus 3: страница панели новее обработчика в rpcd — пакет поставили, а rpcd не перезапустился.
+    if (/ubus code 3|Method not found/i.test(String(e)))
+      throw new RpcError('stale', 'Панель обновилась, а служба rpcd на роутере ещё старая. Выполните на роутере /etc/init.d/rpcd reload (или перезагрузите роутер) и обновите страницу.', String(e))
     // Transport errors can echo the request body, including a PIN or a spec patch.
     if (method.startsWith('xsteer_') || method.startsWith('amnezia_') || method === 'dns_map' || method === 'apply') {
       if (/-32002|Access denied/i.test(String(e))) throw new RpcError('denied', 'Нет доступа. Войдите в LuCI заново.')
