@@ -9,8 +9,10 @@ assert(takeover_apply(p,{}).code=='invalid_args');
 
 // Права: каталог списков открыт всем на запись — перехват закрывает запись и делает копию.
 save(base+'/spec.yaml','{"version":2}\n');
+system(['python3','-c','import socket,os,sys;s=socket.socket(socket.AF_UNIX);s.bind(sys.argv[1]);os.chmod(sys.argv[1],0o666)',base+'/t.sock']); assert(fs.lstat(base+'/t.sock')?.type=='socket');
 fs.mkdir(base+'/lists'); fs.chmod(base+'/lists',0o777);
 let s=takeover_scan(p); assert(has(s,'perms') && s.can,s);
+fs.chmod(base+'/lists',0o755); assert(!has(takeover_scan(p),'perms')); fs.chmod(base+'/lists',0o777);
 let r=takeover_apply(p,{confirm:true});
 assert(!(fs.stat(base+'/lists').mode & 18),r);
 assert(type(r.backup)=='string' && fs.stat(r.backup+'/spec.yaml') && fs.stat(r.backup+'/permissions.txt'),r);

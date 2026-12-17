@@ -31,7 +31,8 @@ function base_issue(p) {
 function walk_bad(p,dir) {
     for (let n in fs.lsdir(dir) ?? []) {
         const path=dir+'/'+n, st=fs.lstat(path);
-        if (!st || st.type=='link') continue;
+        // Только каталоги и обычные файлы: сокет steer.sock открыт всем по замыслу.
+        if (!st || (st.type!='file' && st.type!='directory')) continue;
         if (st.uid!==p.owner || (st.mode & 18)) return true;
         if (st.type=='directory' && walk_bad(p,path)) return true;
     }
