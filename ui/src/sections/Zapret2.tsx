@@ -374,10 +374,11 @@ function Games({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh: 
         </Field>
         {v !== 'off' && <Field label="Fake-файл">
           <Select value={fake} disabled={off} onChange={(e) => setFake(e.target.value)}>
-            {(g.fakes.length ? g.fakes : ['stun.bin']).map((f) => <option key={f} value={f}>{f}</option>)}
+            {(g.fakes.length ? g.fakes : ['stun.bin']).map((f) => <option key={f} value={f}>{g.missing?.includes(f) ? `${f} · скачается` : f}</option>)}
           </Select>
         </Field>}
       </div>
+      {v !== 'off' && g.missing?.includes(fake) && <p class="sr-small sr-sec">{`Файла ${fake} на роутере нет: при «Применить» он скачается из Flowseal или zapret, как в Zapret Manager.`}</p>}
       {v !== 'off' && <div>
         <Row label="Xtreme" hint="Все порты, кроме 443: 80, 88, 444–65535. Для игр на нестандартных портах; нагружает роутер сильнее"><Switch label="Xtreme" on={xt} disabled={off} onChange={setXt} /></Row>
       </div>}

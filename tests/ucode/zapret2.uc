@@ -607,9 +607,16 @@ let gw=uci.cursor(f+'/config',f+'/run/tg'); gw.set('zapret2','games_udp','strate
 gw.set('zapret2','games_udp','protocol','udp'); gw.set('zapret2','games_udp','port','50000'); gw.set('zapret2','games_udp','script','--lua-desync=fake:blob=blob_stun');
 assert(gw.commit('zapret2'));
 const g0=gc(), mainOn=filter(keys(g0),k=>g0[k]['.type']=='strategy' && g0[k].enabled!='0' && !match(k,/game/i));
-assert(m.zapret2_status().game.variant===null && join(',',m.zapret2_status().game.foreign)=='games_udp' && join(',',m.zapret2_status().game.fakes)=='stun.bin');
+let gst=m.zapret2_status().game;
+assert(gst.variant===null && join(',',gst.foreign)=='games_udp' && length(gst.fakes)==9 && length(gst.missing)==8 && index(gst.missing,'stun.bin')<0,gst);
 for (let a in [{},{variant:'5'},{variant:'1',fake:'../x.bin'},{variant:'1',fake:'evil.bin'}]) assert(m.zapret2_game(a).code=='invalid_args',a);
-assert(m.zapret2_game({variant:'2',fake:'quic_initial_www_google_com.bin'}).code=='blob');
+assert(m.zapret2_game({variant:'2',fake:'quic_initial_www_google_com.bin'}).code=='download' && !fs.stat(f+'/opt/files/fake/quic_initial_www_google_com.bin'));
+// Недостающий fake-файл скачивается: Flowseal не ответил — берётся из zapret.
+downloads['https://raw.githubusercontent.com/bol-van/zapret/refs/heads/master/files/fake/stun2.bin']='S2';
+r=m.zapret2_game({variant:'4',fake:'stun2.bin'}); assert(r.ok,r);
+assert(fs.readfile(f+'/opt/files/fake/stun2.bin')=='S2' && (fs.stat(f+'/opt/files/fake/stun2.bin').mode & 511)==420 && index(m.zapret2_status().game.missing,'stun2.bin')<0);
+assert(index(gc().steerui_game_udp.script,'blob=blob_stun2:repeats=10')>0 && gc().blob_stun2.path==f+'/opt/files/fake/stun2.bin');
+assert(m.zapret2_game({variant:'off'}).ok);
 calls=[]; r=m.zapret2_game({variant:'2'}); assert(r.ok && r.game.variant=='2' && r.game.fake=='stun.bin' && index(calls,'restart')>=0,r);
 let ga=gc();
 assert(ga.steerui_game_udp.port==G_UDP && ga.steerui_game_udp.protocol=='udp' && ga.steerui_game_tcp.port==G_TCP && ga.steerui_game_tcp.protocol=='tcp');
@@ -620,7 +627,7 @@ assert(ga.steerui_game_udp['.index']>ga[mainOn[0]]['.index']);
 for (let k in mainOn) assert(ga[k].enabled!='0',k);
 let gs=m.zapret2_status().game; assert(gs.variant=='2' && gs.xtreme===false && gs.fake=='stun.bin' && !length(gs.foreign),gs);
 // Gv1 с другим fake-файлом и Xtreme: отсечка d2, свой блоб, широкие порты; прежние порты помнятся с первого включения.
-put(f+'/opt/files/fake/quic_initial_www_google_com.bin','Q');
+downloads[z2.paths(p).fs_raw+'bin/quic_initial_www_google_com.bin']='Q';
 r=m.zapret2_game({variant:'1',fake:'quic_initial_www_google_com.bin',xtreme:true}); assert(r.ok,r);
 ga=gc();
 assert(match(ga.steerui_game_udp.script,/^--out-range=<d2\n/) && index(ga.steerui_game_udp.script,'blob=blob_quic_initial_www_google_com:payload=')>0);

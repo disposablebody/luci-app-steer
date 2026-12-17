@@ -326,7 +326,7 @@ export const bridge: Bridge = {
     for (const [k, r] of Object.entries(z2.results)) results[k] = z2Summary(r)
     return { ok: true, installed: z2.installed, zapret1: false, busy: !!z2.progress?.running, format: !z2.installed ? 'none' : z2.legacy ? 'legacy' : 'sections',
       version: z2.installed ? '1.0.9-r1' : null, service: true, groups: z2.installed ? { main: z2.main, youtube: z2.youtube } : { main: [], youtube: [] }, catalog: 31,
-      tester: { nfqws: z2.installed, nft: true }, gvideo: z2.gvideo, gvideo_on: false, game: { ...z2.game, fakes: ['stun.bin', 'quic_initial_www_google_com.bin'], foreign: z2.game.variant ? [] : ['games_udp'] },
+      tester: { nfqws: z2.installed, nft: true }, gvideo: z2.gvideo, gvideo_on: false, game: { ...z2.game, fakes: ['stun.bin', 'stun2.bin', 'quic_initial_4pda_to.bin', 'quic_initial_tencent_com.bin', 'tls_clienthello_sochi_park.bin', 'quic_initial_www_google_com.bin', 'quic_initial_steamcommunity_com.bin', 'quic_initial_5ka_ru.bin', 'quic_initial_rutube_ru.bin'], missing: ['stun2.bin', 'quic_initial_4pda_to.bin', 'quic_initial_tencent_com.bin', 'tls_clienthello_sochi_park.bin', 'quic_initial_steamcommunity_com.bin', 'quic_initial_5ka_ru.bin', 'quic_initial_rutube_ru.bin'], foreign: z2.game.variant ? [] : ['games_udp'] },
       progress: z2.progress, results, auto: z2.auto, domains: z2.domains, custom_domains: z2.custom_domains, custom: z2.custom }
   },
   zapret2_results: async (a) => ({ ok: true, results: z2.results[String(a?.key)] ?? null }),

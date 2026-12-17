@@ -1267,7 +1267,20 @@ function ports_add(cur,add) {
     for (let x in split(add,',')) if (index(l,x)<0) push(l,x);
     return join(',',l);
 }
-export function game_fakes(z) { return filter(G_FAKES,f=>fs.stat(z.fake+'/'+f)?.type=='file'); };
+function have_fake(z,f) { return fs.stat(z.fake+'/'+f)?.size>0; }
+// Недостающий fake-файл ZM скачивает при выборе: Flowseal (bin/), затем zapret; так же и здесь, в каталог zapret2.
+const Z1_FAKE_RAW='https://raw.githubusercontent.com/bol-van/zapret/refs/heads/master/files/fake/';
+function fetch_fake(z,o,f) {
+    if (have_fake(z,f)) return true;
+    const tmp=z.fake+'/.'+f+'.steerui';
+    for (let u in [z.fs_raw+'bin/',Z1_FAKE_RAW]) {
+        fs.unlink(tmp);
+        const st=o.download(u+f,tmp,20) ? fs.stat(tmp) : null;
+        if (st?.type=='file' && st.size>0 && st.size<=65536 && fs.rename(tmp,z.fake+'/'+f)) { fs.chmod(z.fake+'/'+f,420); return true; }
+    }
+    fs.unlink(tmp);
+    return false;
+}
 function foreign_games(m) { return map(filter(m.strategies,s=>s.on && match(s.name,/game/i) && s.name!=G_SEC.udp && s.name!=G_SEC.tcp),s=>s.name); }
 function game_put(p,z,o,v,fake,xt) {
     const l=load(p,z); if (!l) return fail('uci','Не удалось прочитать конфиг zapret2.');
@@ -1285,7 +1298,7 @@ function game_put(p,z,o,v,fake,xt) {
         for (let n in st?.foreign ?? []) if (c.get('zapret2',n)=='strategy') c.set('zapret2',n,'enabled','1');
     } else {
         const fp=z.fake+'/'+fake;
-        if (fs.stat(fp)?.type!='file') return fail('blob','Файла '+fake+' нет в zapret2.');
+        if (!fetch_fake(z,o,fake)) return fail('download','Не удалось скачать '+fake+' ни из Flowseal, ни из zapret. Проверьте доступ роутера к GitHub или выберите другой файл.');
         st ??= {tcp:m.main.nfqws_ports_tcp ?? null,udp:m.main.nfqws_ports_udp ?? null,foreign:[]};
         // Как в ZM: другие игровые профили убираются, а при выключении включаются обратно.
         for (let n in foreign_games(m)) { c.set('zapret2',n,'enabled','0'); if (index(st.foreign,n)<0) push(st.foreign,n); }
@@ -1340,7 +1353,7 @@ export function z2_status(p) {
                 on:c.source=='config' && !!length(filter(l.m.strategies,x=>x.name==c.name && x.on)),
                 ...(length(missing_blobs(z,l.m,c)) ? {missing:missing_blobs(z,l.m,c)[0]} : {})}));
             out.gvideo_on=length(filter(l.m.strategies,x=>x.name=='steerui_gvideo' && x.on)) ? true : false;
-            out.game={...(game_of(l.m) ?? {variant:null}),fakes:game_fakes(z),foreign:foreign_games(l.m)};
+            out.game={...(game_of(l.m) ?? {variant:null}),fakes:G_FAKES,missing:filter(G_FAKES,f=>!have_fake(z,f)),foreign:foreign_games(l.m)};
             out.catalog=length(cat);
         }
     }

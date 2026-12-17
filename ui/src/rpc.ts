@@ -301,7 +301,7 @@ export type Z2Result = 'applied' | 'kept' | 'close' | 'ctrl' | 'nochange' | 'non
 export interface Z2LogEntry { at: number; kind: Z2Group; mode?: Z2AutoMode; best: string | null; best_ok: number; total: number; cur: string; cur_ok: number; ctrl_ok: number; result: Z2Result; message?: string }
 export interface Z2Summary { at: number; done: boolean; stopped: boolean; count: number; control: { ok: number; total: number } | null; best: { name: string; ok: number; total: number } | null }
 export type Z2GameVariant = '1' | '2' | '3' | '4'
-export interface Z2Game { variant: Z2GameVariant | null; xtreme?: boolean; fake?: string | null; fakes: string[]; foreign: string[] }
+export interface Z2Game { variant: Z2GameVariant | null; xtreme?: boolean; fake?: string | null; fakes: string[]; missing?: string[]; foreign: string[] }
 export interface Z2Status {
   installed: boolean; zapret1: boolean; busy: boolean; format: 'sections' | 'legacy' | 'unknown' | 'none'; version?: string | null; service?: boolean
   groups: Record<Z2Group, Z2Member[]>; catalog: number; progress: Z2Progress | null; results: Record<Z2Key, Z2Summary>
