@@ -1,6 +1,6 @@
 'use strict';
 import * as fs from 'fs';
-import {decode,fail,local_text} from 'steer_ui.platform';
+import {decode,fail,local_text,version_cmp} from 'steer_ui.platform';
 import {arch,has_core,core_version,core_fetch,gh_fetch,core_release,latest,cached_release,valid_package,install_package,verify_sum,core_sums} from 'steer_ui.core';
 import {job_lock,job_conflict,last_job,launch_update_job,plugin_job,migration_hint} from 'steer_ui.plugin_jobs';
 import {trusted_dir} from 'steer_ui.plugin_catalog';
@@ -15,16 +15,7 @@ function version(s,kind) {
         kind=='opkg' ? /^([0-9]+\.[0-9]+\.[0-9]+)-r?([0-9]+)$/ : /^([0-9]+\.[0-9]+\.[0-9]+)-r([0-9]+)$/);
     return m?.[0]===s ? m[1]+(kind=='core' ? '' : '-r'+m[2]) : null;
 }
-function compare(a,b) {
-    // Decimal components, without integer overflow or lexicographic 10 < 9.
-    const parts=s=>map(split(s,/\.|-r/),v=>replace(v,/^0+/,'') || '0');
-    a=parts(a); b=parts(b);
-    for (let i=0;i<length(a);i++) {
-        if (length(a[i])!=length(b[i])) return length(a[i])-length(b[i]);
-        if (a[i]!==b[i]) return a[i]>b[i] ? 1 : -1;
-    }
-    return 0;
-}
+const compare=version_cmp;
 function field(text,name) {
     const prefix=name+':';
     const lines=filter(split(text,'\n'),s=>index(s,prefix)===0);

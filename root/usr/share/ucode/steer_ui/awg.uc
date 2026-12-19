@@ -1,6 +1,6 @@
 'use strict';
 import * as fs from 'fs';
-import {decode,fail,local_text} from 'steer_ui.platform';
+import {decode,fail,local_text,version_cmp} from 'steer_ui.platform';
 import {private_dir,trusted_dir} from 'steer_ui.plugin_catalog';
 import {last_job,start_awg_job} from 'steer_ui.plugin_jobs';
 
@@ -9,8 +9,7 @@ const repos=['https://github.com/2Grey/awg-openwrt/releases/download/v','https:/
 const kmod='kmod-amneziawg', tools='amneziawg-tools';
 // LuCI-пакет переименован в 24.10.3 и 23.05.6: раньше он назывался luci-app-amneziawg.
 function luci_name(version) {
-    const v=map(split(version ?? '','.'),x=>int(x));
-    const proto=v[0]>24 || (v[0]==24 && (v[1]>10 || (v[1]==10 && v[2]>=3))) || (v[0]==23 && v[1]==5 && v[2]>=6);
+    const proto=version_cmp(version,'24.10.3')>=0 || (version_cmp(version,'23.05.6')>=0 && version_cmp(version,'24')<0);
     return proto ? 'luci-proto-amneziawg' : 'luci-app-amneziawg';
 }
 const noDownloader='Не найден HTTPS-загрузчик: установите uclient-fetch, wget или curl.';

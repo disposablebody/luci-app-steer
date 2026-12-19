@@ -2,7 +2,7 @@
 // Steer subscription (contract v1, rev. 2): https://<panel>/sub/<id>/<secret>.
 // The link is a secret: it never leaves this file except as "…" plus 4 chars.
 import * as fs from 'fs';
-import {decode,fail,local_text,core_version} from 'steer_ui.platform';
+import {decode,fail,local_text,core_version,version_cmp} from 'steer_ui.platform';
 import {private_file} from 'steer_ui.drafts';
 import {put,replace_file} from 'steer_ui.files';
 import {xs_import} from 'steer_ui.xsteer';
@@ -17,14 +17,6 @@ export function sub_link(s) { return type(s)=='string' && length(s)<=512 && !!ma
 function id(s) { return type(s)=='string' && length(s)<=63 && match(s,/^[A-Za-z0-9_]/) && !match(s,/[^A-Za-z0-9_.-]/); }
 function text(s,n) { return type(s)=='string' && length(s)<=n && !match(s,/[[:cntrl:]]/) ? s : ''; }
 function num(v) { return type(v)=='int' && v>=0 ? v : 0; }
-function cmp(a,b) {
-    const x=split(a ?? '','.'), y=split(b ?? '','.');
-    for (let i=0; i<3; i++) {
-        const d=int(match(x[i] ?? '0',/^[0-9]+/)?.[0] ?? '0',10)-int(match(y[i] ?? '0',/^[0-9]+/)?.[0] ?? '0',10);
-        if (d) return d;
-    }
-    return 0;
-}
 // One install id per router, kept until a factory reset (contract: "до сброса настроек").
 function install(p) {
     const path=p.target('xsteer/steer-ui-install.id',[]);
@@ -76,7 +68,7 @@ function clean(v,p) {
         expire:num(v.expire),traffic:{used:num(t.used),limit:num(t.limit),reset:text(t.reset,16),reset_at:num(t.reset_at)},
         speed:{down_mbps:num(sp.down_mbps),up_mbps:num(sp.up_mbps)},devices:{used:num(d.used),limit:num(d.limit)},
         enrolled:v.install?.enrolled===true,nodes:nodes(v.nodes),services:services(v.services),support,
-        update_hours:num(v.update_hours) || 12,min_steer:need,outdated:!!(need && core && cmp(core,need)<0)};
+        update_hours:num(v.update_hours) || 12,min_steer:need,outdated:!!(need && core && version_cmp(core,need)<0)};
 }
 function query(p,url,reenroll) {
     const key=install(p);

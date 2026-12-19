@@ -7,6 +7,18 @@ export function decode(s) { try { return json(s); } catch (_) { return null; } }
 export function fail(code, message, detail) {
     return {ok:false, code, message, ...(detail ? {detail:substr(detail,0,4096)} : {})};
 };
+// Сравнение версий по числам: 1.0.10-r2 > 1.0.9-r12, 24.10 == 24.10.0. Нечисловые части — разделители.
+// Числа сравниваются как строки без ведущих нулей: без переполнения и без «10 < 9».
+export function version_cmp(a,b) {
+    const parts=s=>map(filter(split(type(s)=='string' ? s : '',/[^0-9]+/),x=>x!==''),x=>replace(x,/^0+/,'') || '0');
+    const x=parts(a), y=parts(b);
+    for (let i=0;i<max(length(x),length(y));i++) {
+        const u=x[i] ?? '0', v=y[i] ?? '0';
+        if (length(u)!=length(v)) return length(u)-length(v);
+        if (u!==v) return u>v ? 1 : -1;
+    }
+    return 0;
+};
 export function since(v,minor) {
     const m=type(v)=='string' && match(v,/^([0-9]+)\.([0-9]+)\.[0-9]+([-+].*)?$/);
     return m && (int(m[1],10)>2 || (int(m[1],10)==2 && int(m[2],10)>=minor));

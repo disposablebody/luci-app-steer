@@ -8,7 +8,7 @@
 // перезапускает его; здесь боевой zapret2 не трогается: каждая стратегия идёт в отдельном экземпляре
 // nfqws2 со своей очередью, а в очередь попадают только соединения проверки с выделенных портов роутера.
 import * as fs from 'fs';
-import {decode,fail,local_text} from 'steer_ui.platform';
+import {decode,fail,local_text,version_cmp} from 'steer_ui.platform';
 import {private_dir} from 'steer_ui.plugin_catalog';
 import {arch,install_package,pm_tail} from 'steer_ui.core';
 
@@ -293,11 +293,6 @@ export function arch_candidates(a) {
     if (a=='arm_cortex-a7_vfpv4') push(out,'arm_cortex-a7_neon-vfpv4','arm_cortex-a7');
     return uniq(out);
 };
-function vcmp(a,b) {
-    const x=split(a,'.'), y=split(b,'.');
-    for (let i=0;i<max(length(x),length(y));i++) { const d=int(x[i] ?? 0)-int(y[i] ?? 0); if (d) return d; }
-    return 0;
-};
 export function pick_asset(names,tag,a,release,apk) {
     const ver=replace(tag ?? '',/^v/,''), snapshot=!match(release ?? '',/^[0-9]+\.[0-9]+/);
     const branch=match(release ?? '',/^([0-9]+\.[0-9]+)/)?.[1], major=snapshot ? (apk ? '25' : '24') : split(release,'.')[0];
@@ -316,7 +311,7 @@ export function pick_asset(names,tag,a,release,apk) {
             let pri=0;
             if (snapshot) pri=index(bv,major+'.')==0 ? 0 : 1;
             else if (bv!=branch && index(bv,branch+'.')!=0) continue;
-            if (!best || pri<best.pri || (pri==best.pri && vcmp(bv,best.bv)>0)) best={file:f,bv,pri};
+            if (!best || pri<best.pri || (pri==best.pri && version_cmp(bv,best.bv)>0)) best={file:f,bv,pri};
         }
         if (best) return {file:best.file,arch:cand=='@none' ? a : cand,build:best.bv};
     }
