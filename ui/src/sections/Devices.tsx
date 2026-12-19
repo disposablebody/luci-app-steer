@@ -94,7 +94,7 @@ function Clients() {
   const [open, setOpen] = useState<string | null>(null)
   const ids = Object.keys(clients)
   return (
-    <Block title="Группы устройств" count={ids.length || undefined} actions={<Btn sm icon="plus" disabled={!w} onClick={() => setOpen('')}>Группа</Btn>}>
+    <Block title="Группы устройств" count={ids.length || undefined} actions={<Btn sm icon="plus" aria-label="Добавить группу устройств" disabled={!w} onClick={() => setOpen('')}>Добавить</Btn>}>
       {ids.length ? <div>{ids.map((id) => {
         const c = clients[id], users = usedBy(st.draft, id)
         const what = arr(c.mac).length ? `${arr(c.mac).length} по MAC` : arr(c.addr).length ? arr(c.addr).join(', ') : 'пусто'

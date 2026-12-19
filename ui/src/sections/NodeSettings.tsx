@@ -4,13 +4,10 @@ import { useEffect, useState } from 'preact/hooks'
 import { hasMethod, rpc, RpcError, type Json, type NodeProfile, type NodeSettings as NS, type PatchOp } from '../rpc'
 import { canWrite, getStore, load, setFlash } from '../store'
 import { forgetNodes, useNodes } from '../nodes'
+import { plural } from '../model'
 import { Btn, Field, Group, Row, Seg, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 
-const plural = (n: number, one: string, few: string, many: string) => {
-  const a = n % 10, b = n % 100
-  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many
-}
 
 /** Сколько узлов ядро отбросило и почему. Значения неизвестного flow ядро не раскрывает, их и не показываем. */
 export function SkippedNodes({ name, on }: { name: string; on: boolean }) {

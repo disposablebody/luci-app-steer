@@ -42,7 +42,7 @@ function Board({ open }: { open: (v: RulesView) => void }) {
   return (
     <Page title="Правила и VPN" sub="Правила проверяются сверху вниз — срабатывает первое совпавшее" actions={<Explain />}>
       {(needsModule || kernelOnly) && <AwgNeed kernelOnly={kernelOnly && !needsModule} />}
-      <Block title="Подключения" count={conns.length} actions={w && <Btn sm icon="plus" title="WireGuard, AmneziaWG, xsteer, VLESS, подписка, группа" onClick={() => open({ page: 'conn', name: null })}>Подключение</Btn>}>
+      <Block title="Подключения" count={conns.length} actions={w && <Btn sm icon="plus" title="WireGuard, AmneziaWG, xsteer, VLESS, подписка, группа" aria-label="Добавить подключение" onClick={() => open({ page: 'conn', name: null })}>Добавить</Btn>}>
         <div class="sr-grid sr-grid-3">
           {connsShown.map(([name, o]) => <ConnCard key={name} name={name} o={o} live={st.live} names={conns.map(([n]) => n)} used={rulesUsing(st.draft, name).length} onOpen={() => open({ page: 'conn', name })} />)}
           {!conns.length && w && <Ghost label="Добавить подключение" onClick={() => open({ page: 'conn', name: null })} />}
@@ -50,7 +50,7 @@ function Board({ open }: { open: (v: RulesView) => void }) {
         {conns.length > 3 && <button type="button" class="sr-more-row" onClick={() => toggleMore('conns')}><Icon name={more.conns ? 'up' : 'down'} size={14} />{more.conns ? 'Свернуть' : `Показать ещё ${conns.length - 3}`}</button>}
       </Block>
 
-      <Block title="Правила" count={rules.length} actions={w && <Btn sm icon="plus" onClick={() => open({ page: 'rule', index: 'new' })}>Правило</Btn>}>
+      <Block title="Правила" count={rules.length} actions={w && <Btn sm icon="plus" aria-label="Добавить правило" onClick={() => open({ page: 'rule', index: 'new' })}>Добавить</Btn>}>
         <div class="sr-grid sr-grid-3">
           {rulesShown.map((r, i) => {
             const on = ruleOn(r)

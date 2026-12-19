@@ -25,6 +25,8 @@ export interface Store {
   applying: boolean
   applyError: { message: string; detail?: string } | null
   flash: string | null
+  /** Тон сообщения: ok — галочка, warn и bad — предупреждение. */
+  flashTone?: 'ok' | 'warn' | 'bad'
 }
 
 let s: Store = { loading: true, loadError: null, state: null, base: null, draft: null, files: {}, live: null, catalog: null, catalogError: null, applying: false, applyError: null, flash: null }
@@ -204,9 +206,9 @@ export async function apply() {
     const r = await rpc.apply(s.state.rev, patch, files)
     releaseImports(s.draft, true)
     forgetNodes()
-    set({ applying: false, files: {}, flash: r.warn || 'Применено' })
+    setFlash(r.warn || 'Применено', r.warn ? 'warn' : 'ok', 3500)
+    set({ applying: false, files: {} })
     await load()
-    setTimeout(() => set({ flash: null }), 3500)
   } catch (e) {
     const err = e instanceof RpcError ? e : new RpcError('error', String(e))
     const message = err.code === 'conflict'
@@ -216,4 +218,15 @@ export async function apply() {
   }
 }
 
-export function setFlash(t: string) { set({ flash: t }); setTimeout(() => set({ flash: null }), 3000) }
+// Переход в другой раздел из глубины экрана. App подставляет свой обработчик: черновик остаётся в памяти.
+let nav: ((section: string) => void) | null = null
+export function setNavigator(f: ((section: string) => void) | null) { nav = f }
+export function navigate(section: string) { nav?.(section) }
+
+// Одно сообщение за раз: новое отменяет таймер прежнего, иначе старый таймер прятал бы новое раньше срока.
+let flashTimer: ReturnType<typeof setTimeout> | undefined
+export function setFlash(t: string, tone: 'ok' | 'warn' | 'bad' = 'ok', ms = tone === 'ok' ? 3000 : 6000) {
+  clearTimeout(flashTimer)
+  set({ flash: t, flashTone: tone })
+  flashTimer = setTimeout(() => set({ flash: null }), ms)
+}

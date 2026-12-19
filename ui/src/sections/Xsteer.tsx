@@ -309,7 +309,7 @@ function XsSubBlock({ name, o }: { name: string; o: Obj }) {
     try {
       const r = await rpc.xsSubReenroll(name, st.state.rev)
       await load(false)
-      setFlash(r.warn || 'Устройство зарегистрировано заново')
+      setFlash(r.warn || 'Устройство зарегистрировано заново', r.warn ? 'warn' : 'ok')
     } catch (e) { setError(reason(e)) } finally { setBusy('') }
   }
   if (sub?.none) return null
@@ -391,7 +391,7 @@ function XsLive({ name, o }: { name: string; o: Obj }) {
           setFlash('Подключено · ' + [r.node, r.country, r.transport.toUpperCase(), delay(r.rtt_us)].filter(Boolean).join(' · '))
         } else {
           await load(changes() > 0)
-          setFlash(r.warn || (what === 'select' ? 'Выбор применён' : 'Выход «' + name + '» перезапускается'))
+          setFlash(r.warn || (what === 'select' ? 'Выбор применён' : 'Выход «' + name + '» перезапускается'), r.warn ? 'warn' : 'ok')
         }
       }
     } catch (e) { setError(reason(e)) } finally { setBusy('') }

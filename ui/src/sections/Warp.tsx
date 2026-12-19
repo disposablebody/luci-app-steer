@@ -2,9 +2,9 @@ import { AwgNotice, useAwg } from '../ui/AwgNeed'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
-import { arr, coreAtLeast, isConnection, outTitle, safeId, str, uniqueKey } from '../model'
+import { ago, arr, bytes, coreAtLeast, isConnection, outTitle, safeId, str, uniqueKey } from '../model'
 import { rpc, type Obj } from '../rpc'
-import { Block, Btn, Field, IconBtn, Page, Row, Seg, State, SvcIco, Switch, Group } from '../ui/kit'
+import { Block, Btn, Field, IconBtn, Page, Row, Seg, State, SvcIco, Switch, Group, useDismiss } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Countries } from '../ui/Countries'
 import { removalNote, removeConnection, rulesUsing } from '../route'
@@ -136,8 +136,9 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
     return () => clearTimeout(t)
   }, [job])
 
+  const jobBusy = !!job && ['queued', 'running'].includes(job.state)
   const act = async (member: number | 'all', action: string, extra: Obj = {}) => {
-    if (!s?.config_rev) return
+    if (!s?.config_rev || jobBusy) return
     const id = rid()
     const label = `${ACTION[action] ?? action}${member === 'all' ? ' — все' : ` — туннель ${member}`}`
     setJob({ id, label, state: 'queued' })
@@ -186,9 +187,9 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
       <Block title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>{outTitle(name, o)}<State tone={phase[0] as never} text={phase[1]} /></span>}
         note={users.length ? `Используют правила: ${users.map((r) => str(r.name)).join(', ')}` : 'Пока ни одно правило не ведёт в WARP — выберите его в правиле.'}
         actions={w ? <>
-          {transport !== 'masque' && (!registered || !s?.config_rev) && <Btn sm onClick={() => void zmKeys()} disabled={!!job && ['queued', 'running'].includes(job.state)}>Ключи как в ZM</Btn>}
-          {s?.config_rev && allowed.has('repick') && <Btn sm icon="refresh" onClick={() => void act('all', 'repick', { strategy: 'improve' })}>Найти точки быстрее</Btn>}
-          {s?.config_rev && allowed.has('restart') && <Btn sm onClick={() => void act('all', 'restart')}>Переподключить все</Btn>}
+          {transport !== 'masque' && (!registered || !s?.config_rev) && <Btn sm onClick={() => void zmKeys()} disabled={jobBusy}>Ключи как в ZM</Btn>}
+          {s?.config_rev && allowed.has('repick') && <Btn sm icon="refresh" disabled={jobBusy} onClick={() => void act('all', 'repick', { strategy: 'improve' })}>Найти точки быстрее</Btn>}
+          {s?.config_rev && allowed.has('restart') && <Btn sm disabled={jobBusy} onClick={() => void act('all', 'restart')}>Переподключить все</Btn>}
         </> : null}>
         {err && <div class="sr-callout bad" style={{ marginBottom: 10 }}>{/not_found/.test(err)
           ? 'WARP ещё не запущен на роутере: плагин не знает этого подключения. Так бывает, пока не загружен модуль AmneziaWG (для транспорта AWG) или настройки не применены. Загрузите модуль выше и примените настройки.'
@@ -283,8 +284,6 @@ export function regReason(reason: string): string {
 }
 const JUNK: Record<string, string> = { zm: 'ZM 4/40/70', ZM: 'ZM 4/40/70', wide: 'широкий 8/50/1000', small: 'мелкий 16/8/80' }
 type Tone = 'ok' | 'warn' | 'bad' | 'idle'
-const ago = (sec: number) => sec < 90 ? `${Math.round(sec)} с назад` : sec < 5400 ? `${Math.round(sec / 60)} мин назад` : `${Math.round(sec / 3600)} ч назад`
-const kb = (n: number) => n < 1024 ? `${n} Б` : `${(n / 1024).toFixed(1)} КБ`
 function memberSteps(r: any, transport: string, awgLoaded?: boolean, last?: string, now?: string): { tone: Tone; what: string; why?: string }[] {
   const mt = r?.metrics ?? {}, ep = r?.endpoint ?? {}, g = r?.geo ?? {}
   const tx = Number(mt.tx_bytes ?? 0), rx = Number(mt.rx_bytes ?? 0), hs = mt.handshake_age_s
@@ -304,7 +303,7 @@ function memberSteps(r: any, transport: string, awgLoaded?: boolean, last?: stri
   else if (last === 'reregistered') out.push({ tone: 'ok', what: 'Получен новый ключ, Cloudflare его принял', why: r.registration?.via ? `Регистрация прошла через «${r.registration.via}».` : undefined })
   else if (last === 'rollback_failed' && tx > 0 && rx === 0 && r.registration && !r.registration.verified) out.push({ tone: 'bad', what: 'Ключ туннеля, похоже, не принят Cloudflare', why: 'Подбор находит отвечающие точки, но этому туннелю ни одна не отвечает. Ключ не проверен рукопожатием. Нажмите «Новые ключи»: плагин получит ключ всеми путями и примет только тот, что ответит.' })
   else if (last === 'no_candidate' || reason === 'no_candidate_country') out.push({ tone: 'bad', what: 'Подходящих точек нет: все отсеяны фильтром стран', why: 'Разведка нашла точки, Cloudflare на них отвечает, но через каждую сайты видят страну из «Кроме стран» (сейчас Cloudflare выдаёт российские адреса выхода). Ослабьте фильтр стран ниже — или WARP подождёт, пока появятся подходящие точки; старая точка до тех пор молчит.' })
-  else if (tx > 0 && rx === 0) out.push({ tone: 'bad', what: 'Cloudflare не отвечает на рукопожатие', why: `Роутер отправил ${kb(tx)}, в ответ не пришло ни байта. Так бывает, когда провайдер режет WireGuard к Cloudflare: попробуйте транспорт MASQUE или «Через другое подключение» ниже.` })
+  else if (tx > 0 && rx === 0) out.push({ tone: 'bad', what: 'Cloudflare не отвечает на рукопожатие', why: `Роутер отправил ${bytes(tx)}, в ответ не пришло ни байта. Так бывает, когда провайдер режет WireGuard к Cloudflare: попробуйте транспорт MASQUE или «Через другое подключение» ниже.` })
   else out.push({ tone: 'idle', what: 'Рукопожатие с Cloudflare: жду ответа', why: now ? `Сейчас: ${now}` : undefined })
   const disguise = [r?.mask && `маска ${r.mask}`, r?.junk_profile && `набор ${JUNK[str(r.junk_profile)] ?? r.junk_profile}`].filter(Boolean).join(' · ')
   if (hs == null && disguise) out[out.length - 1].why = `${out[out.length - 1].why ?? ''}${out[out.length - 1].why ? ' ' : ''}Сейчас: ${disguise}. Если точка молчит, плагин сам перебирает маски и наборы.`
@@ -373,6 +372,8 @@ function Steps({ s, trace, transport, awgLoaded }: { s: any; trace: Trace | null
 
 function Slot({ m, selected, transport, disabled, allowed, onAct }: { m: Member; selected: boolean; transport: string; disabled: boolean; allowed: Set<string>; onAct: (a: string, extra?: Obj) => void }) {
   const [menu, setMenu] = useState(false)
+  const menuRef = useRef<HTMLSpanElement>(null)
+  useDismiss(menu, () => setMenu(false), menuRef)
   const ph = PHASE[m.phase ?? ''] ?? (m.ok === true ? PHASE.ready : m.ok === false ? PHASE.failed : ['idle', 'нет данных'])
   const capsOf = (m.capabilities ?? Object.keys(ACTION)).filter((a) => allowed.has(a) && ACTION[a] && (a !== 'unpin' || m.pinned))
   const country = m.seen_country || m.colo_country
@@ -385,11 +386,11 @@ function Slot({ m, selected, transport, disabled, allowed, onAct }: { m: Member;
           <div class="sr-tile-sub">{m.ip ? `${m.ip}:${m.port ?? ''}` : ' '}</div>
         </div>
         {capsOf.length > 0 && (
-          <span class="sr-above" style={{ position: 'relative' }}>
-            <IconBtn icon="settings" label="Действия" disabled={disabled} onClick={() => setMenu(!menu)} />
+          <span class="sr-above" style={{ position: 'relative' }} ref={menuRef}>
+            <IconBtn icon="settings" label="Действия" aria-expanded={menu} disabled={disabled} onClick={() => setMenu(!menu)} />
             {menu && (
-              <div class="sr-menu" onMouseLeave={() => setMenu(false)}>
-                {capsOf.map((a) => <button type="button" key={a} onClick={() => { setMenu(false); if (a !== 'rotate' || confirm('Новые ключи: регистрация нового устройства WARP. Не чаще раза в сутки на туннель. Продолжить?')) onAct(a, a === 'repick' ? { strategy: 'repair' } : {}) }}>{ACTION[a]}</button>)}
+              <div class="sr-menu" role="menu">
+                {capsOf.map((a) => <button type="button" role="menuitem" key={a} onClick={() => { setMenu(false); if (a !== 'rotate' || confirm('Новые ключи: регистрация нового устройства WARP. Не чаще раза в сутки на туннель. Продолжить?')) onAct(a, a === 'repick' ? { strategy: 'repair' } : {}) }}>{ACTION[a]}</button>)}
               </div>
             )}
           </span>

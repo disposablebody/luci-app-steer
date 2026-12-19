@@ -48,6 +48,7 @@
   padding: 7px 10px; outline: none; transition: border-color var(--an-dur-control) var(--an-ease);
 }
 .sr :where(input, select, textarea):focus { border-color: var(--an-accent); }
+.sr :where(input, textarea)[aria-invalid=true] { border-color: var(--an-danger-border); }
 /* Клавиатура: то же кольцо, что у кнопок, а не только рамка 1 px. */
 .sr :where(input, select, textarea):focus-visible { outline: 2px solid var(--an-focus-ring, var(--an-accent)); outline-offset: 1px; }
 .sr :where(input, textarea)::placeholder { color: var(--an-text-muted); }

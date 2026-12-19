@@ -84,6 +84,16 @@ export function outBytes(name: string, live: Live | null): { down: number; up: n
   for (const c of live?.status?.channels ?? []) if (c.out === name || c.out?.startsWith(name + '.')) { up += c.bytes ?? 0; down += c.down_bytes ?? 0 }
   return { down, up }
 }
+/** Русское множественное число: plural(5, 'узел', 'узла', 'узлов') → «узлов». */
+export function plural(n: number, one: string, few: string, many: string): string {
+  const a = Math.abs(n) % 10, b = Math.abs(n) % 100
+  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many
+}
+/** Сколько прошло: секунды → «40 с назад», «12 мин назад», «3 ч назад», «2 дн назад». */
+export function ago(sec: number): string {
+  const s = Math.max(0, Math.round(sec))
+  return s < 90 ? `${s} с назад` : s < 5400 ? `${Math.round(s / 60)} мин назад` : s < 172800 ? `${Math.round(s / 3600)} ч назад` : `${Math.round(s / 86400)} дн назад`
+}
 export function bytes(n: number): string {
   if (!n) return '0 Б'
   const u = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ']; let i = 0

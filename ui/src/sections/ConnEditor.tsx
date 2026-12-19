@@ -1,7 +1,7 @@
 import { AwgNeed, needsAwg } from '../ui/AwgNeed'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
-import { addFile, canWrite, edit, getStore, useStore } from '../store'
+import { addFile, canWrite, edit, getStore, navigate, useStore } from '../store'
 import { AmneziaImport } from './Amnezia'
 import { AwgFields, AwgState } from './Awg'
 import { XsImportForm, XsFields, XsPanel } from './Xsteer'
@@ -12,7 +12,7 @@ import { hasMethod, rpc, type Obj, type SubInfo } from '../rpc'
 import { forgetNodes } from '../nodes'
 import { removalNote, removeConnection, rulesUsing } from '../route'
 import { VariantsBadge } from './ConnCard'
-import { Block, Btn, Field, Group as Labeled, IconBtn, Page, Row, Seg, Spin, State, Switch } from '../ui/kit'
+import { Block, Btn, CheckedText, Field, Group as Labeled, IconBtn, Page, Row, Seg, Spin, State, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Num } from '../ui/Num'
 import { Countries } from '../ui/Countries'
@@ -64,6 +64,7 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
     if (kind === 'tunnel') addFile(src === 'url' ? { path: `sub/${id}`, url: sub.trim() } : { path: `sub/${id}`, text: sub.trim() + '\n' })
     onCreated(id)
   }
+  const confFile = useRef<HTMLInputElement>(null)
   const readFile = (f: File | undefined) => { if (f) void f.text().then((t) => { setConf(t); if (!title) setTitle(f.name.replace(/\.conf$/i, '')) }) }
 
   return (
@@ -84,7 +85,7 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
               : off ? 'Установите плагин в настройках' : t.text
             return (
               <button type="button" key={t.k} class="sr-tile" disabled={off} style={{ textAlign: 'left', ...(off ? { opacity: 0.5 } : {}) }}
-                onClick={() => { if (t.k === 'warp' || t.k === 'tgws') { sessionStorage.setItem('steer-ui:section', t.k === 'warp' ? 'warp' : 'telegram'); location.reload() } else setKind(t.k) }}>
+                onClick={() => { if (t.k === 'warp' || t.k === 'tgws') navigate(t.k === 'warp' ? 'warp' : 'telegram'); else setKind(t.k) }}>
                 <div class="sr-tile-top"><span class="sr-ico" style={{ background: t.color }}>{t.mark}</span><Icon name="chevron" size={16} /></div>
                 <div class="sr-tile-name">{t.title}</div>
                 <div class="sr-small sr-muted">{hint}</div>
@@ -99,8 +100,13 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
             {kind === 'awg' && !modern && (
               <Field label="Файл конфигурации" hint="WireGuard и AmneziaWG (Jc, Jmin, S1, H1… внутри [Interface]) — одинаково.">
                 <textarea rows={9} class="sr-mono" value={conf} placeholder={'[Interface]\nPrivateKey = …\nAddress = 10.0.0.2/32\n\n[Peer]\nPublicKey = …\nEndpoint = vpn.example.net:51820\nAllowedIPs = 0.0.0.0/0'} onInput={(e) => setConf((e.target as HTMLTextAreaElement).value)} />
-                <label class="sr-btn sm" style={{ alignSelf: 'flex-start', marginTop: 6 }}><Icon name="upload" size={14} />Загрузить .conf<input type="file" accept=".conf,text/plain" style={{ display: 'none' }} onChange={(e) => readFile((e.target as HTMLInputElement).files?.[0])} /></label>
               </Field>
+            )}
+            {kind === 'awg' && !modern && (
+              <div>
+                <Btn sm icon="upload" onClick={() => confFile.current?.click()}>Загрузить .conf</Btn>
+                <input ref={confFile} type="file" accept=".conf,text/plain" hidden onChange={(e) => readFile((e.target as HTMLInputElement).files?.[0])} />
+              </div>
             )}
             {kind === 'tunnel' && (
               <>
@@ -332,7 +338,7 @@ function Group({ name, o, others }: { name: string; o: Obj; others: string[] }) 
         <summary><Icon name="chevron" size={16} />Замер скорости <span class="sr-muted sr-small">— адрес, интервал, допуск</span></summary>
         <div class="sr-form" style={{ marginTop: 12 }}>
           <Field label="Адрес проверки" hint="http:// или https://, ответ 204 или 200. Пусто — http://cp.cloudflare.com/generate_204">
-            <input class="sr-mono" disabled={!w} value={str(o.url)} placeholder="http://cp.cloudflare.com/generate_204" onInput={(e) => { const v = e.currentTarget.value.trim(); if (!v || /^https?:\/\/\S+$/.test(v)) set('url', v) }} />
+            <CheckedText class="sr-mono" disabled={!w} value={str(o.url)} placeholder="http://cp.cloudflare.com/generate_204" ok={(v) => !v || /^https?:\/\/\S+$/.test(v)} onChange={(v) => set('url', v)} />
           </Field>
           <div class="sr-form-2">
             <Num label="Мерить каждые, с" hint="Пусто — 180" min={5} max={86400} placeholder="180" disabled={!w} value={o.interval} onChange={(v) => set('interval', v)} />

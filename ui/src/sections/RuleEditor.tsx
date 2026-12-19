@@ -10,31 +10,34 @@ import { Words } from '../ui/Words'
 import { Num } from '../ui/Num'
 import { exitsOf } from './ConnCard'
 import { Countries } from '../ui/Countries'
-import { Beta, Block, Btn, Field, Group, Modal, Row, Seg, State, SvcIco, Switch } from '../ui/kit'
+import { Beta, Block, Btn, Field, Group, ListText, Modal, Row, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { allowedSvc, useSubServices } from '../xsServices'
 
 export default function RuleEditor({ index, onBack, onIndex }: { index: number | 'new'; onBack: () => void; onIndex: (i: number) => void }) {
   const st = useStore()
-  const created = useRef(false)
+  // Где создано новое правило и сколько правил было после этого: по ним уход из редактора убирает пустое
+  // правило, даже если ушли через меню разделов, и не трогает чужое, если правила с тех пор удаляли.
+  const created = useRef<{ at: number; total: number } | null>(null)
   useEffect(() => {
     if (index !== 'new') return
     const d = getStore().draft
     const firstConn = Object.entries(d?.outputs ?? {}).find(([n, o]) => isConnection(o) && !isGenerated(n))?.[0] ?? 'direct'
     edit((s) => { s.rules ??= []; s.rules.push({ name: 'Новое правило', to: [], out: firstConn }) })
-    created.current = true
-    onIndex((getStore().draft?.rules?.length ?? 1) - 1)
+    const total = getStore().draft?.rules?.length ?? 1
+    created.current = { at: total - 1, total }
+    onIndex(total - 1)
   }, [index])
+  useEffect(() => () => {
+    const c = created.current, rules = getStore().draft?.rules
+    if (c && rules?.length === c.total && !arr(rules[c.at]?.to).length) edit((d) => { d.rules!.splice(c.at, 1) })
+  }, [])
   if (index === 'new' || !st.draft) return null
   const rule = st.draft.rules?.[index]
   if (!rule) return <div class="sr-empty">Правила нет. <Btn onClick={onBack}>К списку</Btn></div>
   const w = canWrite()
   const set = (fn: (r: Obj, d: Spec) => void) => edit((d) => fn(d.rules![index], d))
-  const leave = () => {
-    const r = getStore().draft?.rules?.[index]
-    if (created.current && r && !arr(r.to).length) edit((d) => { d.rules!.splice(index, 1) })
-    onBack()
-  }
+  const leave = onBack
   const total = st.draft.rules?.length ?? 0
 
   return (
@@ -566,7 +569,7 @@ function InlineDns({ index, dns }: { index: number; dns: Obj | null }) {
           </Select>
         </Field>
         {enc && <Field label="IP сервера" hint="Тогда bootstrap не нужен">
-          <input class="sr-mono" disabled={!w || !dns} value={ips.join(', ')} placeholder="1.1.1.1" onInput={(e) => put({ ips: e.currentTarget.value.split(/[\s,]+/).filter(Boolean) })} />
+          <ListText class="sr-mono" disabled={!w || !dns} value={ips} placeholder="1.1.1.1" onChange={(v) => put({ ips: v ?? [] })} />
         </Field>}
       </div>
       {needBoot && <p class="sr-small sr-callout bad">Укажите IP сервера или общий Bootstrap DNS на странице DNS — иначе steer не узнает адрес сервера.</p>}

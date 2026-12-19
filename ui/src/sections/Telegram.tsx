@@ -3,7 +3,7 @@ import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { arr, catalogServices, listNameFor, listObjFor, ruleOn, str } from '../model'
 import { rpc, type Obj } from '../rpc'
-import { Block, Btn, Field, Page, Seg, SvcIco, Switch, Group } from '../ui/kit'
+import { Block, Btn, Field, ListText, Page, Seg, SvcIco, Switch, Group } from '../ui/kit'
 import { ConnCard } from './ConnCard'
 import { removeConnection } from '../route'
 
@@ -172,8 +172,6 @@ function PluginSettings() {
     try { await rpc.pluginSet('tgws', cur); setBase(cur); setSaved(true) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
     setBusy(false)
   }
-  const lines = (k: string) => arr(cur[k]).join('\n')
-  const setLines = (k: string, t: string) => set(k, t.split('\n').map((x) => x.trim()).filter(Boolean))
   // Туннели WARP создаёт steer (warp.1, warp.2): в списке интерфейсов системы их нет — берём из выходов
   // вида warp в спеке и их членов в статусе. awg0 и прочие wg — не WARP, их не предлагаем первыми.
   const warpOuts = Object.entries(st.draft?.outputs ?? {}).filter(([, o]) => str((o as Obj).kind) === 'warp').map(([n]) => n)
@@ -198,10 +196,10 @@ function PluginSettings() {
             <summary><Icon name="chevron" size={16} />Для опытных — пути и адреса дата-центров</summary>
             <div class="sr-form" style={{ marginTop: 10 }}>
               <Field label="Пути дата-центров" hint="«2 ws домен» — через домен, «4 direct» — не перехватывать, «2m» — медиа">
-                <textarea rows={3} class="sr-mono" disabled={!w} value={lines('routes')} placeholder="2 ws tg.example.net" onInput={(e) => setLines('routes', (e.target as HTMLTextAreaElement).value)} />
+                <ListText rows={3} class="sr-mono" disabled={!w} value={arr(cur.routes)} placeholder="2 ws tg.example.net" onChange={(v) => set('routes', v ?? [])} />
               </Field>
               <Field label="Ещё адреса дата-центров" hint="«адрес[/маска] номер [media]»">
-                <textarea rows={2} class="sr-mono" disabled={!w} value={lines('dc_addresses')} placeholder="149.154.167.220 2" onInput={(e) => setLines('dc_addresses', (e.target as HTMLTextAreaElement).value)} />
+                <ListText rows={2} class="sr-mono" disabled={!w} value={arr(cur.dc_addresses)} placeholder="149.154.167.220 2" onChange={(v) => set('dc_addresses', v ?? [])} />
               </Field>
               <div class="sr-row"><div class="sr-row-label">Сначала Cloudflare<small>Пробовать домены Cloudflare раньше прямого WebSocket к Telegram</small></div>
                 <Switch on={!!cur.cf_priority} disabled={!w} label="Сначала Cloudflare" onChange={(v) => set('cf_priority', v || undefined)} /></div>

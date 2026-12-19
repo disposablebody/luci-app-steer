@@ -2,7 +2,7 @@ import { ResetClean, Takeover } from './sections/Takeover'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
-import { apply, canWrite, changes, discard, load, openPanel, setFlash, startLive, useStore } from './store'
+import { apply, canWrite, changes, discard, load, openPanel, setFlash, setNavigator, startLive, useStore } from './store'
 import { isRemote, rpc } from './rpc'
 import { Beta, Btn, Spin, useLeave } from './ui/kit'
 import { TaskDock } from './ui/tasks'
@@ -63,6 +63,7 @@ export default function App() {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [drawer])
   const go = (id: SectionId) => { setDrawer(false); setView({ page: 'board' }); if (id === section) setAgain((n) => n + 1); else setSection(id) }
+  useEffect(() => { setNavigator((id) => { setDrawer(false); setView({ page: 'board' }); setSection(id as SectionId) }); return () => setNavigator(null) }, [])
 
   const rc = useRecheck(section === 'recheck')
   const outs = st.draft?.outputs ?? {}
@@ -150,7 +151,7 @@ export default function App() {
               {section === 'telegram' && <Telegram />}
               {section === 'warp' && <Warp />}
               {section === 'remote' && <Remote />}
-              {section === 'settings' && <Settings onRemote={isRemote() ? undefined : () => go('remote')} />}
+              {section === 'settings' && <Settings version={uiVer} onRemote={isRemote() ? undefined : () => go('remote')} />}
             </div>
           )}
       </main>
@@ -165,9 +166,9 @@ export default function App() {
       </nav>}
 
       <TaskDock />
-      {(n > 0 || st.applying || st.applyError || st.flash) && canWrite() && (
+      {(((n > 0 || st.applying || st.applyError) && canWrite()) || (st.flash && !n)) && (
         <ChangesBar>
-          {st.flash && !n ? <span class="sr-changes-text"><Icon name="check" size={16} style={{ verticalAlign: '-3px', color: 'var(--an-success)' }} /> {st.flash}</span> : (
+          {st.flash && !n ? <span class="sr-changes-text" role={st.flashTone === 'bad' ? 'alert' : 'status'}><Icon name={st.flashTone === 'ok' || !st.flashTone ? 'check' : 'info'} size={16} style={{ verticalAlign: '-3px', color: st.flashTone === 'bad' ? 'var(--an-danger)' : st.flashTone === 'warn' ? 'var(--an-warn)' : 'var(--an-success)' }} /> {st.flash}</span> : (
             <>
               <div>
                 <div class="sr-changes-text">{st.applying ? 'Применяю…' : `Изменено: ${n}`}</div>
@@ -229,7 +230,7 @@ function PushToggle({ push }: { push: NonNullable<Pwa['push']> }) {
   if (on === null) return null
   const flip = async () => {
     setBusy(true)
-    try { setOn(await push.toggle(!on)) } catch (e) { setFlash(e instanceof Error ? e.message : String(e)) }
+    try { setOn(await push.toggle(!on)) } catch (e) { setFlash(e instanceof Error ? e.message : String(e), 'bad') }
     setBusy(false)
   }
   return <button type="button" class="sr-nav-item" disabled={busy} aria-pressed={on} onClick={() => void flip()}>

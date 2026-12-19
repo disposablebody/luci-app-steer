@@ -5,7 +5,7 @@ import { canWrite, edit, getStore, useStore } from '../store'
 import { DnsBindings } from './DnsBindings'
 import { arr, coreAtLeast, isConnection, isGenerated, outTitle, safeId, str, uniqueKey } from '../model'
 import { hasMethod, rpc, type DnsUp, type Obj, type Spec } from '../rpc'
-import { Block, Btn, Field, IconBtn, Modal, Page, Seg, State, SvcIco, Switch } from '../ui/kit'
+import { Block, Btn, Field, IconBtn, ListText, Modal, Page, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Num } from '../ui/Num'
 
@@ -95,7 +95,7 @@ export default function Dns() {
         actions={<>
           {main.servers.length > 1 && <Seg value={main.mode === 'race' ? 'race' : 'failover'} disabled={!w} onChange={(v) => edit((x) => setMain(x, mainSet(x).servers, v))}
             options={[{ v: 'failover', label: 'По очереди' }, { v: 'race', label: 'Сразу все' }]} />}
-          {w && <Btn sm icon="plus" onClick={() => setAdd(true)}>Сервер</Btn>}
+          {w && <Btn sm icon="plus" aria-label="Добавить сервер DNS" onClick={() => setAdd(true)}>Добавить</Btn>}
         </>}>
         <div class="sr-grid sr-grid-3">
           {ordered.map(([n, u]) => {
@@ -165,7 +165,7 @@ export default function Dns() {
               </Select>
             </Field>
             <Field label="Bootstrap DNS" hint="Обычный DNS, которым роутер узнаёт адреса самих DoH/DoT/DoQ-серверов (если у сервера не указан IP). Например 1.1.1.1, 77.88.8.8">
-              <input disabled={!w} class="sr-mono" value={arr(dns.bootstrap).join(', ')} placeholder="1.1.1.1, 77.88.8.8" onInput={(e) => { const v = (e.target as HTMLInputElement).value.split(/[\s,]+/).filter(Boolean); set('bootstrap', v.length ? v : undefined) }} />
+              <ListText disabled={!w} class="sr-mono" value={arr(dns.bootstrap)} placeholder="1.1.1.1, 77.88.8.8" onChange={(v) => set('bootstrap', v)} />
             </Field>
           </div>
         </Block>
@@ -260,10 +260,10 @@ function ServerCfg({ name: initial, onClose }: { name: string; onClose: () => vo
           </Select>
         </Field>
         <Field label="IP сервера" hint="Если указан — Bootstrap DNS для этого сервера не нужен">
-          <input class="sr-mono" disabled={!w} value={arr(u.ips).join(', ')} placeholder="1.1.1.1, 1.0.0.1" onInput={(e) => { const v = (e.target as HTMLInputElement).value.split(/[\s,]+/).filter(Boolean); set('ips', v.length ? v : undefined) }} />
+          <ListText class="sr-mono" disabled={!w} value={arr(u.ips)} placeholder="1.1.1.1, 1.0.0.1" onChange={(v) => set('ips', v)} />
         </Field>
         {!/^(udp|tcp):|^\d/.test(url) && !arr(u.ips).length && <Field label="Bootstrap для этого сервера" hint="Обычный DNS, которым узнать адрес сервера. Пусто — общий Bootstrap DNS">
-          <input class="sr-mono" disabled={!w} value={arr(u.bootstrap).join(', ')} placeholder="общий" onInput={(e) => { const v = (e.target as HTMLInputElement).value.split(/[\s,]+/).filter(Boolean); set('bootstrap', v.length ? v : undefined) }} />
+          <ListText class="sr-mono" disabled={!w} value={arr(u.bootstrap)} placeholder="общий" onChange={(v) => set('bootstrap', v)} />
         </Field>}
         {/^(https|tls):/.test(url) && (
           <div class="sr-row"><div class="sr-row-label">Фрагментировать TLS<small>Помогает, если провайдер режет DoH/DoT по имени сервера</small></div>

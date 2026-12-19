@@ -38,7 +38,7 @@ test('Настройки целиком: только объект версии 
 test('Группа по адресам: MAC и addr не смешиваются', async () => {
   await open('devices')
   await screen.findByRole('heading', { name: 'Устройства' })
-  fireEvent.click(screen.getByRole('button', { name: 'Группа' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить группу устройств' }))
   const dlg = await screen.findByRole('dialog')
   fireEvent.input(within(dlg).getByPlaceholderText('Например, deti'), { target: { value: 'Дети' } })
   fireEvent.click(within(dlg).getByText('По адресам'))

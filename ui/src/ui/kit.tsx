@@ -89,6 +89,35 @@ export function Field({ label, hint, children }: { label: ComponentChildren; hin
 export function Group({ label, hint, children }: { label: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
   return <div class="sr-field" role="group" aria-label={typeof label === 'string' ? label : undefined}><span>{label}</span>{children}{hint && <small>{hint}</small>}</div>
 }
+/** Поле со списком (адреса через запятую, строки маршрутов). Пока в поле фокус, показан текст как он
+ *  введён: иначе запятая или перевод строки пропадали бы при каждом нажатии. Наружу — разобранный список,
+ *  пустой список приходит как undefined. rows — многострочное поле, элементы по строкам. */
+export function ListText({ value, onChange, rows, ...rest }: { value: string[]; onChange: (v: string[] | undefined) => void; rows?: number; class?: string; disabled?: boolean; placeholder?: string; 'aria-label'?: string }) {
+  const [raw, setRaw] = useState<string | null>(null)
+  const sep = rows ? /\n/ : /[\s,]+/
+  const put = (t: string) => { setRaw(t); const v = t.split(sep).map((x) => x.trim()).filter(Boolean); onChange(v.length ? v : undefined) }
+  const shown = raw ?? value.join(rows ? '\n' : ', ')
+  return rows
+    ? <textarea {...rest} rows={rows} value={shown} onInput={(e) => put(e.currentTarget.value)} onBlur={() => setRaw(null)} />
+    : <input {...rest} value={shown} onInput={(e) => put(e.currentTarget.value)} onBlur={() => setRaw(null)} />
+}
+/** Поле, которое сохраняет значение, только когда оно правильное (ok). Недописанный текст остаётся на
+ *  экране, пока в поле фокус, и не сбрасывается обновлением состояния роутера. */
+export function CheckedText({ value, ok, onChange, ...rest }: { value: string; ok: (v: string) => boolean; onChange: (v: string) => void; class?: string; disabled?: boolean; placeholder?: string }) {
+  const [raw, setRaw] = useState<string | null>(null)
+  const bad = raw !== null && !ok(raw.trim())
+  return <input {...rest} aria-invalid={bad || undefined} value={raw ?? value} onInput={(e) => { const t = e.currentTarget.value; setRaw(t); if (ok(t.trim())) onChange(t.trim()) }} onBlur={() => setRaw(null)} />
+}
+/** Закрыть всплывающее (меню, список) по клику вне ref и по Escape. */
+export function useDismiss(open: boolean, close: () => void, ref: { current: HTMLElement | null }) {
+  useEffect(() => {
+    if (!open) return
+    const out = (e: Event) => { if (!ref.current?.contains(e.target as Node)) close() }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }
+    document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', esc, true)
+    return () => { document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', esc, true) }
+  }, [open])
+}
 /** Пометка «beta» у ещё обкатываемого (ReCheck). */
 export const Beta = () => <span class="sr-beta">beta</span>
 

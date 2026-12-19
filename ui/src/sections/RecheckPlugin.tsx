@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
-import { arr, str, uniqueKey } from '../model'
+import { arr, bytes, plural, str, uniqueKey } from '../model'
 import { configError, limits } from '../recheckConfig'
 import { rpc, type Json, type Obj, type RecheckOutput, type RecheckPlugin, type RecheckPresets, type RecheckPresetScore } from '../rpc'
 import { canWrite, edit, useStore } from '../store'
@@ -18,7 +18,6 @@ const stages: Record<string, [string, 'ok' | 'warn' | 'idle' | 'bad']> = {
   confirmed: ['Обход подтверждён', 'ok'], provisional: ['Пробный обход', 'warn'],
   handshake_only: ['Соединяется, передача не проверена', 'warn'], unfit_test: ['Проверить не удалось', 'idle'], none: ['Обход не нужен', 'idle'],
 }
-const kb = (n: number) => n < 1024 ? `${n} Б` : `${Math.round(n / 1024)} КиБ`
 function when(at?: number | string) {
   if (!at) return ''
   if (typeof at === 'string') return at
@@ -26,7 +25,6 @@ function when(at?: number | string) {
 }
 /** Ядро отдаёт число адресов цели (адреса клиентам не показываем); старый ответ — список. */
 const count = (v: unknown) => Array.isArray(v) ? v.length : typeof v === 'number' ? v : 0
-const plural = (n: number, one: string, few: string, many: string) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? one : m >= 2 && m <= 4 && (h < 12 || h > 14) ? few : many }
 
 export default function Plugin({ status, stale, open, refresh }: { status: RecheckPlugin; stale: boolean; open: OpenRule; refresh: () => Promise<void> }) {
   const st = useStore(), cfg = st.draft?.outputs ?? {}
@@ -146,7 +144,7 @@ function Learned({ name, live, allowForget, refresh }: { name: string; live: Rec
             const st = s.stage && stages[s.stage]
             const pr = s.live_probe ?? s.saved_probe
             const recipe = s.recipe_name ?? (s.recipe != null && s.recipe !== '' ? (Array.isArray(s.recipe) ? s.recipe.join(', ') : String(s.recipe)) : '')
-            const last = pr && [pr.recipe_name && `проверка: ${pr.recipe_name}`, pr.http_status ? `HTTP ${pr.http_status}` : '', pr.body_bytes != null ? kb(pr.body_bytes) : '', pr.reason_text].filter(Boolean).join(' · ')
+            const last = pr && [pr.recipe_name && `проверка: ${pr.recipe_name}`, pr.http_status ? `HTTP ${pr.http_status}` : '', pr.body_bytes != null ? bytes(pr.body_bytes) : '', pr.reason_text].filter(Boolean).join(' · ')
             return <span class="sr-rc-site">
               <State tone={st ? st[1] : tones[s.state] ?? 'idle'} text={st ? st[0] : states[s.state] ?? s.state} />
               {(s.stage ?? s.state) !== 'none' && recipe && <span class="sr-muted sr-small">{recipe}{s.recipe_id != null ? ` · №${s.recipe_id}` : ''}</span>}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { bytes, str } from '../model'
+import { ago, bytes, str } from '../model'
 import { hasMethod, rpc, type AwgLive, type AwgOptions, type Obj } from '../rpc'
 import { addFile, awgDraft, canWrite, edit, getStore, removeFile, useStore } from '../store'
 import { Block, Btn, Field, Group, Row, State } from '../ui/kit'
@@ -13,7 +13,7 @@ export function AwgState({ status }: { status?: AwgLive }) {
     {status.impl && <Row label="Реализация">{status.impl === 'userspace' ? 'TUN (userspace)' : status.impl}</Row>}
     {status.peers !== undefined && <Row label="Пиров">{status.peers}</Row>}
     {status.endpoint && <Row label="Адрес пира"><span class="sr-mono">{status.endpoint}</span></Row>}
-    {status.handshake_ago !== undefined && <Row label="Последнее рукопожатие">{status.handshake_ago === null ? 'Ещё не было' : status.handshake_ago + ' с назад'}</Row>}
+    {status.handshake_ago !== undefined && <Row label="Последнее рукопожатие">{status.handshake_ago === null ? 'Ещё не было' : ago(status.handshake_ago)}</Row>}
     {status.rx !== undefined && <Row label="Принято">{bytes(status.rx)}</Row>}
     {status.tx !== undefined && <Row label="Отправлено">{bytes(status.tx)}</Row>}
   </Block>

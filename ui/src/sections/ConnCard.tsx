@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
-import { arr, bytes, kindLabel, outState, outTitle, str } from '../model'
+import { arr, bytes, kindLabel, outState, outTitle, plural, str } from '../model'
 import type { Live, Obj } from '../rpc'
 import { useStore } from '../store'
 import { useNodes, variantCount, variantsText } from '../nodes'
@@ -76,7 +76,7 @@ function rates(name: string) {
   }
   return r
 }
-const rate = (n: number) => (n < 1 ? '0' : bytes(n).replace(/ Б$/, ' Б') ) + '/с'
+const rate = (n: number) => (n < 1 ? '0' : bytes(n)) + '/с'
 
 function Spark({ data, tone }: { data: { down: number; up: number }[]; tone: string }) {
   const W = 200, H = 30, n = 40
@@ -139,13 +139,13 @@ function facts(name: string, o: Obj, live: Live | null): string[] {
   if (k === 'tunnel') {
     const act = Number(o.active ?? 1)
     if (!str(o.subscription)) f.push('узел')
-    if (act > 1) f.push(`пул ${act} узла`)
+    if (act > 1) f.push(`пул из ${act} ${plural(act, 'узла', 'узлов', 'узлов')}`)
     if (o.by) f.push(({ site: 'по сайтам', site_client: 'по сайту и устройству' } as Record<string, string>)[str(o.by)] ?? str(o.by))
   }
   if (k === 'xsteer') {
     if (o.transport) f.push(str(o.transport) === 'auto' ? 'Авто' : str(o.transport).toUpperCase())
     else if (o.stream) f.push('Поток TCP')
-    if (o.fixed_endpoint) f.push('Нода закреплена')
+    if (o.fixed_endpoint) f.push('Узел закреплён')
   }
   if (k === 'warp') { f.push(`${o.count ?? 1} × ${str(o.transport) || 'awg'}`); f.push(...arr(o.countries)) }
   if (k === 'group') f.push(({ order: 'резерв', latency: 'быстрейший', balance: 'баланс', manual: 'вручную' } as Record<string, string>)[str(o.pick) || 'order'] ?? '', arr(o.members).join(' → '))

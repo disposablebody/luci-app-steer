@@ -2,6 +2,7 @@
  * Запрос дорогой (ядро разбирает файл подписки), поэтому ответ кэшируется на минуту по имени выхода. */
 import { useEffect, useState } from 'preact/hooks'
 import { hasMethod, rpc, type NodeList } from './rpc'
+import { plural } from './model'
 
 const cache = new Map<string, { at: number; p: Promise<NodeList> }>()
 
@@ -33,9 +34,7 @@ export const variantCount = (l: NodeList | null) => (l && l.ok !== false && type
 
 /** «12 вариантов» по-русски. */
 export function variantsText(n: number): string {
-  const d = n % 10, h = n % 100
-  const w = d === 1 && h !== 11 ? 'вариант' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'варианта' : 'вариантов'
-  return `${n} ${w}`
+  return `${n} ${plural(n, 'вариант', 'варианта', 'вариантов')}`
 }
 
 /* Флаг в начале имени узла: пара региональных символов. Windows рисует её буквами или не рисует вовсе,

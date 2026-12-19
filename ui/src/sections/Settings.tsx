@@ -25,7 +25,7 @@ const PLUGINS: { id: string; name: string; text: string; color: string; mark: st
 ]
 const TONE: Record<string, 'bad' | 'warn' | 'ok' | 'idle'> = { fail: 'bad', warn: 'warn', note: 'idle', ok: 'ok' }
 
-export default function Settings({ onRemote }: { onRemote?: () => void } = {}) {
+export default function Settings({ onRemote, version }: { onRemote?: () => void; version?: string } = {}) {
   const st = useStore()
   const [diag, setDiag] = useState<Diag | null>(null)
   const [dErr, setDErr] = useState('')
@@ -54,7 +54,7 @@ export default function Settings({ onRemote }: { onRemote?: () => void } = {}) {
           <ZmUndo />
           <ResetClean block />
           <Block title="SteerUI">
-            <div class="sr-kv"><span>Версия панели</span><b>{pkg.version}</b></div>
+            <div class="sr-kv"><span>Версия панели</span><b>{version ?? pkg.version}</b></div>
             <div class="sr-kv"><span>Режим</span><b>{st.state?.mode === 'write' ? 'изменения разрешены' : 'только просмотр'}</b></div>
             <div class="sr-kv"><span>Ревизия настроек</span><b class="sr-mono">{str(st.state?.rev).replace(/^sha256:/, '').slice(0, 12) || '—'}</b></div>
           </Block>
@@ -276,7 +276,7 @@ function Plugins() {
               {p.v ? <>
                 <PluginVer v={p.v} r={row(p.id)} busy={busy} w={w && !!avail} onUpdate={() => void start(p.id, 'update')} />
                 {w && avail && <span class="sr-plugin-rm"><IconBtn icon="trash" label={`Удалить ${p.name}`} disabled={busy} onClick={() => void start(p.id, 'remove')} /></span>}
-              </> : w && avail ? <Btn sm disabled={busy} onClick={() => void start(p.id, 'install')}>{busy && job?.plugin === p.id ? 'Ставлю…' : 'Установить'}</Btn>
+              </> : w && avail ? <Btn sm disabled={busy} onClick={() => void start(p.id, 'install')}>{busy && job?.plugin === p.id ? 'Устанавливаю…' : 'Установить'}</Btn>
                 : <CmdCopy cmd={`steer plugin install ${p.id}`} />}
             </div>
           )

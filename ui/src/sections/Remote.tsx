@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { rpc, RpcError, isRemote, type RemoteJournalRow, type RemotePairStart, type RemoteRole, type RemoteStatus } from '../rpc'
-import { Block, Btn, Field, Page, Seg, State, Switch } from '../ui/kit'
+import { Block, Btn, Field, Group, Page, Seg, State, Switch } from '../ui/kit'
 import { startTask, type TaskHandle } from '../ui/tasks'
 import { qrSvg } from '../ui/qr'
 import { useStore } from '../store'
@@ -176,26 +176,34 @@ function PairBox({ p, pend, onDone }: { p: RemotePairStart; pend?: RemoteStatus[
   const [days, setDays] = useState('30')
   const [busy, setBusy] = useState(false)
   const req = pend?.pending
-  useEffect(() => { task.current = startTask('Удалённый доступ: новое устройство', 'Откройте ссылку на телефоне и установите приложение') }, [])
+  // Ушли со страницы, не решив заявку: код отзывается, задача закрывается, а не крутится вечно.
+  const settled = useRef(false)
+  const finish = () => { settled.current = true; onDone() }
+  useEffect(() => {
+    task.current = startTask('Удалённый доступ: новое устройство', 'Откройте ссылку на телефоне и установите приложение')
+    return () => { if (!settled.current) { void rpc.remoteCancel(p.id).catch(() => {}); task.current?.fail('Добавление прервано: страница закрыта до решения') } }
+  }, [])
   useEffect(() => { if (req) { task.current?.step(`Заявка от «${req.name || 'устройства'}» — сверьте код`); setName(req.name) } }, [req?.sas])
   useEffect(() => {
     const t = window.setInterval(() => setLeft(remain()), 1000)
     return () => window.clearInterval(t)
   }, [])
-  useEffect(() => { if (left <= 0) { task.current?.fail('Код истёк. Нажмите «Добавить удалённый доступ» ещё раз.'); onDone() } }, [left <= 0])
+  useEffect(() => { if (left <= 0) { task.current?.fail('Код истёк. Нажмите «Добавить удалённый доступ» ещё раз.'); finish() } }, [left <= 0])
   const allow = async () => {
     setBusy(true); setErr('')
     try {
       const r = await rpc.remoteConfirm({ id: p.id, sas: req!.sas, role, days: Number(days), ...(name.trim() ? { name: name.trim() } : {}) })
       task.current?.done(`«${r.device.name}» получил доступ: ${ROLE[r.device.role].toLowerCase()}`)
-      onDone()
+      finish()
     } catch (e) { setErr(msg(e)); if (e instanceof RpcError && e.code === 'sas') task.current?.fail(msg(e)) }
     setBusy(false)
   }
   const reject = async () => {
+    if (busy) return
+    setBusy(true)
     await rpc.remoteCancel(p.id).catch(() => {})
     task.current?.fail(req ? 'Заявка отклонена' : 'Добавление отменено')
-    onDone()
+    finish()
   }
   const mm = Math.max(0, Math.floor(left / 60)), ss = String(Math.max(0, left % 60)).padStart(2, '0')
   if (!req) return (
@@ -212,7 +220,7 @@ function PairBox({ p, pend, onDone }: { p: RemotePairStart; pend?: RemoteStatus[
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
         <Btn sm icon="copy" onClick={() => void navigator.clipboard?.writeText(p.url)}>Копировать ссылку</Btn>
-        <Btn sm kind="ghost" onClick={() => void reject()}>Отменить</Btn>
+        <Btn sm kind="ghost" disabled={busy} onClick={() => void reject()}>Отменить</Btn>
       </div>
     </Block>
   )
@@ -222,10 +230,10 @@ function PairBox({ p, pend, onDone }: { p: RemotePairStart; pend?: RemoteStatus[
       <p class="sr-mono" style={{ fontSize: 34, fontWeight: 700, letterSpacing: '0.18em', margin: '10px 0' }} aria-label={`Код сверки ${req.sas}`}>{req.sas.slice(0, 3)} {req.sas.slice(3)}</p>
       <div class="sr-form">
         <Field label="Имя в списке устройств"><input value={name} maxLength={64} onInput={(e) => setName((e.target as HTMLInputElement).value)} /></Field>
-        <Field label="Права" hint={role === 'view' ? 'Смотреть состояние и правила. Без ключей, паролей, подписок и журнала DNS.' : 'Всё, что можно в панели, кроме управления удалённым доступом.'}>
+        <Group label="Права" hint={role === 'view' ? 'Смотреть состояние и правила. Без ключей, паролей, подписок и журнала DNS.' : 'Всё, что можно в панели, кроме управления удалённым доступом.'}>
           <Seg full value={role} onChange={setRole} options={[{ v: 'view', label: ROLE.view }, { v: 'full', label: ROLE.full }]} />
-        </Field>
-        <Field label="Срок доступа"><Seg full value={days} onChange={setDays} options={DAYS} /></Field>
+        </Group>
+        <Group label="Срок доступа"><Seg full value={days} onChange={setDays} options={DAYS} /></Group>
         {err && <div class="sr-callout bad">{err}</div>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Btn kind="primary" icon="check" disabled={busy} onClick={() => void allow()}>Разрешить</Btn>
@@ -237,6 +245,7 @@ function PairBox({ p, pend, onDone }: { p: RemotePairStart; pend?: RemoteStatus[
 }
 
 async function revoke(id: string, name: string, after: () => Promise<void>) {
+  if (!confirm(`Отозвать доступ «${name}»? Устройство отключится, вернуть его можно только новой привязкой.`)) return
   const t = startTask(`Отзыв доступа «${name}»`, 'Устройство отключается')
   try { await rpc.remoteRevoke(id); t.done('Доступ отозван'); await after() } catch (e) { t.fail(msg(e)) }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { addFile, canWrite, edit, useStore } from '../store'
-import { arr, str } from '../model'
+import { ago, arr, bytes, str } from '../model'
 import { rpc, type Obj } from '../rpc'
 import { Block, Btn, Field, Seg } from '../ui/kit'
 import { rulesUsing } from '../route'
@@ -46,8 +46,7 @@ export function zmTakeover(d: { outputs?: Record<string, Obj>; rules?: Obj[] }):
   return moved
 }
 
-const ago = (s?: number | null) => s == null ? 'рукопожатия не было' : s < 90 ? `рукопожатие ${s} с назад` : s < 3600 ? `рукопожатие ${Math.round(s / 60)} мин назад` : 'рукопожатие давно'
-const mb = (b?: number) => b ? `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0)} МБ` : '0'
+const shake = (s?: number | null) => s == null ? 'рукопожатия не было' : `рукопожатие ${ago(s)}`
 
 export function WarpZm() {
   const st = useStore()
@@ -84,10 +83,14 @@ export function WarpZm() {
     return () => { stop = true; clearTimeout(t) }
   }, [job])
 
+  const [sending, setSending] = useState(false)
   const run = async (cmd: 'up' | 'down' | 'forget', repick?: boolean) => {
+    if (sending || job) return
     setErr(''); setNote('')
     if (cmd !== 'up' && !confirm(cmd === 'forget' ? 'Убрать туннели WARP и удалить их ключи с роутера?' : 'Убрать интерфейсы WARP? Ключи останутся, поднять можно снова.')) return
+    setSending(true)
     try { const r = await rpc.warpZm(cmd, Number(count), repick); if ('job' in r && r.job) setJob(r.job) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    setSending(false)
   }
   const tunnels = s?.tunnels ?? []
   const outs = st.draft?.outputs ?? {}
@@ -112,7 +115,7 @@ export function WarpZm() {
               <b>WARP {t.n}</b>
               <span class="sr-mono sr-small">{t.device}</span>
               <span class="sr-small sr-sec">{t.endpoint || '—'}{t.colo ? ` · ${t.colo}` : ''}</span>
-              <span class="sr-small sr-muted" style={{ marginLeft: 'auto' }}>{ago(t.handshake_age_s)} · ↓{mb(t.rx_bytes)} ↑{mb(t.tx_bytes)}</span>
+              <span class="sr-small sr-muted" style={{ marginLeft: 'auto' }}>{shake(t.handshake_age_s)} · ↓{bytes(t.rx_bytes ?? 0)} ↑{bytes(t.tx_bytes ?? 0)}</span>
             </div>
           ))}
         </div>
@@ -122,11 +125,11 @@ export function WarpZm() {
       {note && <div class="sr-callout" style={{ marginBottom: 12 }}>{note}</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <span class="sr-small sr-sec">Туннелей</span>
-        <Seg value={count} disabled={!w || !!job} options={[{ v: '1', label: '1' }, { v: '2', label: '2' }, { v: '3', label: '3' }]} onChange={setCount} />
-        <Btn kind="primary" disabled={!w || !!job} onClick={() => run('up')}>{tunnels.length ? 'Проверить и поднять' : 'Поднять WARP'}</Btn>
-        {tunnels.length > 0 && <Btn disabled={!w || !!job} onClick={() => run('up', true)}>Подобрать точки заново</Btn>}
-        {tunnels.length > 0 && <Btn kind="ghost" disabled={!w || !!job} onClick={() => run('down')}>Убрать</Btn>}
-        {!tunnels.length && (s?.keys ?? 0) > 0 && <Btn kind="ghost" disabled={!w || !!job} onClick={() => run('forget')}>Удалить ключи</Btn>}
+        <Seg value={count} disabled={!w || !!job || sending} options={[{ v: '1', label: '1' }, { v: '2', label: '2' }, { v: '3', label: '3' }]} onChange={setCount} />
+        <Btn kind="primary" disabled={!w || !!job || sending} onClick={() => run('up')}>{tunnels.length ? 'Проверить и поднять' : 'Поднять WARP'}</Btn>
+        {tunnels.length > 0 && <Btn disabled={!w || !!job || sending} onClick={() => run('up', true)}>Подобрать точки заново</Btn>}
+        {tunnels.length > 0 && <Btn kind="ghost" disabled={!w || !!job || sending} onClick={() => run('down')}>Убрать</Btn>}
+        {!tunnels.length && (s?.keys ?? 0) > 0 && <Btn kind="ghost" disabled={!w || !!job || sending} onClick={() => run('forget')}>Удалить ключи</Btn>}
       </div>
       {devices.length > 0 && (
         <div style={{ marginTop: 16, display: 'grid', gap: 12 }}>
@@ -138,7 +141,7 @@ export function WarpZm() {
               </Btn>
             )}
           </div>
-          {inGroup && <p class="sr-small sr-muted">Выберите «warp-zm» в правилах на вкладке «Правила и VPN» и нажмите «Применить».</p>}
+          {inGroup && <p class="sr-small sr-muted">Выберите «warp-zm» в правилах на вкладке «Правила и VPN» и нажмите «Сохранить и применить».</p>}
         </div>
       )}
       <div style={{ marginTop: 16 }}>
@@ -149,7 +152,7 @@ export function WarpZm() {
           <Btn disabled={!w || !ownOk} onClick={() => {
             addFile({ path: ownConf, text: own.trim() + '\n' })
             edit((d) => { d.outputs ??= {}; d.outputs[ZM_OWN] = { kind: 'awg', conf: ownConf }; zmOutputs(d, devices) })
-            setOwn(''); setNote('Свой конфиг добавлен в группу «warp-zm». Нажмите «Применить».')
+            setOwn(''); setNote('Свой конфиг добавлен в группу «warp-zm». Нажмите «Сохранить и применить».')
           }}>{outs[ZM_OWN] ? 'Заменить конфиг' : 'Добавить в группу'}</Btn>
         </div>
       </div>
