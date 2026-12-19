@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { rulesUsing } from '../route'
 import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
-import { arr, bytes, catalogServices, coreAtLeast, forLabel, isConnection, isGenerated, listLabel, outState, outTitle, ruleOn, str } from '../model'
+import { arr, bytes, catalogServices, coreAtLeast, forLabel, isConnection, isGenerated, listLabel, outState, outTitle, ruleOn, str, sumBytes } from '../model'
 import { rpc, type Obj } from '../rpc'
 import { Block, Btn, Dot, IconBtn, Page, SvcIco, Switch } from '../ui/kit'
 import RuleEditor from './RuleEditor'
@@ -154,9 +154,7 @@ function RuleServiceStrip({ items }: { items: ({ id: string } & ReturnType<typeo
 
 function channelBytes(r: Obj, _i: number, st: ReturnType<typeof useStore>) {
   const name = str(r.name)
-  let down = 0, up = 0, hit = false
-  for (const c of st.live?.status?.channels ?? []) if (name && c.channels?.includes(name)) { hit = true; up += c.bytes ?? 0; down += c.down_bytes ?? 0 }
-  return hit ? { down, up } : null
+  return name ? sumBytes(st.live, (c) => !!c.channels?.includes(name)) : null
 }
 
 function Explain() {

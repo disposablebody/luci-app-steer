@@ -1,5 +1,5 @@
 import { LOGOS } from './logos'
-import type { Catalog, CatalogEntry, Json, Live, Obj, OutStatus, Spec } from './rpc'
+import type { Catalog, CatalogEntry, Channel, Json, Live, Obj, OutStatus, Spec } from './rpc'
 
 export const arr = (v: Json | undefined): string[] => (Array.isArray(v) ? v.map(String) : v == null || v === '' ? [] : [String(v)])
 export const str = (v: Json | undefined) => (typeof v === 'string' ? v : v == null ? '' : String(v))
@@ -79,10 +79,11 @@ export function outState(name: string, o: Obj | undefined, live: Live | null): {
   if (st.failed || st.up === false || (k === 'awg' && st.awg?.live === false)) return { tone: 'bad', text: 'не отвечает' }
   return { tone: 'ok', text: 'работает' }
 }
-export function outBytes(name: string, live: Live | null): { down: number; up: number } {
-  let down = 0, up = 0
-  for (const c of live?.status?.channels ?? []) if (c.out === name || c.out?.startsWith(name + '.')) { up += c.bytes ?? 0; down += c.down_bytes ?? 0 }
-  return { down, up }
+/** Сумма байтов каналов, отобранных hit; null — ни один канал не подошёл. */
+export function sumBytes(live: Live | null, hit: (c: Channel) => boolean): { down: number; up: number } | null {
+  let down = 0, up = 0, any = false
+  for (const c of live?.status?.channels ?? []) if (hit(c)) { any = true; up += c.bytes ?? 0; down += c.down_bytes ?? 0 }
+  return any ? { down, up } : null
 }
 /** Русское множественное число: plural(5, 'узел', 'узла', 'узлов') → «узлов». */
 export function plural(n: number, one: string, few: string, many: string): string {

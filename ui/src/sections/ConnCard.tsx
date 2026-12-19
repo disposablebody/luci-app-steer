@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
-import { arr, bytes, kindLabel, outState, outTitle, plural, str } from '../model'
+import { arr, bytes, kindLabel, outState, outTitle, plural, str, sumBytes } from '../model'
 import type { Live, Obj } from '../rpc'
 import { useStore } from '../store'
 import { useNodes, variantCount, variantsText } from '../nodes'
@@ -39,12 +39,7 @@ export function chain(out: string, live: Live | null): string[] {
 }
 /** Байты выхода: свои каналы и каналы групп, которые сейчас выбрали этот выход. */
 export function viaBytes(name: string, live: Live | null) {
-  let down = 0, up = 0
-  for (const c of live?.status?.channels ?? []) {
-    const own = c.out === name || c.out?.startsWith(name + '.')
-    if (own || chain(c.out, live).slice(1).includes(name)) { up += c.bytes ?? 0; down += c.down_bytes ?? 0 }
-  }
-  return { down, up }
+  return sumBytes(live, (c) => c.out === name || !!c.out?.startsWith(name + '.') || chain(c.out, live).slice(1).includes(name)) ?? { down: 0, up: 0 }
 }
 function record(live: Live | null, names: string[]) {
   if (!live?.status || live.at === lastAt) return

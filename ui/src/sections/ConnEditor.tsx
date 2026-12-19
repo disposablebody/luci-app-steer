@@ -7,11 +7,11 @@ import { AwgFields, AwgState } from './Awg'
 import { XsImportForm, XsFields, XsPanel } from './Xsteer'
 import { xsKeys, xsUpgrade } from '../xsteer'
 import { NodeSettings, SkippedNodes } from './NodeSettings'
-import { arr, bytes, coreAtLeast, isConnection, isGenerated, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
+import { arr, bytes, coreAtLeast, isConnection, isGenerated, kindLabel, outState, outTitle, safeId, str, uniqueKey } from '../model'
 import { hasMethod, rpc, type Obj, type SubInfo, errText } from '../rpc'
 import { forgetNodes } from '../nodes'
 import { removalNote, removeConnection, rulesUsing } from '../route'
-import { VariantsBadge } from './ConnCard'
+import { VariantsBadge, viaBytes } from './ConnCard'
 import { Block, Btn, CheckedText, Field, Group as Labeled, IconBtn, Page, Row, Seg, Spin, State, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Num } from '../ui/Num'
@@ -142,7 +142,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
   if (!o) return <Page title="Подключение удалено"><Btn onClick={onBack}>Назад</Btn></Page>
   const set = (k: string, v: unknown) => edit((d) => { const x = d.outputs![name]; if (v === undefined || v === '') delete x[k]; else x[k] = v as never })
   const s = outState(name, o, st.live)
-  const b = outBytes(name, st.live)
+  const b = viaBytes(name, st.live)
   const users = rulesUsing(st.draft, name)
   const kind = str(o.kind)
   const modernAwg = kind === 'awg' && coreAtLeast(st.state?.core.version, '2.7.0')
