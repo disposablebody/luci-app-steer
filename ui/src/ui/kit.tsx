@@ -64,7 +64,9 @@ export function Seg<T extends string>({ value, options, onChange, full, disabled
   )
 }
 
-export const Dot = ({ tone }: { tone: Tone }) => <span class={`sr-dot ${tone === 'idle' ? '' : tone}`} />
+/** Лампа состояния. Цвет — не единственный признак: с label точку читает и экранный диктор. */
+export const Dot = ({ tone, label }: { tone: Tone; label?: string }) =>
+  <span class={`sr-dot ${tone === 'idle' ? '' : tone}`} title={label} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
 export const State = ({ tone, text }: { tone: Tone; text: string }) => <span class={`sr-state ${tone === 'idle' ? 'sr-muted' : tone}`}><Dot tone={tone} />{text}</span>
 
 export function SvcIco({ color, mark, sm }: { color: string; mark: string; sm?: boolean }) {

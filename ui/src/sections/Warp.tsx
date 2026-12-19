@@ -4,7 +4,7 @@ import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
 import { ago, arr, bytes, coreAtLeast, isConnection, outTitle, safeId, str, uniqueKey } from '../model'
 import { rpc, type Obj, errText } from '../rpc'
-import { Block, Btn, Field, IconBtn, Page, Row, Seg, State, SvcIco, Switch, Group, useDismiss } from '../ui/kit'
+import { Block, Btn, Dot, Field, IconBtn, Page, Row, Seg, State, SvcIco, Switch, Group, useDismiss } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Countries } from '../ui/Countries'
 import { removalNote, removeConnection, rulesUsing } from '../route'
@@ -507,7 +507,7 @@ function MemberSteps({ title, steps, ico }: { title: string; steps: { tone: Tone
   return (
     <div>
       <button type="button" class="sr-steps-sum" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span class={`sr-dot ${tone}`} /><span class="sr-steps-sum-t">{title}</span>
+        <Dot tone={tone} /><span class="sr-steps-sum-t">{title}</span>
         <span class="sr-muted">{bad.length ? `${good.length ? `${good.length} ${good.length === 1 ? 'шаг' : good.length < 5 ? 'шага' : 'шагов'} в порядке` : ''}` : `в порядке${last?.why ? ` · ${last.why}` : ''}`}</span>
         {good.length > 0 && <Icon name="chevron" size={16} />}
       </button>

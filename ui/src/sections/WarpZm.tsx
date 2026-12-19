@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { addFile, canWrite, edit, useStore } from '../store'
 import { ago, arr, bytes, str } from '../model'
 import { rpc, type Obj, errText } from '../rpc'
-import { Block, Btn, Field, Seg } from '../ui/kit'
+import { Block, Btn, Dot, Field, Seg } from '../ui/kit'
 import { rulesUsing } from '../route'
 import { useJobPoll } from '../ui/tasks'
 
@@ -101,7 +101,7 @@ export function WarpZm() {
         <div class="sr-list" style={{ marginBottom: 12 }}>
           {tunnels.map((t) => (
             <div class="sr-row" key={t.device}>
-              <span class={`sr-dot ${t.up && t.handshake_age_s != null && t.handshake_age_s < 180 ? 'ok' : 'bad'}`} />
+              <Dot tone={t.up && t.handshake_age_s != null && t.handshake_age_s < 180 ? 'ok' : 'bad'} label={t.up && t.handshake_age_s != null && t.handshake_age_s < 180 ? 'работает' : 'нет рукопожатия'} />
               <b>WARP {t.n}</b>
               <span class="sr-mono sr-small">{t.device}</span>
               <span class="sr-small sr-sec">{t.endpoint || '—'}{t.colo ? ` · ${t.colo}` : ''}</span>

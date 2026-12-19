@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
 import { apply, canWrite, changes, discard, load, openPanel, setFlash, setNavigator, startLive, useStore } from './store'
 import { isRemote, rpc, errText } from './rpc'
-import { Beta, Btn, Spin, useLeave } from './ui/kit'
+import { Beta, Btn, Dot, Spin, useLeave } from './ui/kit'
 import { TaskDock } from './ui/tasks'
 import { Updates } from './ui/Updates'
 import { Logo } from './ui/Logo'
@@ -79,6 +79,8 @@ export default function App() {
   const n = changes()
   const core = st.state?.core
   const noCore = st.state?.mode === 'no_core' && !core?.version
+  const coreTone = noCore || (core && !core.running) ? 'bad' : core ? 'ok' : 'idle'
+  const coreText = noCore ? 'steer не установлен' : core ? (core.running ? 'ядро работает' : 'ядро остановлено') : 'ядро: проверяю'
 
   return (
     <div class={`sr-root an-backdrop${pwa ? ' sr-pwa' : ''}`}>
@@ -86,7 +88,7 @@ export default function App() {
         <header class="sr-appbar">
           <button type="button" class="sr-icon-btn sr-appbar-menu" aria-label="Разделы" aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="list" size={20} /></button>
           <div class="sr-appbar-title"><Logo size={28} />SteerUI</div>
-          <span class={`sr-dot ${noCore || (core && !core.running) ? 'bad' : core ? 'ok' : ''}`} title={noCore ? 'steer не установлен' : core ? (core.running ? 'ядро работает' : 'ядро остановлено') : 'ядро: проверяю'} />
+          <Dot tone={coreTone} label={coreText} />
         </header>
       )}
       {pwa && drawer && <Scrim onClose={() => setDrawer(false)} />}
@@ -121,8 +123,8 @@ export default function App() {
           </div>
           {/* Версия ядра уже в шапке рядом с логотипом. Здесь только лампа состояния. */}
           <div class="sr-core">
-            <span class={`sr-dot ${noCore || (core && !core.running) ? 'bad' : core ? 'ok' : ''}`} />
-            <span>{noCore ? 'steer не установлен' : core ? (core.running ? 'ядро работает' : 'ядро остановлено') : 'ядро: проверяю'}</span>
+            <Dot tone={coreTone} />
+            <span>{coreText}</span>
           </div>
         </div>
       </aside>

@@ -345,7 +345,7 @@ function PluginVer({ v, r, busy, w, onUpdate }: { v: string; r?: PluginRow; busy
   const why = [r?.update_security && 'Обновление с исправлениями безопасности', ...bad.map(([ver, t]) => `${ver}: ${t}`)].filter(Boolean).join('\n')
   return (
     <>
-      <span class="sr-state ok"><span class="sr-dot ok" />{v}</span>
+      <State tone="ok" text={v} />
       {note.length > 0 && (
         <span class="sr-plugin-sub">
           <span class="sr-small sr-muted" title={why || undefined}>{note.join(' · ')}</span>

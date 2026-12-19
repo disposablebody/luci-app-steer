@@ -10,7 +10,7 @@ import { Words } from '../ui/Words'
 import { Num } from '../ui/Num'
 import { exitsOf } from './ConnCard'
 import { Countries } from '../ui/Countries'
-import { Beta, Block, Btn, Field, Group, ListText, Modal, Row, Seg, State, SvcIco, Switch } from '../ui/kit'
+import { Beta, Block, Btn, Dot, Field, Group, ListText, Modal, Row, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { allowedSvc, useSubServices } from '../xsServices'
 
@@ -424,7 +424,7 @@ function AutoFit({ list, group, only, exclude }: { list: [string, Obj][]; group:
       <p class="sr-small sr-sec">Подходит сейчас: {ok} из {rows.length}</p>
       <div class="sr-chips">{rows.map((r) => (
         <span key={r.n} class={`sr-chip${r.fits ? '' : ' off'}`} title={r.fits ? 'Роутер берёт' : 'Роутер не берёт: страна не подходит или неизвестна'}>
-          <span class={`sr-dot ${r.fits ? 'ok' : ''}`} />{outTitle(r.n, r.o)}{r.cc ? <span class="sr-muted"> {r.cc}</span> : null}
+          <Dot tone={r.fits ? 'ok' : 'idle'} label={r.fits ? 'подходит' : undefined} />{outTitle(r.n, r.o)}{r.cc ? <span class="sr-muted"> {r.cc}</span> : null}
         </span>))}
       </div>
       {(only.length > 0 || exclude.length > 0) && ok === 0 && <p class="sr-callout" style={{ marginTop: 8 }}>{blindFit
@@ -458,7 +458,7 @@ function LivePick({ group, manual }: { group: string; manual?: boolean }) {
         : <span class="sr-muted sr-small">выбирает роутер</span>}</div>
       {arr(g.members).map((m) => (
         <div key={m} class={`sr-livepick-row${m === sel ? ' on' : ''}`}>
-          <span class={`sr-dot ${alive.has(m) ? 'ok' : 'bad'}`} />
+          <Dot tone={alive.has(m) ? 'ok' : 'bad'} label={alive.has(m) ? 'отвечает' : 'не отвечает'} />
           <span class="sr-livepick-name">{outTitle(m, st.draft?.outputs?.[m])}</span>
           <span class="sr-muted sr-small">{lat[m] != null ? `${lat[m]} мс` : alive.has(m) ? '' : 'не отвечает'}</span>
           {m === sel ? <span class="sr-badge">{manual ? 'выбрано' : pinned === m ? 'закреплён' : 'сейчас'}</span>
