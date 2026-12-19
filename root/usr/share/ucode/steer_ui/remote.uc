@@ -116,7 +116,7 @@ export function pair(p,a) {
     push(v.pairings,row);
     if (!save(p,v)) return fail('io','Не удалось сохранить привязку.');
     const token=b64u(chan), secret=b64u(chr(1)+pub+psk);
-    return {ok:true,id,token,expires:row.expires,url:'https://'+(v.host || DEFAULT_HOST)+'/'+token+'#'+secret};
+    return {ok:true,id,token,expires:row.expires,now:time(),url:'https://'+(v.host || DEFAULT_HOST)+'/'+token+'#'+secret};
 };
 
 // «Разрешить»: заявка устройства с кодом сверки, который владелец видит и на устройстве.

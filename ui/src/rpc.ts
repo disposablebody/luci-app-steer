@@ -330,7 +330,8 @@ export interface Z2Results {
 export type RemoteRole = 'view' | 'full'
 export interface RemoteDevice { id: string; name: string; role: RemoteRole; created?: number; expires: number; expired: boolean; online: { since: number; last: number } | null }
 export interface RemotePairing { id: string; expires: number; pending: { sas: string; at: number; name: string } | null }
-export interface RemotePairStart { id: string; token: string; url: string; expires: number }
+/** now — часы роутера при создании: срок кода считается по ним, а не по часам браузера. */
+export interface RemotePairStart { id: string; token: string; url: string; expires: number; now?: number }
 export interface RemoteStatus {
   enabled: boolean; label: string; host: string; profile: string; profiles: string[]; fingerprint: string
   link: { state: 'up' | 'down' | 'connecting' | 'unsupported' | 'disabled'; since: number; error: string }

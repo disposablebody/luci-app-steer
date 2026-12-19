@@ -167,7 +167,10 @@ function AddDevice({ disabled, onStart }: { disabled: boolean; onStart: (p: Remo
 function PairBox({ p, pend, onDone }: { p: RemotePairStart; pend?: RemoteStatus['pairings'][number]; onDone: () => void }) {
   const task = useRef<TaskHandle | null>(null)
   const [err, setErr] = useState('')
-  const [left, setLeft] = useState(p.expires - Math.floor(Date.now() / 1000))
+  // Срок — по часам роутера: у браузера часы могут спешить, и код «истёк» бы сразу.
+  const until = useRef(Date.now() + ((p.expires - (p.now ?? Math.floor(Date.now() / 1000))) * 1000))
+  const remain = () => Math.floor((until.current - Date.now()) / 1000)
+  const [left, setLeft] = useState(remain)
   const [name, setName] = useState('')
   const [role, setRole] = useState<RemoteRole>('view')
   const [days, setDays] = useState('30')
@@ -176,7 +179,7 @@ function PairBox({ p, pend, onDone }: { p: RemotePairStart; pend?: RemoteStatus[
   useEffect(() => { task.current = startTask('Удалённый доступ: новое устройство', 'Откройте ссылку на телефоне и установите приложение') }, [])
   useEffect(() => { if (req) { task.current?.step(`Заявка от «${req.name || 'устройства'}» — сверьте код`); setName(req.name) } }, [req?.sas])
   useEffect(() => {
-    const t = window.setInterval(() => setLeft(p.expires - Math.floor(Date.now() / 1000)), 1000)
+    const t = window.setInterval(() => setLeft(remain()), 1000)
     return () => window.clearInterval(t)
   }, [])
   useEffect(() => { if (left <= 0) { task.current?.fail('Код истёк. Нажмите «Добавить удалённый доступ» ещё раз.'); onDone() } }, [left <= 0])

@@ -25,6 +25,7 @@ assert((fs.stat(base+'/remote/devices.json').mode & 511)==384);
 // «Добавить удалённый доступ»: одноразовая ссылка https://<вход>/<токен>#<секрет>.
 const pr=m.remote_pair();
 assert(pr.ok && index(pr.url,'https://r.steerui.click/'+pr.token+'#')==0 && length(pr.token)==22);
+assert(type(pr.now)=='int' && pr.expires-pr.now>=60, 'remote_pair отдаёт часы роутера');
 const raw=unb64u(substr(pr.url,index(pr.url,'#')+1));
 assert(length(raw)==65 && ord(raw,0)==1 && substr(raw,1,32)=='device-router-public-key-32bytes');
 const row=devices().pairings[0];
