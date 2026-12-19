@@ -8,6 +8,7 @@ import {commit_drafts} from 'steer_ui.drafts';
 import {patch_nodes} from 'steer_ui.node_settings';
 import {sub_store,sub_refs,record,stage_store,rejection} from 'steer_ui.subs';
 import {active_job} from 'steer_ui.plugin_jobs';
+import {force as force_xdns,sync as sync_xdns} from 'steer_ui.xdns';
 import {absent,emptySpec,bootstrap_mode,coexist,idle_daemon,mode,source,untrusted} from 'steer_ui.read';
 
 // Preserve original numeric tokens, including uint64/decimals outside VM precision.
@@ -182,7 +183,7 @@ export function apply(p,a,prepare) {
             a=prepare(decode(raw));
             if (type(a.ok)=='bool') return a; // live command already completed under the lock
         }
-        const tree=patch_tree(raw,a.patch), body=tree.encode(tree.data), files=a.files ?? [];
+        const tree=patch_tree(raw,a.patch), xdns=force_xdns(p,tree.data), body=tree.encode(tree.data), files=a.files ?? [];
         if (length(body)>MiB) return error('file',sprintf('Настройки steer после изменения занимают %d КБ, больше предела 1024 КБ. Обычно так бывает, когда длинный список адресов или доменов записан прямо в правило: вынесите его в файл списка.',length(body)/1024));
         if (type(files)!='array' || length(files)>32) return error('file',sprintf('За одно применение можно записать до 32 файлов, а здесь %d. Примените изменения частями.',type(files)=='array' ? length(files) : 0));
         let changedProfile=false;
@@ -205,7 +206,7 @@ export function apply(p,a,prepare) {
         const db=sub_store(p), refs=sub_refs(tree.data);
         let dirty=false;
         for (let path in keys(db)) if (!(path in refs)) { delete db[path]; dirty=true; }
-        if (!boot && !length(a.patch) && !length(files) && !dirty) return {ok:true,rev};
+        if (!boot && !length(a.patch) && !length(files) && !dirty && !xdns.changed) { sync_xdns(p,xdns.plan); return {ok:true,rev}; }
         const tx=transaction(p), paths={}, seen={}, patched=[], deadline=time()+20, marker=p.base+'/.steer-ui-pending';
         let marked=false, uncertain=false, result,rejected;
         try {
@@ -309,6 +310,8 @@ export function apply(p,a,prepare) {
         if (privateOutput && result?.detail) delete result.detail;
         if (result?.ok && imported) commit_drafts(p,tree.data,true);
         if (result?.ok && changedProfile) commit_drafts(p,tree.data);
+        if (result?.ok && !sync_xdns(p,xdns.plan))
+            result.warn=join('\n',filter([result.warn,'Не запустился DNS ноды для выхода с сервисами: проверьте службу steer-ui-xdns.'],s=>!!s));
         // A path rebuild changes neither devices nor firewall membership.
         if (result?.ok && !(prepare && a.rebuild)) {
             const fw=p.firewall();

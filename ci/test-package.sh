@@ -52,6 +52,8 @@ PY
     diff -u <(block 4) <(tail -n +2 "$payload/usr/libexec/steer-ui-notify-cron")
     diff -u <(awk '{ a[NR] = $0 } $0 == ")" { last = NR } END { for (i = last + 1; i <= NR; i++) print a[i] }' "$tmp/postrm") <(tail -n +2 "$payload/usr/libexec/steer-ui-fw-zone")
     grep -Fxq '/usr/libexec/steer-ui-mobile-host install || true' "$tmp/postinst"
+    grep -Fxq '/etc/init.d/steer-ui-xdns start || true' "$tmp/postinst"
+    [[ $(readlink "$payload/etc/rc.d/S96steer-ui-xdns") == ../init.d/steer-ui-xdns ]] && test -x "$payload/etc/init.d/steer-ui-xdns"
     [[ $(readlink "$payload/etc/rc.d/S99steer-ui-firewall") == ../init.d/steer-ui-firewall ]]
     for exe in etc/init.d/steer-ui-firewall usr/libexec/steer-ui-{awg,core}-install usr/libexec/steer-ui-update usr/libexec/steer-ui-fw-{zone,sync} usr/libexec/steer-ui-sub-{refresh,cron} usr/libexec/steer-ui-mobile-host usr/libexec/steer-ui-zapret2{,-check,-cron} usr/libexec/steer-ui-notify{,-cron}; do test -x "$payload/$exe"; done
     for dep in $STEER_DEPENDS; do grep -Fxq "$dep" <<< "$dependencies"; done

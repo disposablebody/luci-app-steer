@@ -30,6 +30,7 @@ cat > "$tmp/postinst" <<'HOOK'
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0
 /usr/libexec/steer-ui-sub-cron install || exit 1
 /etc/init.d/steer-ui-firewall start
+/etc/init.d/steer-ui-xdns start || true
 /usr/libexec/steer-ui-mobile-host install || true
 # Новые методы панели видны только после перезапуска rpcd, новые файлы LuCI — после сброса кэша.
 # С задержкой и в фоне: при обновлении из самой панели установщик запущен из-под rpcd.
@@ -54,6 +55,9 @@ HOOK
   echo ')'
   echo '('
   tail -n +2 "$payload/usr/libexec/steer-ui-notify-cron"
+  echo ')'
+  echo '('
+  echo "ubus call service delete '{\"name\":\"steer-ui-xdns\"}' >/dev/null 2>&1 || true"
   echo ')'
   tail -n +2 "$payload/usr/libexec/steer-ui-fw-zone"
 } > "$tmp/postrm"

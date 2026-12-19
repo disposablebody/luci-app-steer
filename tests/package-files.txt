@@ -2,6 +2,8 @@ etc/hotplug.d/iface/95-steer-ui
 etc/hotplug.d/net/95-steer-ui
 etc/init.d/steer-remote
 etc/init.d/steer-ui-firewall
+etc/init.d/steer-ui-xdns
+etc/rc.d/S96steer-ui-xdns
 etc/rc.d/S99steer-remote
 etc/rc.d/S99steer-ui-firewall
 usr/libexec/steer-ui-awg-install
@@ -53,6 +55,7 @@ usr/share/ucode/steer_ui/remote_exec.uc
 usr/share/ucode/steer_ui/subs.uc
 usr/share/ucode/steer_ui/takeover.uc
 usr/share/ucode/steer_ui/update.uc
+usr/share/ucode/steer_ui/xdns.uc
 usr/share/ucode/steer_ui/xssub.uc
 usr/share/ucode/steer_ui/xsteer.uc
 usr/share/ucode/steer_ui/zapret2.uc

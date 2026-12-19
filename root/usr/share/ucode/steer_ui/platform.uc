@@ -262,6 +262,7 @@ export function adapter(opts) {
         // Адрес роутера в домашней сети — для кнопки «Я дома» в приложении удалённого доступа.
         lanAddr:opts?.lanAddr ?? (()=>bus('network.interface.lan','status')?.['ipv4-address']?.[0]?.address ?? null),
         remoteService:act=>run([opts?.remoteInit ?? '/etc/init.d/steer-remote',act],null,20).code,
+        xdnsService:act=>run([opts?.xdnsInit ?? '/etc/init.d/steer-ui-xdns',act],null,20).code,
         exec:args=>run([cli,...args]), engine:act=>run([init,act],null,30).code,
         objects:()=>bus(), devices:()=>{
             const devices=bus('network.device','status');

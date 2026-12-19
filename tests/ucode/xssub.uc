@@ -78,6 +78,21 @@ assert(length(st.services)==2 && st.services[0].name=='Discord' && join(',',st.s
 calls=[]; const state=m.state(); assert(state.ok && state.xs_titles.s=='Стенд' && !length(calls) && !('wg' in state.xs_titles), sprintf('%J',state.xs_titles));
 assert(m.xsteer_sub_status({out:'wg'}).code=='invalid_args' && m.xsteer_sub_status({out:'none'}).code=='invalid_args');
 
+// Подписка с сервисами: правила её выхода спрашивают имена у xsteer-dns (DNS ноды), и заменить это нельзя.
+let svc=[]; p.xdnsService=act=>{ push(svc,act); return 0; };
+const list=base+'/xsteer/steer-ui-xdns.txt', rules=()=>json(fs.readfile(spec)).rules;
+let ap=m.apply({rev:p.rev(),patch:[{op:'set',path:['outputs','wg2'],value:{kind:'awg'}},{op:'set',path:['rules'],value:[
+    {name:'a',to:['l'],out:'s'},{name:'b',to:['l'],out:'wg',dns:{url:'udp://127.0.0.1:53541'}},{name:'c',to:['l'],out:'s',dns:{url:'https://dns.google/dns-query'}}]},
+    {op:'set',path:['lists'],value:{l:{domains:['discord.com']}}}]});
+assert(ap.ok, sprintf('%J',ap));
+let rr=rules();
+assert(rr[0].dns.url=='udp://127.0.0.1:53540' && rr[2].dns.url=='udp://127.0.0.1:53540' && length(keys(rr[2].dns))==1 && !('dns' in rr[1]), sprintf('%J',rr));
+assert(match(fs.readfile(list),/^53540 \S+\/xsteer\/s[^ ]*\.conf [0-9]+-[0-9]+\n$/) && join(',',svc)=='reload', fs.readfile(list));
+// Повторное применение без изменений не дёргает службу; правило ушло на другой выход — свой DNS снят.
+svc=[]; ap=m.apply({rev:p.rev(),patch:[{op:'set',path:['rules',0,'name'],value:'a2'}]}); assert(ap.ok && !length(svc));
+ap=m.apply({rev:p.rev(),patch:[{op:'set',path:['rules',0,'out'],value:'wg'},{op:'set',path:['rules',2,'out'],value:'wg'}]});
+rr=rules(); assert(ap.ok && !('dns' in rr[0]) && !('dns' in rr[2]) && !fs.stat(list) && join(',',svc)=='stop', sprintf('%J',[ap,svc,fs.stat(list)]));
+
 // Re-enroll replaces the profile under apply and is limited to once per 10 minutes.
 reply=u=>({status:200,body:body({install:{enrolled:true}})});
 const before=fs.readfile(base+'/'+again.conf);
@@ -85,4 +100,4 @@ const re=m.xsteer_sub_reenroll({out:'s',rev:p.rev()});
 assert(re.ok, sprintf('%J',re));
 assert(fs.readfile(base+'/'+again.conf)!=before && index(fs.readfile(base+'/'+again.conf),'PrivateKey=NEVER')==0);
 assert(m.xsteer_sub_reenroll({out:'s',rev:p.rev()}).code=='rate');
-print('RPC xsteer subscription: link check, install id, import/cleanup, errors, re-enroll on import, status cache, re-enroll: OK\n');
+print('RPC xsteer subscription: link check, install id, import/cleanup, errors, re-enroll on import, status cache, forced xdns, re-enroll: OK\n');

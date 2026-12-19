@@ -155,6 +155,17 @@ export function sub_titles(p,spec) {
     }
     return r;
 };
+// Выходы, подписка которых ограничена сервисами: выход -> профиль (относительный путь).
+export function sub_services(p,spec) {
+    const r={};
+    for (let out in keys(spec?.outputs ?? {})) {
+        const o=spec.outputs[out];
+        if (o?.kind!='xsteer' || !id(out)) continue;
+        const rel=conf_of(p,out,o), f=rel ? load(p,rel) : null, s=f?.row?.info?.services;
+        if (type(s)=='array' && length(s)) r[out]=rel;
+    }
+    return r;
+};
 export function sub_status(p,s,a) {
     const out=a?.out, o=s.spec?.outputs?.[out];
     if (!id(out) || o?.kind!='xsteer') return bad();
