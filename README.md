@@ -24,18 +24,26 @@ SteerUI — веб-интерфейс Steer в LuCI на роутере с OpenW
 
 ## Установка
 
+Одной командой на роутере (от root): скрипт определит архитектуру, скачает последние Steer и SteerUI, сверит SHA-256 и установит их.
+
+```sh
+sh -c "$(wget -qO- https://splify2.github.io/steerui.sh)"
+```
+
+Вручную:
+
 1. Установите ядро Steer по [инструкции на сайте](https://splify2.github.io/install/).
 2. Скачайте пакет SteerUI из ветки [`steerui-dist`](https://github.com/splify2/releases/tree/steerui-dist) репозитория `releases`: `.apk` для OpenWrt 25.12, `.ipk` для 23.05 и 24.10. Пакет общий для всех архитектур. Номер версии — в файле `VERSION`, контрольные суммы — в `SHA256SUMS`.
 3. Скопируйте файл в `/tmp` на роутере и установите:
 
 ```sh
 # OpenWrt 25.12
-apk add --allow-untrusted /tmp/luci-app-steer-0.1.0-r43.apk
+apk add --allow-untrusted /tmp/luci-app-steer-0.1.0-r74.apk
 ```
 
 ```sh
 # OpenWrt 24.10 или 23.05
-opkg install /tmp/luci-app-steer_0.1.0-r43_all.ipk
+opkg install /tmp/luci-app-steer_0.1.0-r74_all.ipk
 ```
 
 4. Перечитайте rpcd и сбросьте кэш меню LuCI:
