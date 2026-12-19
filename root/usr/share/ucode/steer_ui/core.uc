@@ -15,6 +15,14 @@ export function core_version(p) {
     const r=p.command([p.cli,'version','--json']);
     return r.code===0 ? decode(r.text)?.core : null;
 };
+// Зеркала GitHub (как в Zapret Manager): когда ни GitHub, ни GitLab не ответили. Подтверждённый 404
+// зеркалами не перепроверяется; пакет потом сверяется с версией и форматом.
+export function gh_fetch(p,url,file,version) {
+    const status=p.coreFetch(url,file,version);
+    if (status!=0) return status;
+    for (let m in (p.ghMirrors ?? [])) if (p.coreFetch(m+url,file,version)==200) return 200;
+    return 0;
+};
 export function core_fetch(p,name,file,version) {
     let missing=true;
     for (let base in mirrors) {
@@ -22,7 +30,9 @@ export function core_fetch(p,name,file,version) {
         if (status==200) return status;
         if (status!=404) missing=false;
     }
-    return missing ? 404 : 0;
+    if (missing) return 404;
+    for (let m in (p.ghMirrors ?? [])) if (p.coreFetch(m+mirrors[0]+name,file,version)==200) return 200;
+    return 0;
 };
 export function core_release(p,tmp) {
     const status=core_fetch(p,'VERSION',tmp,true), raw=local_text(tmp,128);

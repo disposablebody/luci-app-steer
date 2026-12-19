@@ -348,6 +348,7 @@ export function adapter(opts) {
             if (r.code===0 && fs.stat(file)?.size>0) return 200;
             return r.code!==0 && match(r.text ?? '',/(HTTP error |HTTP\/[0-9.]+ |ERROR )404([^0-9]|$)/) ? 404 : 0;
         },
+        ghMirrors,
         packageInstall:argv=>run(argv,null,180),
         ipkControl:file=>run(['/bin/sh','-c','/bin/tar -xOzf "$1" ./control.tar.gz | /bin/tar -xOzf - ./control','steer-ui',file],null,30,false,'stdout'),
         awgWorker:opts?.awgWorker ?? '/usr/libexec/steer-ui-awg-install',

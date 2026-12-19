@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {decode,fail,local_text} from 'steer_ui.platform';
-import {arch,has_core,core_version,core_fetch,core_release,latest,cached_release,valid_package,install_package} from 'steer_ui.core';
+import {arch,has_core,core_version,core_fetch,gh_fetch,core_release,latest,cached_release,valid_package,install_package} from 'steer_ui.core';
 import {job_lock,job_conflict,last_job,launch_update_job,plugin_job,migration_hint} from 'steer_ui.plugin_jobs';
 import {trusted_dir} from 'steer_ui.plugin_catalog';
 import {coexist} from 'steer_ui.read';
@@ -44,7 +44,7 @@ function ui_version(p,apk) {
     return null;
 }
 function ui_release(p,tmp) {
-    const status=p.coreFetch(uiDist+'VERSION',tmp,true), raw=local_text(tmp,128);
+    const status=gh_fetch(p,uiDist+'VERSION',tmp,true), raw=local_text(tmp,128);
     fs.unlink(tmp);
     if (status!=200) return fail('download','Не удалось скачать версию панели. Проверьте подключение к сети.');
     const m=raw && index(raw,chr(0))<0 && match(raw,/^([0-9]+\.[0-9]+\.[0-9]+-r[0-9]+)(\r?\n)?$/);
@@ -116,7 +116,7 @@ export function update_worker(p,target,dir) {
     if (!available(cur,v)) return fail('no_update','Более новой версии '+label+' нет.');
     const name=core ? 'steer-core-'+v+'-1_'+a+(apk ? '.apk' : '.ipk') :
         (apk ? uiName+'-'+v+'.apk' : uiName+'_'+v+'_all.ipk');
-    const file=dir+'/'+name, status=core ? core_fetch(p,name,file,false) : p.coreFetch(uiDist+name,file,false);
+    const file=dir+'/'+name, status=core ? core_fetch(p,name,file,false) : gh_fetch(p,uiDist+name,file,false);
     if (status==404) return fail('unavailable','Готовый пакет '+label+' не найден.');
     if (status!=200) return fail('download','Не удалось скачать '+label+'. Проверьте сеть и свободное место.');
     if (!(core ? valid_package(p,file,apk) : valid_ui_package(p,file,apk,v)))

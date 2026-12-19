@@ -1,6 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {adapter} from 'steer_ui.platform';
+import {core_fetch,gh_fetch} from 'steer_ui.core';
 const dir=getenv('FIX'), file=dir+'/package', root='https://private.example/SECRET/';
 const opts={curl:dir+'/curl',fetch:dir+'/uclient-fetch',wget:dir+'/wget'};
 const p=adapter(opts);
@@ -50,5 +51,16 @@ assert(!p.hasDownloader() && !p.download(root+'ok',file,3)); probe('ok',0);
     assert(r.status==404 && fs.readfile(log)=='https://sub.example/sub/gone/x\n','404 — без обхода');
     fs.unlink(log); r=g.subGet('https://other.example/sub/ok',[]);
     assert(r.status==0 && fs.readfile(log)=='https://other.example/sub/ok\n','чужой хост — без обхода');
+}
+// Обновления: GitHub и GitLab молчат — зеркала GitHub; подтверждённый 404 — без зеркал.
+{
+    let log=[], answer={};
+    const st={ghMirrors:['https://m1.test/','https://m2.test/'],coreFetch:(u,f,v)=>{ push(log,u); return answer[u] ?? (index(u,'https://m2.test/')==0 ? 200 : 0); }};
+    assert(core_fetch(st,'VERSION',file,true)==200 && length(log)==4 && log[2]=='https://m1.test/https://raw.githubusercontent.com/splify2/steer/dist/VERSION',sprintf('%J',log));
+    log=[]; answer={'https://raw.githubusercontent.com/splify2/steer/dist/VERSION':404,'https://gitlab.com/xyzmean/steer/-/raw/dist/VERSION':404};
+    assert(core_fetch(st,'VERSION',file,true)==404 && length(log)==2,'404 у обоих — без зеркал');
+    log=[]; answer={}; const ui='https://raw.githubusercontent.com/splify2/releases/steerui-dist/VERSION';
+    assert(gh_fetch(st,ui,file,true)==200 && join(',',log)==ui+',https://m1.test/'+ui+',https://m2.test/'+ui,sprintf('%J',log));
+    log=[]; answer={[ui]:404}; assert(gh_fetch(st,ui,file,true)==404 && length(log)==1);
 }
 print('HTTPS downloads and private spider probes without curl: OK\n');
