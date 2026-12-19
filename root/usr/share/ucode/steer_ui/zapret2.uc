@@ -14,6 +14,8 @@ import {arch,install_package,pm_tail} from 'steer_ui.core';
 
 const REPO='alex0310/zapret2-openwrt';
 const API='https://api.github.com/repos/'+REPO+'/releases/latest', DL='https://github.com/'+REPO+'/releases/download/';
+// Страницы выпусков: когда api.github.com молчит (60 запросов в час или блокировка), тег и файлы — отсюда, как в ZM.
+const PAGES='https://github.com/'+REPO+'/releases/';
 const SUITE='https://raw.githubusercontent.com/hyperion-cs/dpi-checkers/refs/heads/main/ru/tcp-16-20/suite.v2.json';
 // Источники Zapret Manager для zapret2: его набор стратегий (Z2_DEF_URL) и варианты gVideo (StrGVideo);
 // Flowseal — сам репозиторий Flowseal, он уже на zapret2 (winws2, --lua-desync), как в fs2.sh ZM.
@@ -64,7 +66,7 @@ export function paths(p) {
         blobdir:o.blobdir ?? '/tmp/steer-ui-zapret2-blobs',nfq_proc:o.nfq_proc ?? '/proc/net/netfilter/nfnetlink_queue',
         ports:o.ports ?? '30000-31999',qnum:o.qnum ?? 3270,
         suite:o.suite ?? SUITE,zm:o.zm ?? ZM_RAW,fs_tree:o.fs_tree ?? FS_TREE,fs_raw:o.fs_raw ?? FS_RAW,
-        api:o.api ?? API,dl:o.dl ?? DL,seconds:o.seconds ?? 14400,wait:o.wait ?? 15,settle:o.settle ?? 2000,ready:o.ready ?? 300,
+        api:o.api ?? API,dl:o.dl ?? DL,pages:o.pages ?? PAGES,seconds:o.seconds ?? 14400,wait:o.wait ?? 15,settle:o.settle ?? 2000,ready:o.ready ?? 300,
         ops:o.ops ?? {}};
 };
 function proc_comm(pid) { return trim(fs.readfile('/proc/'+pid+'/comm',64) ?? ''); }
@@ -80,7 +82,7 @@ function ops(p,z) {
         service:o.service ?? (act=>p.command([z.init,act],act=='status' ? 10 : 90,act!='status')),
         check:o.check ?? ((list,out,stop,n,ports)=>p.command([z.check,list,out,stop,ports ?? ''],int((n+7)/8)*9+15,true)),
         sleep:o.sleep ?? (ms=>sleep(ms)),
-        download:o.download ?? ((url,file,seconds)=>p.download(url,file,seconds)),
+        download:o.download ?? ((url,file,seconds,page)=>p.download(url,file,seconds,page)),
         spawn:o.spawn ?? (args=>system(['/bin/sh','-c','secs=$1; shift; ( umask 077; exec /usr/bin/timeout -k 5 "$secs" "$@" ) </dev/null >/dev/null 2>&1 &',
             'steer-ui-zapret2',''+z.seconds,z.worker,...args])===0),
         // Таблица nftables теста: одна транзакция nft -f, атомарная замена.
@@ -1146,13 +1148,32 @@ function run_install(p,z,o,js) {
     if (!private_dir(p,dir)) return fail('io','Недоступен каталог задания.');
     for (let f in fs.lsdir(dir) ?? []) fs.unlink(dir+'/'+f);
     step('release','Ищем последний выпуск zapret2 на GitHub ('+REPO+')…');
-    if (!o.download(z.api,dir+'/release.json',30)) return fail('download','GitHub не ответил. Проверьте интернет на роутере.');
-    const info=json_file(dir+'/release.json',4194304), tag=info?.tag_name;
-    if (type(tag)!='string' || !match(tag,/^v[0-9][0-9A-Za-z.+-]{0,40}$/)) return fail('release','Не удалось прочитать номер выпуска zapret2.');
-    const pick=pick_asset(map(info.assets ?? [],x=>x?.name),tag,a,rel,apk);
+    const tag_ok=t=>type(t)=='string' && !!match(t,/^v[0-9][0-9A-Za-z.+-]{0,40}$/);
+    let tag=null, names=[], api=false;
+    if (o.download(z.api,dir+'/release.json',30)) {
+        const info=json_file(dir+'/release.json',4194304);
+        api=true; tag=info?.tag_name; names=map(info?.assets ?? [],x=>x?.name);
+    }
+    if (!tag_ok(tag)) {
+        // Как _z2_gh_tag/_z2_gh_files в ZM: тег — из страницы последнего выпуска, файлы — из её списка сборок.
+        step('release','API GitHub '+(api ? 'ответил непонятно' : 'не ответил')+' — читаем страницу выпусков…');
+        tag=null; names=[];
+        if (o.download(z.pages+'latest',dir+'/latest.html',30,true))
+            tag=match(fs.readfile(dir+'/latest.html',4194304) ?? '',/\/releases\/tag\/(v[0-9][0-9A-Za-z.+-]{0,40})["\/?#]/)?.[1];
+        if (tag_ok(tag) && o.download(z.pages+'expanded_assets/'+tag,dir+'/assets.html',30,true))
+            for (let m in match(fs.readfile(dir+'/assets.html',4194304) ?? '',/releases\/download\/[^"\/]+\/([^"\/]+\.zip)"/g) ?? [])
+                if (index(names,m[1])<0) push(names,m[1]);
+        if (!tag_ok(tag)) return fail('download','GitHub не ответил ни через API, ни страницей выпусков. Проверьте интернет на роутере.');
+    }
+    const pick=pick_asset(names,tag,a,rel,apk);
     if (!pick) return fail('unavailable','В выпуске '+tag+' нет сборки для '+a+(rel ? ' под OpenWrt '+rel : '')+'.');
     step('download','Скачиваем '+pick.file+'…');
-    if (!o.download(z.dl+tag+'/'+pick.file,dir+'/pkg.zip',120)) return fail('download','Архив zapret2 не скачался.');
+    let got=false;
+    for (let i=0;i<3 && !got;i++) {
+        if (i) step('download','Архив не докачался — попытка '+(i+1)+' из 3…');
+        got=o.download(z.dl+tag+'/'+pick.file,dir+'/pkg.zip',120);
+    }
+    if (!got) return fail('download','Архив zapret2 не скачался.');
     let uz=unzip_bin(z);
     if (!uz) {
         // unzip ставится сам. Первая попытка — по готовому индексу (opkg без него не может), при неудаче

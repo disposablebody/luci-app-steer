@@ -131,7 +131,7 @@ export function adapter(opts) {
     const html=path=>!!match(fs.readfile(path,512) ?? '',/^[[:space:]]*<(!doctype|html|head|body)[[:space:]>]/i);
     // Код ответа последней загрузки через curl (0 — неизвестен): по 404 первоисточника зеркала не обходятся.
     let lastHttp=0;
-    function fetch_once(url,tmp,seconds) {
+    function fetch_once(url,tmp,seconds,page) {
         const bin=downloader();
         lastHttp=0;
         if (!bin) return false;
@@ -145,7 +145,7 @@ export function adapter(opts) {
         const r=run(argv,null,seconds+1,16385,bin==curl ? 'stdout' : 'discard');
         if (bin==curl) lastHttp=int(substr(trim(r.text ?? ''),-3)) || 0;
         const st=fs.lstat(tmp);
-        if (r.code===0 && st?.type=='file' && st.size>0 && st.size<=8*MiB && !html(tmp)) return true;
+        if (r.code===0 && st?.type=='file' && st.size>0 && st.size<=8*MiB && (page || !html(tmp))) return true;
         fs.unlink(tmp);
         return false;
     }
@@ -158,9 +158,10 @@ export function adapter(opts) {
     // Сработавший путь (''=напрямую или зеркало) идёт первым до конца вызова: душёный GitHub иначе
     // съедал бы срок каждого файла заново. Первая попытка получает половину срока.
     let ghLast=null;
-    function download(url,tmp,seconds) {
+    // page=true: ждём страницу HTML (список выпусков), а не файл — проверка на HTML не нужна.
+    function download(url,tmp,seconds,page) {
         if (!https(url) || type(seconds)!='int' || seconds<1) return false;
-        if (!length(ghMirrors) || !match(url,GH)) return fetch_once(url,tmp,seconds);
+        if (!length(ghMirrors) || !match(url,GH)) return fetch_once(url,tmp,seconds,page);
         let ways=['',...ghMirrors];
         if (ghLast!==null) ways=[ghLast,...filter(ways,w=>w!==ghLast)];
         const t0=time();
@@ -168,7 +169,7 @@ export function adapter(opts) {
             const left=seconds-(time()-t0);
             if (left<2) break;
             const rest=length(ways)-i;
-            if (fetch_once(ways[i]+url,tmp,i==0 ? max(5,int(left/2)) : max(3,int(left/rest)))) { ghLast=ways[i]; return true; }
+            if (fetch_once(ways[i]+url,tmp,i==0 ? max(5,int(left/2)) : max(3,int(left/rest)),page)) { ghLast=ways[i]; return true; }
             // GitHub сам сказал «нет такого файла» — зеркала его тоже не найдут.
             if (ways[i]==='' && (lastHttp==404 || lastHttp==410)) break;
         }

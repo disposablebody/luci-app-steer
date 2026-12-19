@@ -278,6 +278,16 @@ assert(s.progress.code=='unzip' && index(s.progress.message,'no space left')>=0,
 put(f+'/bin/unzip',UZ); fs.chmod(f+'/bin/unzip',448);
 put(f+'/bin/opkg',`#!/bin/sh\necho "$*" >> ${f}/opkg.log\ncase "$1" in install) printf '#!/bin/sh\\n' > ${f}/bin/zapret2; chmod +x ${f}/bin/zapret2; cp ${f}/conf.orig ${f}/config/zapret2;; esac\n`); fs.chmod(f+'/bin/opkg',448);
 assert(worker('install') && m.zapret2_status().installed);
+// API GitHub молчит: тег берётся со страницы последнего выпуска, сборки — из её списка (как в ZM).
+fs.unlink(f+'/bin/zapret2'); delete downloads[z2.paths(p).api];
+downloads[z2.paths(p).pages+'latest']='<a href="/alex0310/zapret2-openwrt/releases/tag/v1.0.9-r1">v1.0.9-r1</a>';
+downloads[z2.paths(p).pages+'expanded_assets/v1.0.9-r1']=join('',map(assets,n=>'<a href="/alex0310/zapret2-openwrt/releases/download/v1.0.9-r1/'+n+'" rel="nofollow">'));
+assert(worker('install'));
+s=m.zapret2_status(); assert(s.installed && s.progress.state=='done' && index(join('\n',s.progress.log),'страницу выпусков')>=0,s.progress);
+delete downloads[z2.paths(p).pages+'latest']; fs.unlink(f+'/bin/zapret2');
+assert(!worker('install') && m.zapret2_status().progress.code=='download');
+downloads[z2.paths(p).api]=sprintf('%J',{tag_name:'v1.0.9-r1',assets:map(assets,name=>({name}))});
+assert(worker('install') && m.zapret2_status().installed);
 // Выпуск без подходящей сборки: понятный отказ, ничего не ставится.
 fs.unlink(f+'/bin/zapret2'); fs.writefile(f+'/release',"DISTRIB_ARCH='mips_24kc'\nDISTRIB_RELEASE='24.10.4'\n");
 assert(!worker('install') && m.zapret2_status().progress.code=='unavailable');
