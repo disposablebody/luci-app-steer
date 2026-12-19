@@ -385,11 +385,13 @@ export function adapter(opts) {
             if (help.code===2) return download(url,tmp,seconds) ? {nodes:null} : null;
             if (help.code!==0 || seconds<1) return null;
             const r=run([cli,'sub-fetch',url,'--out',tmp,'--info',tmp+'.info'],null,seconds,false,'stdout',true);
+            // timeout(1) завершает с 124 (137 после -k): это «не ответила вовремя», а не отказ панели.
             // A timeout can kill the plugin before it removes its private scratch files.
             for (let ext in ['.tmp','.tmp.gz','.hdr','.json.tmp','.json.tmp.gz','.json.hdr','.info','.info.tmp']) fs.unlink(tmp+ext);
             const v=decode(r.text), st=fs.lstat(tmp);
             if (r.code===1 && v?.ok===false && type(v.skipped)=='int' && v.skipped>0)
                 return {rejected:v.skipped,why:v.error};
+            if (r.code===124 || r.code===137) { fs.unlink(tmp); return {fail:'timeout'}; }
             if (r.code!==0 || v?.ok!==true || st?.type!='file' || !st.size || st.size>64*MiB) return null;
             const counts={nodes:type(v.usable)=='int' && v.usable>=0 ? v.usable : null};
             for (let k in ['skipped','foreign']) if (type(v[k])=='int' && v[k]>=0) counts[k]=v[k];

@@ -7,6 +7,8 @@ import {skip_reason} from 'steer_ui.read';
 const file='ui-subs.json', intervals=[0,21600,43200,86400];
 const messages={updated:'Подписка обновлена.', unchanged:'Файл не изменился.',
     download:'Не удалось скачать подписку.', io:'Не удалось сохранить подписку.',
+    timeout:'Панель подписки не ответила вовремя — попробуйте позже.',
+    shrink:'Подписка вернула меньше половины прежних узлов, часть не разобрана — оставлена прежняя. Обновите вручную, чтобы принять новую.',
     reload:'Ядро не подтвердило перечитку подписки.'};
 function is_sub(path) { return safe_rel(path) && index(path,'sub/')===0; }
 export function sub_refs(spec) {
@@ -101,7 +103,12 @@ export function refresh(p,spec,request,rev) {
         try {
             f=tx.stage(path); const result=p.subDownload(r.url,f.tmp,40);
             rejected=rejection(result);
-            if (!result || rejected) die('download');
+            if (result?.fail=='timeout') die('timeout');
+            if (!result || result.fail || rejected) die('download');
+            // Провайдер вдруг отдал меньше половины узлов и часть не
+            // разобрана — по расписанию такую подписку не ставим. Ручное обновление принимает её.
+            const lost=(result.skipped ?? 0)+(result.foreign ?? 0);
+            if (request==null && type(r.nodes)=='int' && r.nodes>=3 && type(result.nodes)=='int' && result.nodes*2<=r.nodes && lost>0) die('shrink');
             const before=f.old ? p.sha(f.old) : null, after=p.sha(f.tmp);
             if (!after || (f.old && !before)) die('io');
             if (before!==after) push(changed,{file:f,previous:{...r}});
@@ -110,7 +117,7 @@ export function refresh(p,spec,request,rev) {
             db[path]={...r,...counts(result)}; stamp(db[path],before===after ? 'unchanged' : 'updated');
         } catch (e) {
             if (f) fs.unlink(f.tmp);
-            const code=e.message=='download' ? 'download' : 'io'; stamp(r,code); failure=rejected ?? fail(code,messages[code]);
+            const code=index(['download','timeout','shrink'],e.message)>=0 ? e.message : 'io'; stamp(r,code); failure=rejected ?? fail(code,messages[code]);
             if (rejected) { r.rejected=rejected.rejected; r.reason=rejected.reason; }
         }
     }

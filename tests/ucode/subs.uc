@@ -50,6 +50,12 @@ assert(m.sub_set({path:one,every:21600}).ok); due(); save(base+'/bad-second','1'
 const reloads=hits('reloads'); r=clean(scheduled(p));
 assert(!r.ok && item(one).ok && !item(two).ok && content(one)=='partial' && content(two)=='third' && hits('reloads')==reloads+1);
 fs.unlink(base+'/bad-second'); assert(m.sub_set({path:one,every:0}).ok);
+// Панель вдруг отдала меньше половины узлов, часть не разобрана: по расписанию — прежняя, вручную — новая.
+save(base+'/usable','1'); save(base+'/body','shrunk'); due(); r=clean(scheduled(p));
+assert(!r.ok && r.code=='shrink' && item(two).code=='shrink' && item(two).nodes===3 && content(two)=='third',[r,item(two)]);
+r=clean(m.sub_refresh({path:two})); assert(r.ok && r.changed==1 && content(two)=='shrunk' && item(two).nodes===1,r); fs.unlink(base+'/usable');
+// Панель не ответила вовремя: своя причина, а не «не удалось скачать».
+save(base+'/timeout-sub','1'); r=clean(m.sub_refresh({path:two})); assert(r.code=='timeout' && item(two).code=='timeout' && content(two)=='shrunk',r); fs.unlink(base+'/timeout-sub');
 assert(apply([files[0]]).ok && item(one).every==0); assert(apply([{path:one,url:url+'new'}]).ok && item(one).every==86400);
 // Old core: fallback has no usable count, still atomic and content-gated.
 fs.unlink(base+'/has-sub-fetch'); assert(m.sub_refresh({path:one}).changed==1 && item(one).nodes===null && content(one)=='SRSfixture');
