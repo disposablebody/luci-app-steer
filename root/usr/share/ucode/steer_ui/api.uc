@@ -140,10 +140,27 @@ function warp(p,cmd,args) {
     return {ok:true,reply};
 }
 // The cron worker shares apply's nonblocking flock, plugin-job and mode checks.
+// Списки каталога обновляются сами раз в сутки (после неудачи — через 3 ч), если каталог хоть раз
+// скачивался: раньше их обновляла только кнопка, и списки на роутере старели без предела.
+const LISTS_AUTO='/ui-lists-auto.json';
+function lists_due(p) {
+    if (!fs.lstat(p.base+'/lists/lists.json')) return false;
+    const last=decode(local_text(p.base+LISTS_AUTO,4096));
+    if (type(last?.at)!='int') return true;
+    return time()-last.at>=(last.ok ? 86400 : 3*3600) || last.at>time();
+}
 export function scheduled(p) {
-    if (!fs.lstat(p.base+'/ui-subs.json')) return {ok:true,changed:0};
+    const subs=!!fs.lstat(p.base+'/ui-subs.json'), lists=lists_due(p);
+    if (!subs && !lists) return {ok:true,changed:0};
     return locked(p,()=>{
-        const s=source(p); return mode(p,s)[0]=='write' ? refresh(p,s.spec,null,s.rev) : error('readonly');
+        const s=source(p);
+        if (mode(p,s)[0]!='write') return error('readonly');
+        const r=subs ? refresh(p,s.spec,null,s.rev) : {ok:true,changed:0};
+        if (lists) {
+            const l=fetch_lists(p,subs ? (source(p).spec ?? s.spec) : s.spec);
+            put(p.base+LISTS_AUTO,sprintf('%J\n',{at:time(),ok:!!l.ok && !length(l.failed ?? [])}));
+        }
+        return r;
     });
 };
 export function api(p) {

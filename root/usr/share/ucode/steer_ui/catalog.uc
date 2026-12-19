@@ -94,5 +94,13 @@ export function fetch_lists(p,spec) {
             }
         }
     } catch (_) { result=fail('io','Не удалось сохранить каталог.'); }
-    tx.clean(); return result.ok ? result : {...result,updated,failed:['lists.json']};
+    tx.clean();
+    if (!result.ok) return {...result,updated,failed:['lists.json']};
+    // Ядро перечитывает файлы списков только при reload: без него обновлённые списки лежали на диске,
+    // а правила работали по старым до следующего сохранения.
+    if (updated) {
+        const v=p.ctl('reload');
+        if (type(v?.code)!='int' || v.code!==0 || v.error) result.warn='Списки обновлены, но Steer не перечитал их — нажмите «Сохранить» или перезапустите Steer.';
+    }
+    return result;
 };

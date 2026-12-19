@@ -2,6 +2,7 @@
 import * as fs from 'fs';
 import {methods as m,p,base,save,spec,manifest} from './fixture.uc';
 import {opkg_state,bootstrap_mode} from 'steer_ui.read';
+import {scheduled} from 'steer_ui.api';
 const db='Package: libc\nStatus: install ok installed\n';
 assert(opkg_state(db)===false && opkg_state(db+'\nPackage: x\nProvides: splify2\nStatus: install ok installed\n')===true && opkg_state('')===null);
 // Демон работает, а спеки нет: свежая установка — панель сразу пишет первую спеку.
@@ -16,8 +17,18 @@ for (let t in ['example.org','xn--e1afmkfd.xn--p1ai','2001:db8::1','192.0.2.3'])
 p.idn=t=>'xn--e1afmkfd.xn--p1ai'; assert(m.explain({target:'пример.рф'}).text=='route xn--e1afmkfd.xn--p1ai');
 for (let t in ['-evil','bad..name','999.0.0.0','bad;sh','ok\n', 'bad::h']) assert(!m.explain({target:t}).ok,t);
 assert(m.dns_log().names[0]=='host.test'); assert(m.catalog().version=='v1'); save(base+'/manifest',sprintf('%J',manifest));
-const f=m.fetch_lists(); assert(f.ok && f.updated==1 && !length(f.failed),f); const e=m.catalog().entries[0]; assert(e.present && e.file=='core/a.srs' && e.category=='video' && e.format=='srs');
-assert(m.fetch_lists().updated===0); save(base+'/manifest','{}'); assert(!m.fetch_lists().ok && m.catalog().version=='v2');
+const reloads=()=>length(match(fs.readfile(base+'/reloads') ?? '',/hit/g) ?? []), r0=reloads();
+const f=m.fetch_lists(); assert(f.ok && f.updated==1 && !length(f.failed),f); assert(reloads()==r0+1,'обновлённые списки — reload ядра'); const e=m.catalog().entries[0]; assert(e.present && e.file=='core/a.srs' && e.category=='video' && e.format=='srs');
+assert(m.fetch_lists().updated===0 && reloads()==r0+1); save(base+'/manifest','{}'); assert(!m.fetch_lists().ok && m.catalog().version=='v2');
+// Каталог скачан — списки обновляются сами раз в сутки; после неудачи (манифест испорчен) — через 3 ч.
+{
+    const stamp=base+'/ui-lists-auto.json', at=()=>json(fs.readfile(stamp));
+    assert(!fs.lstat(stamp) && scheduled(p).ok && at().ok===false && at().at>0,fs.readfile(stamp));
+    const t=at().at; assert(scheduled(p).ok && at().at==t);
+    save(stamp,sprintf('%J',{at:t-4*3600,ok:false})); assert(scheduled(p).ok && at().at>=t);
+    save(stamp,sprintf('%J',{at:t-4*3600,ok:true})); assert(scheduled(p).ok && at().at==t-4*3600);
+    fs.unlink(stamp);
+}
 for (let q in [{cmd:'caps'}, {cmd:'status',args:{out:'cf'}},{cmd:'job',args:{out:'cf',request_id:'1234567890abcdef1234567890abcdef'}}]) assert(m.warp(q).reply.ok,q);
 assert(!m.warp({cmd:'action',args:{out:'cf',action:'unsupported'}}).ok); assert(m.warp({cmd:'action',args:{out:'cf',action:'repair_reset'}}).reply.phase=='queued'); assert(json(fs.readfile(base+'/last-warp')).action=='repair_reset');
 assert(!m.plugin_get({id:'../tgws'}).ok && !m.plugin_get({id:'absent'}).ok);
