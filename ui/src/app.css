@@ -588,6 +588,7 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-svc { border-radius: 10px; }
 .sr .sr-livepick { padding: 12px; border-radius: 12px; }
 .sr .sr-modal { padding: 20px; border-radius: 16px; }
+.sr .sr-modal:focus { outline: none; }
 
 /* 5. Шрифт: Onest — бренд Andromeda. Веса 400/500, 600 — редко; иерархия размером; цифры табличные */
 .sr .sr-page-title { font-size: 28px; font-weight: 500; letter-spacing: 0; line-height: 1.15; }

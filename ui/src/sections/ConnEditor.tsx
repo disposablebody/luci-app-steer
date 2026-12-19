@@ -149,7 +149,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
   const others = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x) && !isGenerated(n))
   const remove = () => {
     const note = removalNote(st.draft, st.live, name)
-    if (!confirm(`Удалить подключение «${name}»?${note}`)) return
+    if (!confirm(`Удалить подключение «${outTitle(name, o)}»?${note}`)) return
     edit((d) => { removeConnection(d, name) }); onBack()
   }
   const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags', 'ipv6', 'prefix', 'tolerance', 'interval', 'silence', 'insecure', 'url', 'idle_timeout', 'default', 'weights', 'obfs', 'stream', 'stream_port'])

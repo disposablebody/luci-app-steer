@@ -238,7 +238,7 @@ function ServerCfg({ name: initial, onClose }: { name: string; onClose: () => vo
   const conns = Object.entries(st.draft?.outputs ?? {}).filter(([n, o]) => isConnection(o) && !isGenerated(n))
   const usedBy = [...(st.draft?.rules ?? []).filter((r) => str(r.dns) === name).map((r) => `правило «${str(r.name)}»`), ...(str((st.draft?.dns as Obj | undefined)?.other) === name ? ['сайты вне правил'] : [])]
   const remove = () => {
-    if (usedBy.length) { alert(`Сервер используют: ${usedBy.join(', ')}.`); return }
+    if (usedBy.length) return
     edit((x) => {
       setMain(x, mainSet(x).servers.filter((s) => s !== name))
       const ups = upsOf(x); delete ups[name]
@@ -271,7 +271,9 @@ function ServerCfg({ name: initial, onClose }: { name: string; onClose: () => vo
         )}
         {usedBy.length > 0 && <p class="sr-small sr-muted">Используется: {usedBy.join(', ')}</p>}
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-          {w ? <Btn sm kind="danger" icon="trash" onClick={remove}>Удалить</Btn> : <span />}
+          {w ? (usedBy.length
+            ? <span class="sr-small sr-muted">Удалить нельзя — сервер используют: {usedBy.join(', ')}</span>
+            : <Btn sm kind="danger" icon="trash" onClick={remove}>Удалить</Btn>) : <span />}
           <Btn kind="primary" onClick={onClose}>Готово</Btn>
         </div>
       </div>

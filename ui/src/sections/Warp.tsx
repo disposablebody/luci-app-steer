@@ -153,7 +153,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
     if (!list.length) {
       if (!confirm('У всех туннелей уже есть ключ. Заменить ключи всем туннелям ключами как в ZM?')) return
       list = all
-    } else if (!confirm(`Получить ключ как в Zapret Manager для туннел${list.length > 1 ? 'ей' : 'я'} ${list.join(', ')}? Ключ берётся у santa-atmo.ru или через реле wgcli.vercel.app напрямую через WAN, без проверки рукопожатия.`)) return
+    } else if (!confirm(`Получить ключ как в Zapret Manager для туннел${list.length > 1 ? 'ей' : 'я'} ${list.join(', ')}? Ключ регистрируется в Cloudflare (напрямую или через реле), запасные пути — santa-atmo.ru и wgcli.vercel.app; запросы идут через WAN, без проверки рукопожатия.`)) return
     const label = 'Ключи как в ZM', lines: string[] = []
     let good = 0
     for (const n of list) {

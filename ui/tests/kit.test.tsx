@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact'
 import { useState } from 'preact/hooks'
 import { afterEach, expect, test } from 'vitest'
-import { CheckedText, ListText } from '../src/ui/kit'
+import { CheckedText, ListText, Modal } from '../src/ui/kit'
 
 afterEach(cleanup)
 
@@ -45,4 +45,28 @@ test('CheckedText saves only valid values and keeps a half-typed one on screen',
   fireEvent.input(el, { target: { value: 'https://a.example/204' } })
   expect(saved).toEqual(['https://a.example/204'])
   expect(el.getAttribute('aria-invalid')).toBeNull()
+})
+
+function Dialog() {
+  const [open, setOpen] = useState(false)
+  return <>
+    <button onClick={() => setOpen(true)}>open</button>
+    {open && <Modal title="Окно" onClose={() => setOpen(false)}><input aria-label="a" /><button>last</button></Modal>}
+  </>
+}
+
+test('Modal is named by its title, keeps Tab inside and returns focus', () => {
+  render(<Dialog />)
+  const opener = screen.getByText('open')
+  opener.focus(); fireEvent.click(opener)
+  const dialog = screen.getByRole('dialog', { name: 'Окно' })
+  expect(document.activeElement).toBe(dialog)
+  screen.getByText('last').focus()
+  fireEvent.keyDown(window, { key: 'Tab' })
+  expect(document.activeElement).toBe(screen.getByLabelText('Закрыть'))
+  fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
+  expect(document.activeElement).toBe(screen.getByText('last'))
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.activeElement).toBe(opener)
 })

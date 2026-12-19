@@ -151,17 +151,36 @@ export function useLeave<T extends HTMLElement>(ms = 360) {
   return ref
 }
 
+let modalSeq = 0
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 export function Modal({ title, onClose, children, wide }: { title: ComponentChildren; onClose: () => void; children: ComponentChildren; wide?: boolean }) {
+  const [id] = useState(() => `sr-modal-${++modalSeq}`)
+  const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { onClose(); return }
+      // Tab не уходит из окна на страницу под ним.
+      if (e.key !== 'Tab' || !box.current) return
+      const f = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
+      if (!f.length) return
+      const first = f[0], last = f[f.length - 1], at = document.activeElement
+      if (e.shiftKey && (at === first || !box.current.contains(at))) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && (at === last || !box.current.contains(at))) { e.preventDefault(); first.focus() }
+    }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [onClose])
+  useEffect(() => {
+    // Фокус — в окно при открытии и обратно на кнопку, которая его открыла, при закрытии.
+    const back = document.activeElement as HTMLElement | null
+    box.current?.focus({ preventScroll: true })
+    return () => { if (back?.isConnected) back.focus() }
+  }, [])
   const root = document.querySelector('.sr') as HTMLElement | null
   const wrap = useLeave<HTMLDivElement>()
   const node = (
     <div class="sr-modal-wrap" ref={wrap} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div class="sr-modal" role="dialog" aria-modal="true" style={wide ? { width: 'min(860px, 100%)' } : undefined}>
-        <div class="sr-modal-head"><span>{title}</span><button type="button" class="sr-icon-btn" aria-label="Закрыть" onClick={onClose}><Icon name="x" size={16} /></button></div>
+      <div class="sr-modal" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} ref={box} style={wide ? { width: 'min(860px, 100%)' } : undefined}>
+        <div class="sr-modal-head"><span id={id}>{title}</span><button type="button" class="sr-icon-btn" aria-label="Закрыть" onClick={onClose}><Icon name="x" size={16} /></button></div>
         {children}
       </div>
     </div>

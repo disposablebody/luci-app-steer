@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { equal } from '../diff'
-import { catalogServices, coreAtLeast, countryName, listNameFor, listObjFor, str } from '../model'
+import { catalogServices, coreAtLeast, countryName, listNameFor, listObjFor, outTitle, str } from '../model'
 import { flagOf } from '../nodes'
 import { hasMethod, rpc, RpcError, type Obj, type XsNode, type XsRate, type XsStatus, type XsSub } from '../rpc'
 import { addFile, apply, beginImport, cancelImport, canWrite, changes, edit, finishImport, load, setFlash, useStore } from '../store'
@@ -304,7 +304,7 @@ function XsSubBlock({ name, o }: { name: string; o: Obj }) {
   }
   const again = async () => {
     if (!st.state || changes() > 0) return
-    if (!confirm('Зарегистрировать роутер в подписке заново? Прежнее устройство будет отозвано, соединение через «' + name + '» ненадолго прервётся.')) return
+    if (!confirm('Зарегистрировать роутер в подписке заново? Прежнее устройство будет отозвано, соединение через «' + outTitle(name, o) + '» ненадолго прервётся.')) return
     setBusy('reenroll'); setError('')
     try {
       const r = await rpc.xsSubReenroll(name, st.state.rev)
@@ -378,7 +378,7 @@ function XsLive({ name, o }: { name: string; o: Obj }) {
   const action = async (what: 'select' | 'probe' | 'rebuild') => {
     if (busy || !w || !st.state) return
     if (what !== 'probe' && changes()) return
-    if (!livePath && what === 'rebuild' && !confirm(`Перезапустить выход «${name}»? Соединения через него ненадолго прервутся. Панель изменит запись пути к тому же файлу профиля.`)) return
+    if (!livePath && what === 'rebuild' && !confirm(`Перезапустить выход «${outTitle(name, o)}»? Соединения через него ненадолго прервутся. Панель изменит запись пути к тому же файлу профиля.`)) return
     setBusy(what); setError(''); setProbes([])
     try {
       if (what === 'probe') setProbes((await rpc.xsProbe(name)).results)
