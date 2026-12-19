@@ -110,3 +110,14 @@ const rows=map(filter(split(fs.readfile(jf),'\n'),length),json);
 assert(length(filter(rows,r=>r.m=='steer-ui.dns_log' && r.ok===false && r.dev=='d1'))==1 && index(fs.readfile(jf),'NEVER')<0);
 assert(view_state({ok:true,spec:{subs:{a:'NEVER'}},token:'NEVER'}).spec.subs===null);
 print('remote: ok\n');
+
+// Кнопка «Я дома»: ссылка на мобильную панель по адресу роутера в LAN, мусор не проходит.
+p.lanAddr=()=>'192.168.1.1';
+assert(m.home_url().url==='http://192.168.1.1/mobile/');
+for (let bad in [null,'','fe80::1','1.2.3','300.1.1.1','1.2.3.4/24','a.b.c.d'])
+    { p.lanAddr=()=>bad; assert(m.home_url().ok && m.home_url().url===null, 'home_url: '+bad); }
+// Метод доступен обеим ролям удалённого устройства, но управление удалённым доступом — нет.
+for (let f in ['steer-remote-view','steer-remote-full','luci-app-steer']) {
+    const acl=json(fs.readfile('root/usr/share/rpcd/acl.d/'+f+'.json'));
+    assert(index(acl[f].read.ubus['steer-ui'],'home_url')>=0, f+': home_url');
+}

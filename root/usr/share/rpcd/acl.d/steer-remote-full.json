@@ -5,6 +5,7 @@
       "ubus": {
         "steer-ui": [
           "state",
+          "home_url",
           "takeover_scan",
           "zm_migrate_scan",
           "zm_migrate_preview",

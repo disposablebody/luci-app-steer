@@ -114,6 +114,7 @@ export default function App() {
             <a class="sr-nav-item" href="https://t.me/ssplify" target="_blank" rel="noopener noreferrer"><Icon name="chat" size={18} />Чат в Telegram</a>
             <a class="sr-nav-item" href="https://pay.cloudtips.ru/p/fb925110" target="_blank" rel="noopener noreferrer"><Icon name="heart" size={18} />Поддержать проект</a>
             {pwa && <button type="button" class="sr-nav-item" onClick={() => { setDrawer(false); window.dispatchEvent(new Event('steer:check-updates')) }}><Icon name="refresh" size={18} />Проверить обновления</button>}
+            {pwa?.home && <a class="sr-nav-item" href={pwa.home}><Icon name="arrow" size={18} />Я дома — открыть панель роутера</a>}
             {pwa && <button type="button" class="sr-nav-item" onClick={pwa.logout}><Icon name="power" size={18} />Выйти</button>}
           </div>
           {/* Версия ядра уже в шапке рядом с логотипом. Здесь только лампа состояния. */}

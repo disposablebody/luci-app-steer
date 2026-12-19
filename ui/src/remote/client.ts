@@ -34,6 +34,8 @@ export function parseCode(text: string): Pairing | null {
 export interface Device {
   host: string; chan: string; rpub: string; key: StaticKey
   dev: string; role: string; exp: number; name: string; label: string
+  /** Панель роутера в домашней сети (http://<адрес>/mobile/): переход по кнопке «Я дома». */
+  home?: string
 }
 
 type Ws = { binaryType: string; send(b: Uint8Array): void; close(): void; onopen: unknown; onmessage: unknown; onclose: unknown; onerror: unknown }
@@ -136,6 +138,9 @@ export class Link {
     if (err) { w.reject(new RemoteError(Number(err.code ?? -1), String(err.message ?? 'Ошибка'))); return }
     w.resolve(m.result)
   }
+
+  /** Есть вызовы без ответа: соединение рано закрывать на паузу. */
+  get busy(): boolean { return this.pending.size > 0 }
 
   finish(reason: string) {
     if (this.closed) return

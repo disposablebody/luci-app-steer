@@ -41,11 +41,73 @@ function deviceName(): string {
   return 'Устройство'
 }
 
+const HOME = /^http:\/\/(\d{1,3}\.){3}\d{1,3}\/mobile\/$/
+
+/** Запомнить адрес панели роутера дома: он понадобится, когда путь через ноду недоступен. */
+export async function remember(d: Device, br: Bridge, save: (d: Device) => Promise<unknown> = devices.put): Promise<void> {
+  const r = await br.home_url?.().catch(() => null) as { url?: unknown } | null
+  const url = typeof r?.url === 'string' && HOME.test(r.url) ? r.url : undefined
+  if (url === d.home || r == null) return
+  d.home = url
+  await save(d).catch(() => {})
+}
+
+/** Пауза без действий: соединение через ретранслятор держит функцию Vercel, без нужды его не держим. */
+export const IDLE_MS = 90_000, HIDDEN_MS = 15_000
+
+/** Пауза соединения: после IDLE_MS без касаний или HIDDEN_MS в фоне новые вызовы ждут, а соединение
+ * закрывается, когда отвечены все начатые. Первое касание или возврат на экран — снова на связи. */
+export function idler(onPause: (paused: boolean) => void, now = () => Date.now()) {
+  let last = now(), hiddenAt = 0, paused = false
+  let wake: (() => void)[] = []
+  const active = () => {
+    last = now()
+    if (!paused) return
+    paused = false; onPause(false)
+    const w = wake; wake = []; for (const f of w) f()
+  }
+  const vis = () => { if (document.hidden) hiddenAt = now(); else active() }
+  const evs = ['pointerdown', 'keydown', 'touchstart', 'wheel'] as const
+  for (const e of evs) window.addEventListener(e, active, { capture: true, passive: true })
+  document.addEventListener('visibilitychange', vis)
+  return {
+    get paused() { return paused },
+    /** Проверка раз в несколько секунд: true — пора на паузу. */
+    tick(): boolean {
+      if (!paused && (document.hidden ? now() - hiddenAt > HIDDEN_MS : now() - last > IDLE_MS)) { paused = true; onPause(true) }
+      return paused
+    },
+    resumed: () => paused ? new Promise<void>((r) => wake.push(r)) : Promise.resolve(),
+    active,
+    stop() {
+      for (const e of evs) window.removeEventListener(e, active, { capture: true })
+      document.removeEventListener('visibilitychange', vis)
+    },
+  }
+}
+
+function pauseNote(paused: boolean) {
+  let el = document.querySelector<HTMLElement>('.sr-m-pause')
+  if (!el) {
+    el = document.createElement('div')
+    el.className = 'sr-m-pause'
+    el.setAttribute('role', 'status')
+    el.textContent = 'Пауза: коснитесь экрана, чтобы обновить'
+    document.body.appendChild(el)
+  }
+  el.hidden = !paused
+}
+
 /** Одно соединение на устройство, переподключение при следующем вызове. */
 function holder(d: Device, onRevoked: () => void) {
   let cur: Link | null = null, wait: Promise<Link> | null = null
-  const get = (): Promise<Link> => {
-    if (cur && !cur.closed) return Promise.resolve(cur)
+  const idle = idler(pauseNote)
+  const timer = window.setInterval(() => {
+    if (idle.tick() && cur && !cur.closed && !cur.busy) cur.finish('Пауза')
+  }, 5000)
+  const get = async (): Promise<Link> => {
+    if (idle.paused) await idle.resumed()
+    if (cur && !cur.closed) return cur
     wait ??= connect(d).then((l) => {
       cur = l; wait = null
       l.onEvent = (e) => { if (e.ev === 'revoked') onRevoked() }
@@ -53,11 +115,12 @@ function holder(d: Device, onRevoked: () => void) {
     }, (e) => { wait = null; throw e })
     return wait
   }
-  return { get, close: () => cur?.finish('Выход') }
+  return { get, close: () => { window.clearInterval(timer); idle.stop(); pauseNote(false); cur?.finish('Выход') } }
 }
 
 export function remote(node: HTMLElement, mount: Mount) {
   let dispose: (() => void) | null = null
+  let held: { close: () => void } | null = null
   const clear = (keepSplash = false) => {
     dispose?.(); dispose = null
     for (const c of Array.from(node.children)) if (!(keepSplash && c.classList.contains('sr-splash'))) c.remove()
@@ -74,16 +137,20 @@ export function remote(node: HTMLElement, mount: Mount) {
   const forget = async (d: Device, note: string) => { await devices.remove(d.dev).catch(() => {}); void show(note) }
   const open = async (d: Device) => {
     clear(true)
+    held?.close()
     const h = holder(d, () => void forget(d, 'Доступ этого устройства отозван на роутере.'))
+    held = h
     try { await h.get() } catch (e) {
       if (e instanceof RemoteError && e.code === -2) return forget(d, 'Роутер больше не знает это устройство. Добавьте его заново.')
       return page(<Offline d={d} why={e instanceof Error ? e.message : String(e)} retry={() => void open(d)} />)
     }
     let gone = false
-    dispose = mount(node, bridge(h.get, () => { if (!gone) { gone = true; void forget(d, 'Роутер отказал в доступе. Добавьте устройство заново.') } }), {
+    const br = bridge(h.get, () => { if (!gone) { gone = true; void forget(d, 'Роутер отказал в доступе. Добавьте устройство заново.') } })
+    dispose = mount(node, br, {
       remote: true,
-      pwa: { logout: () => { gone = true; h.close(); void forget(d, 'Устройство отвязано на этом телефоне. На роутере его стоит отозвать.') } },
+      pwa: { home: d.home, logout: () => { gone = true; h.close(); void forget(d, 'Устройство отвязано на этом телефоне. На роутере его стоит отозвать.') } },
     })
+    void remember(d, br)
   }
   const request = (code: Pairing) => page(<Request code={code} done={(d) => void open(d)} fail={(m) => void show(m)} />)
   const show = async (note?: string) => {
@@ -256,6 +323,8 @@ function Offline({ d, why, retry }: { d: Device; why: string; retry: () => void 
     <Shell sub={`${d.label || 'Роутер'} сейчас недоступен`}>
       <p class="sr-m-err" role="alert">{why}</p>
       <button type="button" class="sr-btn primary sr-m-wide" onClick={retry}>Повторить</button>
+      {d.home && <a class="sr-btn sr-m-wide" href={d.home}>Я дома — открыть панель роутера</a>}
+      {d.home && <p class="sr-small sr-muted">Дома панель открывается напрямую, без ноды. Войдите паролем роутера.</p>}
     </Shell>
   )
 }

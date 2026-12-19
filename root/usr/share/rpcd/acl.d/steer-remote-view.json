@@ -5,6 +5,7 @@
       "ubus": {
         "steer-ui": [
           "state",
+          "home_url",
           "live",
           "diag",
           "explain",

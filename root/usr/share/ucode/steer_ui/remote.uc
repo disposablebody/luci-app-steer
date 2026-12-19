@@ -179,3 +179,12 @@ export function journal(p,a) {
     }
     return {ok:true,rows:slice(rows,max(0,length(rows)-limit))};
 };
+
+// Ссылка на мобильную панель роутера в домашней сети: приложение удалённого доступа (https) не может
+// само ходить к роутеру по http, но может перейти на его страницу. Имя без remote_ — его пропускает
+// и сессия удалённого устройства.
+export function home_url(p) {
+    const a=p.lanAddr ? p.lanAddr() : null;
+    const ok=type(a)=='string' && match(a,/^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$/);
+    return {ok:true,url:ok ? 'http://'+a+'/mobile/' : null};
+};

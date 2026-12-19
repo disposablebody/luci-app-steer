@@ -243,6 +243,8 @@ export function adapter(opts) {
             const r=run([cli,'xsteer-remote-key',opts?.remoteDir ?? base+'/remote'],null,6,false,'stdout',true), k=trim(r.text ?? '');
             return r.code===0 && match(k,/^[A-Za-z0-9_-]{43}$/) ? k : null;
         },
+        // Адрес роутера в домашней сети — для кнопки «Я дома» в приложении удалённого доступа.
+        lanAddr:opts?.lanAddr ?? (()=>bus('network.interface.lan','status')?.['ipv4-address']?.[0]?.address ?? null),
         remoteService:act=>run([opts?.remoteInit ?? '/etc/init.d/steer-remote',act],null,20).code,
         exec:args=>run([cli,...args]), engine:act=>run([init,act],null,30).code,
         objects:()=>bus(), devices:()=>{
