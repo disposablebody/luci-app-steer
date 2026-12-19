@@ -13,11 +13,14 @@ case "$cmd:$*" in
  apk:'add --allow-untrusted '*|opkg:'install '*) test ! -f "$FIX/reject";;
  curl:*)
    for url do :; done
-   case "$url" in https://github.com/Slava-Shchipunov/awg-openwrt/releases/download/v*) ;; *) exit 91;; esac
+   case "$url" in https://github.com/2Grey/awg-openwrt/releases/download/v*|https://github.com/Slava-Shchipunov/awg-openwrt/releases/download/v*) ;; *) exit 91;; esac
+   # no-2grey: первого источника нет; no-luci: пакетов LuCI нет ни в одном.
+   gone=0; case "$url" in */2Grey/*) test ! -e "$FIX/no-2grey" || gone=1;; esac
+   case "$url" in */luci-*) test ! -e "$FIX/no-luci" || gone=1;; esac
    case " $* " in *' --proto =https --proto-redir =https '*) ;; *) exit 92;; esac
    case "$*" in
-     *' -w %{http_code} '*) cat "$FIX/http"; test ! -e "$FIX/offline";;
-     *' --max-filesize 8388608 '*) while [ "$1" != -o ]; do shift; done; printf 'fake' > "$2"; test ! -e "$FIX/no-download";;
+     *' -w %{http_code} '*) if [ $gone = 1 ]; then echo 404; else cat "$FIX/http"; fi; test ! -e "$FIX/offline";;
+     *' --max-filesize 8388608 '*) test $gone = 0; while [ "$1" != -o ]; do shift; done; printf 'fake' > "$2"; test ! -e "$FIX/no-download";;
      *) exit 93;;
    esac;;
  modprobe:amneziawg) if [ ! -e "$FIX/no-module" ]; then mkdir -p "$FIX/module"; fi;;

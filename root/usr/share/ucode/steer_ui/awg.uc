@@ -4,8 +4,15 @@ import {decode,fail,local_text} from 'steer_ui.platform';
 import {private_dir,trusted_dir} from 'steer_ui.plugin_catalog';
 import {last_job,start_awg_job} from 'steer_ui.plugin_jobs';
 
-const repo='https://github.com/Slava-Shchipunov/awg-openwrt/releases/download/v';
-const kmod='kmod-amneziawg', tools='amneziawg-tools', luci='luci-proto-amneziawg';
+// Источники сборок по порядку, как в Zapret Manager: 2Grey свежее, Slava-Shchipunov — запасной.
+const repos=['https://github.com/2Grey/awg-openwrt/releases/download/v','https://github.com/Slava-Shchipunov/awg-openwrt/releases/download/v'];
+const kmod='kmod-amneziawg', tools='amneziawg-tools';
+// LuCI-пакет переименован в 24.10.3 и 23.05.6: раньше он назывался luci-app-amneziawg.
+function luci_name(version) {
+    const v=map(split(version ?? '','.'),x=>int(x));
+    const proto=v[0]>24 || (v[0]==24 && (v[1]>10 || (v[1]==10 && v[2]>=3))) || (v[0]==23 && v[1]==5 && v[2]>=6);
+    return proto ? 'luci-proto-amneziawg' : 'luci-app-amneziawg';
+}
 const noDownloader='Не найден HTTPS-загрузчик: установите uclient-fetch, wget или curl.';
 function component(v) {
     return type(v)=='string' && length(v)>0 && length(v)<=96 && index(v,chr(0))<0 && !match(v,/[^A-Za-z0-9_-]/);
@@ -40,7 +47,7 @@ function plan(p) {
     const ext=apk ? 'apk' : 'ipk';
     return {board,apk,manager,ext,reason,suffix:reason ? null : '_v'+version+'_'+arch+'_'+join('_',parts)+'.'+ext};
 }
-function url(c,pkg) { return repo+c.board.version+'/'+pkg+c.suffix; }
+function url(c,pkg,repo) { return (repo ?? repos[0])+c.board.version+'/'+pkg+c.suffix; }
 function installed(p,c,pkg) {
     if (!c.manager) return false;
     const r=p.command(c.apk ? [c.manager,'--no-network','--repositories-file','/dev/null','info','--installed',pkg] : [c.manager,'status',pkg]);
@@ -53,15 +60,20 @@ function availability(p,c) {
     const file=dir+'/awg-availability', cached=dir ? decode(local_text(file,2048)) : null, now=time();
     // Неизвестный исход (сеть моргнула) держим минуту, а не час: иначе кнопка установки молчит весь час.
     if (cached?.asset===asset && now>=cached.at && now-cached.at<(cached.result?.available==null ? 60 : 3600)) return cached.result;
-    const r=p.head(asset), code=r.code===0 ? int(r.text) : 0;
-    const result=code>=200 && code<300 ? {available:true} : code==404 || code==410 ? {available:false,reason:'В релизе для этой версии OpenWrt и платы нет пакета AmneziaWG.'} : {available:null,reason:'Не удалось проверить релиз GitHub. Проверьте доступ роутера к сети.'};
+    // Пакет есть хотя бы в одном источнике — можно ставить; нет ни в одном — нельзя; иначе неизвестно.
+    let result={available:false,reason:'Ни в одном релизе AmneziaWG нет пакета для этой версии OpenWrt и платы.'};
+    for (let repo in repos) {
+        const r=p.head(url(c,kmod,repo)), code=r.code===0 ? int(r.text) : 0;
+        if (code>=200 && code<300) { result={available:true,repo}; break; }
+        if (code!=404 && code!=410) result={available:null,reason:'Не удалось проверить релиз GitHub. Проверьте доступ роутера к сети.'};
+    }
     const tmp=dir ? p.temp(dir) : null;
     if (tmp && !(fs.writefile(tmp,sprintf('%J',{asset,at:now,result})) && fs.rename(tmp,file))) fs.unlink(tmp);
     return result;
 }
 export function awg_status(p) {
     const c=plan(p);
-    return {ok:true,loaded:p.awgLoaded(),installed:{kmod:installed(p,c,kmod),tools:installed(p,c,tools),luci:installed(p,c,luci)},board:c.board,url_host:'github.com',job:last_job(p,'awg_install'),...availability(p,c)};
+    return {ok:true,loaded:p.awgLoaded(),installed:{kmod:installed(p,c,kmod),tools:installed(p,c,tools),luci:installed(p,c,luci_name(c.board.version))},board:c.board,url_host:'github.com',job:last_job(p,'awg_install'),...availability(p,c),repo:null};
 };
 export function awg_install(p) {
     if (p.awgLoaded()) return {ok:true,unchanged:true};
@@ -89,21 +101,34 @@ export function install_worker(p,dir) {
         // An inconclusive HEAD is not proof of absence. Try the bounded GET below.
         step('Обновление индекса пакетов…');
         if (p.command([c.manager,'update'],90,true).code!==0) return fail('index','Не удалось обновить индекс пакетов OpenWrt. Проверьте сеть и репозитории.');
-        const names=[kmod,tools], files=[];
-        if (installed(p,c,'luci-base')) push(names,luci,'luci-i18n-amneziawg-ru');
-        for (let pkg in names) {
-            step('Скачивание '+pkg+'…');
-            const file=dir+'/'+pkg+'.'+c.ext; push(files,file);
-            if (!p.download(url(c,pkg),file,45)) return fail('download','Не удалось скачать '+pkg+'. Проверьте сеть и наличие пакета в релизе для платы.');
+        // Обязательные пакеты берутся из одного источника целиком: сборки разных авторов не смешиваем.
+        // LuCI и перевод необязательны — без них туннели работают, только не видны в «Сети».
+        const extra=installed(p,c,'luci-base') ? [luci_name(c.board.version),'luci-i18n-amneziawg-ru'] : [];
+        let files=null;
+        // Сначала источник, где пакет точно нашёлся: иначе 404 первого обходит все зеркала GitHub.
+        const order=check.repo ? [check.repo,...filter(repos,r=>r!=check.repo)] : repos;
+        for (let repo in order) {
+            const got=[];
+            for (let pkg in [kmod,tools]) {
+                step('Скачивание '+pkg+'…');
+                const file=dir+'/'+pkg+'.'+c.ext;
+                if (!p.download(url(c,pkg,repo),file,45)) break;
+                push(got,file);
+            }
+            if (length(got)<2) { for (let f in got) fs.unlink(f); continue; }
+            for (let pkg in extra) {
+                const file=dir+'/'+pkg+'.'+c.ext;
+                if (p.download(url(c,pkg,repo),file,45)) push(got,file); else fs.unlink(file);
+            }
+            files=got; break;
         }
+        if (!files) return fail('download','Не удалось скачать '+kmod+' и '+tools+'. Проверьте сеть и наличие пакета в релизе для платы.');
         step('Установка пакетов…');
         if (p.command([c.manager,...(c.apk ? ['add','--allow-untrusted'] : ['install']),...files],180,true).code!==0) return fail('install','Пакетный менеджер отклонил установку. Проверьте совместимость ядра, свободное место и зависимости.');
         step('Загрузка модуля ядра…');
-        const m=p.command([p.modprobe,'amneziawg'],10,true);
-        if (m.code!==0 || !p.awgLoaded()) {
-            const why=trim(replace(substr(m.text ?? '',0,300),/[[:cntrl:]]+/g,' '));
-            return fail('modprobe','Не удалось загрузить модуль AmneziaWG: модуль не подходит к ядру прошивки или сборка для платы неверная.'+(why ? ' Ответ modprobe: '+why : ''));
-        }
+        // Вывод modprobe не показываем: в журнал задания попадает только наш текст.
+        if (p.command([p.modprobe,'amneziawg'],10,true).code!==0 || !p.awgLoaded())
+            return fail('modprobe','Не удалось загрузить модуль AmneziaWG: модуль не подходит к ядру прошивки или сборка для платы неверная. Подробности: dmesg | grep -i amnezia');
     }
     const running=p.engine('running');
     if (running!==0 && running!==1 && running!==3) return fail('service','Модуль загружен, но не удалось проверить состояние службы Steer.');

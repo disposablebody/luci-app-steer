@@ -5,7 +5,7 @@ import {api} from 'steer_ui.api';
 const m=api(p), base=p.base;
 const put=(n,s)=>fs.writefile(base+'/'+n,s), rm=n=>fs.unlink(base+'/'+n), trace=()=>fs.readfile(base+'/trace') ?? '';
 function board(version,target) { put('board',sprintf('%J',{version,target})); }
-const repo='https://github.com/Slava-Shchipunov/awg-openwrt/releases/download/v';
+const repo='https://github.com/2Grey/awg-openwrt/releases/download/v', slava='https://github.com/Slava-Shchipunov/awg-openwrt/releases/download/v';
 board('25.12.6','mediatek/filogic'); put('release',"OTHER=x\nDISTRIB_ARCH='aarch64_cortex-a53'\n");
 put('spec.yaml','{"outputs":{}}'); put('http','200'); put('has-luci-base','1'); put('has-amneziawg-tools','1');
 const suffix='_v25.12.6_aarch64_cortex-a53_mediatek_filogic.apk';
@@ -44,6 +44,15 @@ fs.rmdir(base+'/module'); rm('stopped');
 for (let flag,code in {'no-index':'index','no-download':'download',reject:'install','no-module':'modprobe','no-reload':'reload'}) {
     put(flag,'1'); r=poll(start()); assert(r.state=='failed' && r.code==code && r.message,r); rm(flag);
 }
+// Первого источника нет — берётся второй целиком; LuCI-пакета нет — установка всё равно проходит.
+// До 24.10.3 LuCI-пакет называется luci-app-amneziawg.
+fs.rmdir(base+'/module'); put('has-luci-base','1'); put('no-2grey','1'); put('no-luci','1'); board('24.10.2','x86/64'); rm('trace');
+r=poll(start()); assert(r.ok,r);
+assert(index(trace(),slava+'24.10.2/kmod-amneziawg_v24.10.2_x86_64_x86_64.ipk\n')>=0 && index(trace(),slava+'24.10.2/luci-app-amneziawg_v')>=0 && index(trace(),'luci-proto-amneziawg_v')<0,trace());
+assert(match(trace(),/opkg install [^\n]*amneziawg-tools\.ipk\n/) && !match(trace(),/opkg install [^\n]*luci-/),trace());
+fs.rmdir(base+'/module'); rm('trace'); board('23.05.6','x86/64'); rm('no-luci'); r=poll(start()); assert(r.ok && index(trace(),'luci-proto-amneziawg_v23.05.6')>=0,trace());
+fs.unlink(p.runtime+'/awg-availability'); put('http','404'); assert(m.awg_status().available===false); rm('no-2grey');
+put('http','200'); fs.unlink(p.runtime+'/awg-availability'); fs.rmdir(base+'/module'); board('25.12.6','mediatek/filogic');
 // The first WARP draft may precede the very first apply (no spec on disk).
 fs.rmdir(base+'/module'); rm('spec.yaml'); put('stopped','1'); rm('trace');
 put('spec.json','{}'); assert(m.awg_install().code=='readonly'); rm('spec.json');
