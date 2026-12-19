@@ -31,12 +31,6 @@ AWG_I1_HOSTS="www.apple.com www.google.com www.microsoft.com cdn.jsdelivr.net"
 _i1_num() {
 	awk -v a="$1" -v b="$2" -v s="$(head -c 4 /dev/urandom | _i1_hex)" 'BEGIN { x = 0; for (i = 1; i <= length(s); i++) x = x * 16 + index("0123456789abcdef", substr(s, i, 1)) - 1; srand(x); print a + int(rand() * (b - a + 1)) }'
 }
-MIXOMO_WARP_PRIMARY="https://santa-atmo.ru/warp/warp.php"
-AWG_API1="https://api.cloudflareclient.com/v0a4005/reg"
-AWG_API2="https://api.cloudflareclient.com/v0i1909051800/reg"
-ST_WARP_API="https://api.cloudflareclient.com/v0a2158/reg https://api.cloudflareclient.com/v0a1922/reg"
-AWG_RELAY="https://edge-client-api.vercel.app/v0a4005/reg"
-AWG_CF_VER="a-6.11-2223"
 MIXOMO_AWG_JC=16
 MIXOMO_AWG_JMIN=40
 MIXOMO_AWG_JMAX=70
@@ -72,68 +66,10 @@ need_tools() {
 	command -v jsonfilter >/dev/null 2>&1 || finish_fail no_jsonfilter "Нет jsonfilter."
 }
 
-# ---- ключи (как _awg_keys_get: сначала Cloudflare с ключом роутера, потом внешний генератор) ----
-genkey() {
-	G_PRIV="$(awg genkey 2>/dev/null)"; G_PUB="$(printf '%s' "$G_PRIV" | awg pubkey 2>/dev/null)"
-	[ -n "$G_PRIV" ] && [ -n "$G_PUB" ]
-}
-cf_register() {
-	local reg="$RUN/reg.$$.json" api code pre id tok host lbl dead="" throttled="" ua='okhttp/3.12.1' cv="$AWG_CF_VER"
-	genkey || { say "   нет утилиты awg"; return 1; }
-	for api in "$AWG_API1" "$AWG_API2" $ST_WARP_API "$AWG_RELAY"; do
-		host="${api#https://}"; host="${host%%/*}"
-		[ -n "$throttled" ] && [ "$api" != "$AWG_RELAY" ] && continue
-		case " $dead " in *" $host "*) continue ;; esac
-		lbl="$host"; [ "$api" = "$AWG_RELAY" ] && lbl="реле $host"
-		rm -f "$reg"
-		code=$(curl -s --connect-timeout 6 --max-time 25 -X POST \
-			-H 'Content-Type: application/json' -H "User-Agent: $ua" -H "CF-Client-Version: $cv" -H 'Accept-Encoding: identity' \
-			-d "{\"key\":\"$G_PUB\",\"install_id\":\"\",\"fcm_token\":\"\",\"tos\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\",\"type\":\"Android\",\"model\":\"\",\"locale\":\"en_US\"}" \
-			-o "$reg" -w '%{http_code}' "$api" 2>/dev/null)
-		case "$code" in
-			200|201) ;;
-			''|000) say "   $lbl: нет связи"; dead="$dead $host"; continue ;;
-			429) say "   $lbl: слишком много запросов (HTTP 429) — пробуем только реле"; throttled=1; continue ;;
-			*) say "   $lbl: ответ $code"; continue ;;
-		esac
-		G_PEER=""; G_V4=""; G_V6=""; id=""; tok=""
-		for pre in '@.result' '@'; do
-			G_PEER="$(jsonfilter -i "$reg" -e "$pre.config.peers[0].public_key" 2>/dev/null)"
-			[ -n "$G_PEER" ] || continue
-			G_V4="$(jsonfilter -i "$reg" -e "$pre.config.interface.addresses.v4" 2>/dev/null)"
-			G_V6="$(jsonfilter -i "$reg" -e "$pre.config.interface.addresses.v6" 2>/dev/null)"
-			id="$(jsonfilter -i "$reg" -e "$pre.id" 2>/dev/null)"; tok="$(jsonfilter -i "$reg" -e "$pre.token" 2>/dev/null)"
-			break
-		done
-		rm -f "$reg"
-		if [ -n "$G_PEER" ] && [ -n "$G_V4" ]; then
-			if [ -n "$id" ] && [ -n "$tok" ]; then
-				code=$(curl -s --connect-timeout 6 --max-time 15 -X PATCH \
-					-H 'Content-Type: application/json' -H "User-Agent: $ua" -H "CF-Client-Version: $cv" -H 'Accept-Encoding: identity' -H "Authorization: Bearer $tok" \
-					-d '{"warp_enabled":true}' -o /dev/null -w '%{http_code}' "${api}/$id" 2>/dev/null)
-				case "$code" in
-					2??) ;;
-					*) say "   $lbl: ключ выдан, но WARP не включился (ответ ${code:-нет связи})"; G_PEER=""; G_V4=""; G_V6=""; dead="$dead $host"; continue ;;
-				esac
-			fi
-			say "   ключи выданы ($lbl)"
-			return 0
-		fi
-		say "   $lbl: в ответе нет ключа сервера"
-	done
-	return 1
-}
-keys_main() {
-	local reg="$RUN/reg.$$.json"
-	rm -f "$reg"
-	curl -fsSL --connect-timeout 10 --max-time 30 "$MIXOMO_WARP_PRIMARY" -o "$reg" 2>/dev/null && grep -q '"public_key"' "$reg" || { rm -f "$reg"; return 1; }
-	G_PRIV=$(grep -o '"key"[[:space:]]*:[[:space:]]*"[^"]*"' "$reg" | head -n1 | sed 's/.*:[[:space:]]*"//;s/"$//')
-	G_PEER=$(grep -o '"public_key"[[:space:]]*:[[:space:]]*"[^"]*"' "$reg" | head -n1 | sed 's/.*:[[:space:]]*"//;s/"$//')
-	G_V4=$(grep -o '"v4"[[:space:]]*:[[:space:]]*"[^"]*"' "$reg" | sed -n '2p' | sed 's/.*:[[:space:]]*"//;s/"$//')
-	G_V6=$(grep -o '"v6"[[:space:]]*:[[:space:]]*"[^"]*"' "$reg" | sed -n '2p' | sed 's/.*:[[:space:]]*"//;s/"$//')
-	rm -f "$reg"
-	[ -n "$G_PRIV" ] && [ -n "$G_PEER" ] && [ -n "$G_V4" ]
-}
+# ---- ключи (как _awg_keys_get): общая часть — /usr/share/steer-ui/warp-keys.sh ----
+wk_say() { say "$*"; }
+WK_TMP=$RUN
+. "${STEER_UI_SHARE:-/usr/share/steer-ui}/warp-keys.sh" || finish_fail no_lib "Нет /usr/share/steer-ui/warp-keys.sh: переустановите SteerUI."
 key_taken() { # тот же ключ уже у другого туннеля
 	local f
 	for f in "$DIR"/warp*.conf; do
@@ -147,9 +83,15 @@ keys_for() {
 	f="$(wconf "$n")"
 	[ -s "$f" ] && [ -n "$(field "$f" PrivateKey)" ] && return 0
 	say "WARP $n: получаем ключи — Cloudflare, ключ создаётся на роутере"
-	if ! cf_register; then
+	if ! wk_cf_register; then
 		say "   Cloudflare не выдал ключи — внешний генератор santa-atmo.ru"
-		keys_main && ! key_taken "$n" || { say "   внешний генератор не ответил"; return 1; }
+		if ! { wk_santa && ! key_taken "$n"; }; then
+			# Как в ZM: WAN душит API Cloudflare, но уже поднятый туннель WARP до него достаёт.
+			local up="" k
+			for k in 1 2 3; do [ "$k" != "$n" ] && ip link show "$(wif "$k")" >/dev/null 2>&1 && { up="$(wif "$k")"; break; }; done
+			[ -n "$up" ] && say "   внешний генератор не ответил — Cloudflare через $up" && wk_cf_register "$up" ||
+				{ say "   ключи не получены ни одним способом"; return 1; }
+		fi
 	fi
 	mkdir -p "$DIR"
 	printf '%s\n' "[Interface]" "PrivateKey = $G_PRIV" "Address = ${G_V4}${G_V6:+, $G_V6}" "[Peer]" "PublicKey = $G_PEER" > "$f.tmp" &&
@@ -321,8 +263,16 @@ port_order() {
 find_ports() {
 	local dev="$1" peer="$2" ip="$3" f="$DIR/warp.ports" ok="" p list="$ST_WARP_PORTS" t
 	if [ -s "$f" ]; then
-		t="$(date -r "$f" +%s 2>/dev/null || echo 0)"
-		if [ $(( $(date +%s) - t )) -lt "$ST_WARP_PORTS_TTL" ]; then cat "$f"; return 0; fi
+		t=$(( $(date +%s) - $(date -r "$f" +%s 2>/dev/null || echo 0) ))
+		if [ "$t" -lt "$ST_WARP_PORTS_TTL" ]; then
+			# Как в ZM: старше 10 минут — сохранённые порты сначала проверяются рукопожатием. Провайдер мог
+			# закрыть их, и тогда каждый адрес зря засчитывался бы молчащим до истечения 12 часов.
+			[ "$t" -lt 600 ] && { cat "$f"; return 0; }
+			for p in $(cat "$f"); do
+				link "$dev" "$peer" "$ip" "$p" && { touch "$f"; cat "$f"; return 0; }
+			done
+			say "   сохранённые порты ($(cat "$f")) молчат — ищем заново"
+		fi
 		rm -f "$f"
 	fi
 	if [ "${4:-}" = ext ]; then list="$(echo $ST_WARP_PORTS_EXT | tr ' ' '\n' | head -n "$EXT_PORTS_MAX" | tr '\n' ' ')"; HS_WAIT=3; fi

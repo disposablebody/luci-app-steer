@@ -116,6 +116,7 @@ usr/share/steer-ui/lists/itdoginfo/telegram.srs
 usr/share/steer-ui/lists/itdoginfo/twitter.srs
 usr/share/steer-ui/lists/mydyson.lst
 usr/share/steer-ui/zapret2-strategies.json
+usr/share/steer-ui/warp-keys.sh
 usr/share/ucode/steer_ui/amnezia.uc
 usr/share/ucode/steer_ui/api.uc
 usr/share/ucode/steer_ui/apply.uc
