@@ -187,13 +187,23 @@ export function sub_status(p,s,a) {
     const row=f.row, cpath=p.target(rel), profile=!!(cpath && private_file(p,cpath,131067));
     const now=time(), due=now-(row.checked ?? 0)>=(row.info?.update_hours ?? 12)*3600;
     if ((a?.refresh===true || due) && now>=(row.retry_at ?? 0) && now-(row.checked ?? 0)>=pollGap) {
+        // Опрос панели — без замка (он идёт секунды), запись — под замком apply и поверх свежей строки:
+        // параллельная перерегистрация не должна потерять свой reenroll_at и сертификат.
         const q=query(p,row.url,false);
-        if (q.err) {
-            if (q.retry) { row.retry_at=now+q.retry; save(f.path,row); }
-            return {...view(row,profile),error:q.err.message};
-        }
-        row.info=clean(q.v,p); row.checked=now; delete row.retry_at;
-        if (!save(f.path,row)) return io();
+        const lk=p.lock(0);
+        if (!lk) return q.err ? {...view(row,profile),error:q.err.message} : view(row,profile);
+        let r, saved=true;
+        try {
+            const g=load(p,rel), cur=g.row;
+            r=cur?.url===row.url ? cur : null;
+            if (r && q.err && q.retry) { r.retry_at=now+q.retry; save(g.path,r); }
+            else if (r && !q.err) { r.info=clean(q.v,p); r.checked=now; delete r.retry_at; saved=!!save(g.path,r); }
+        } catch (_) { r=null; }
+        lk.close();
+        if (!r) return q.err ? {...view(row,profile),error:q.err.message} : view(row,profile);
+        if (q.err) return {...view(r,profile),error:q.err.message};
+        if (!saved) return io();
+        return view(r,profile);
     }
     return view(row,profile);
 };

@@ -69,6 +69,9 @@ assert(st.ok && st.profile && st.title=='Стенд' && st.tail=='WXYZ' && !leng
 st=safe(m.xsteer_sub_status({out:'s',refresh:true})); assert(!length(calls)); // < 60 s since import
 const row=json(fs.readfile(base+'/xsteer/'+split(again.conf,'/')[1]+'.sub')); row.checked=1;
 save(base+'/xsteer/'+split(again.conf,'/')[1]+'.sub',sprintf('%J',row));
+// Замок apply занят: панель спрошена, но строка не переписывается — её может менять перерегистрация.
+const held=p.lock(); st=safe(m.xsteer_sub_status({out:'s'})); held.close();
+assert(length(calls)==1 && st.ok && json(fs.readfile(base+'/xsteer/'+split(again.conf,'/')[1]+'.sub')).checked==1); calls=[];
 st=safe(m.xsteer_sub_status({out:'s'}));
 assert(length(calls)==1 && st.devices.used==1 && st.support=='https://t.me/ssplify' && st.checked>1);
 // Сервисы подписки: только id каталога, без адресов и сумм; неверные id отброшены.

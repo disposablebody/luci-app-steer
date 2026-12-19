@@ -20,7 +20,9 @@ const aclRead=new Set(acl.read.ubus['steer-ui']), aclWrite=new Set(acl.write.ubu
 
 // Remote-only methods: the PWA calls them through steer-ui-remote-exec, the LuCI page does not.
 const remoteOnly=['home_url','push_set'];
-for (const m of Object.keys(signatures)) assert(aclRead.has(m)||aclWrite.has(m),`ACL misses ${m}`);
+// push_set takes dev from the remote helper; in LuCI anyone with read rights could rewrite another device's push target.
+for (const m of Object.keys(signatures)) assert(aclRead.has(m)||aclWrite.has(m)||m==='push_set',`ACL misses ${m}`);
+assert(!aclRead.has('push_set') && !aclWrite.has('push_set'),'push_set must stay remote-only');
 for (const m of [...aclRead,...aclWrite]) assert(m in signatures,`ACL lists unknown method ${m}`);
 assert.deepEqual([...mutations].sort(),[...aclWrite].filter(m=>m!=='warp').sort(),'write ACL and rpcd mutation list differ');
 for (const m of mutations) assert(!aclRead.has(m) || m==='warp',`${m} is a mutation but readable`);
