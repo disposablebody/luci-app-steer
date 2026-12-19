@@ -148,7 +148,9 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
           {allowed.has('repick') && <Btn sm icon="refresh" onClick={() => void act('all', 'repick', { strategy: 'improve' })}>Найти точки быстрее</Btn>}
           {allowed.has('restart') && <Btn sm onClick={() => void act('all', 'restart')}>Переподключить все</Btn>}
         </> : null}>
-        {err && <div class="sr-callout bad" style={{ marginBottom: 10 }}>Статус WARP недоступен: {err}</div>}
+        {err && <div class="sr-callout bad" style={{ marginBottom: 10 }}>{/not_found/.test(err)
+          ? 'WARP ещё не запущен на роутере: плагин не знает этого подключения. Так бывает, пока не загружен модуль AmneziaWG (для транспорта AWG) или настройки не применены. Загрузите модуль выше и примените настройки.'
+          : `Статус WARP недоступен: ${err}`}</div>}
         {job && (
           <div class={`sr-callout${['failed', 'rollback_failed', 'interrupted'].includes(job.state) ? ' bad' : ''}`} style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 10 }}>
             {['queued', 'running'].includes(job.state) && <span class="sr-spin" />}

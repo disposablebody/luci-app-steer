@@ -247,6 +247,7 @@ const WHY_TITLE: Record<Z2Why, string> = { dns: 'Имя не нашлось в D
 const SKIP: Record<string, (it: Z2Item) => string> = {
   blob: (it) => `Пропущена: нет блоба ${it.detail}`,
   start: (it) => `Пропущена: nfqws2 не принял стратегию${it.detail ? ` (${it.detail})` : ''}`,
+  slow: () => 'Пропущена: nfqws2 не успел запуститься за 30 с — роутер слишком медленный для этой стратегии',
   died: () => 'Пропущена: nfqws2 завершился во время проверки',
 }
 

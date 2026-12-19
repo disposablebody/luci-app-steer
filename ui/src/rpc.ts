@@ -319,7 +319,7 @@ export interface Z2Status {
 }
 export type Z2Why = 'dns' | 'ip' | 'dpi'
 export interface Z2Item {
-  name: string; ok: number; total: number; fail: string[]; why?: Record<string, Z2Why>; error?: 'blob' | 'start' | 'died'; detail?: string; probe?: boolean
+  name: string; ok: number; total: number; fail: string[]; why?: Record<string, Z2Why>; error?: 'blob' | 'start' | 'died' | 'slow'; detail?: string; probe?: boolean
   source?: 'config' | 'catalog' | 'custom' | 'flowseal' | 'gvideo'; tags?: string; names?: string[]
 }
 export interface Z2Results {

@@ -63,14 +63,31 @@ type RouteCtl = { rt: Route; put: (n: Route) => void; toggleLoc: (base: string, 
    другую ноду выбивает первую (проверено на роутере 2026-12-17). Включить, когда нода начнёт держать обе. */
 export const XS_LOCATIONS = false
 
+/* «Вручную» и «Самый быстрый» из одного варианта дают в спеке одно и то же — само подключение.
+   Выбор человека помним в браузере, иначе при следующем открытии правило показывало бы «Самый быстрый». */
+const MODE_KEY = 'steer-ui-route-mode'
+const modeKey = (rule: Obj, out: string) => `${str(rule.name)}\u0000${out}`
+function memoModes(): Record<string, Mode> { try { return JSON.parse(localStorage.getItem(MODE_KEY) || '{}') } catch { return {} } }
+function rememberMode(rule: Obj, rt: Route) {
+  try {
+    const m = memoModes(), k = modeKey(rule, rt.members[0] ?? '')
+    if (rt.mode === 'manual' && rt.members.length === 1) m[k] = 'manual'; else if (rt.members.length === 1) delete m[k]
+    localStorage.setItem(MODE_KEY, JSON.stringify(m))
+  } catch { /* приватный режим браузера */ }
+}
+function initialRoute(spec: Spec | null, rule: Obj): Route {
+  const r = routeOf(spec, str(rule.out))
+  return r.mode === 'fast' && r.members.length === 1 && memoModes()[modeKey(rule, r.members[0])] === 'manual' ? { ...r, mode: 'manual' } : r
+}
+
 function useRoute(rule: Obj, index: number): RouteCtl {
   const st = useStore()
   const w = canWrite()
   // Ядро объявляет умения в status.features (output_tags — теги выходов и members_tags у групп).
   const tagsInCore = (st.live?.status?.features ?? []).includes('output_tags')
-  const [rt, setRt] = useState<Route>(() => routeOf(st.draft, str(rule.out)))
-  useEffect(() => { setRt(routeOf(getStore().draft, str(rule.out))) }, [index])
-  const put = (n: Route) => { setRt(n); if (w) edit((d) => { setRoute(d, index, n, tagsInCore) }) }
+  const [rt, setRt] = useState<Route>(() => initialRoute(st.draft, rule))
+  useEffect(() => { setRt(initialRoute(getStore().draft, rule)) }, [index])
+  const put = (n: Route) => { setRt(n); rememberMode(rule, n); if (w) edit((d) => { setRoute(d, index, n, tagsInCore) }) }
   /* Вариант подписки: отметка заводит служебное подключение `loc_…` с одним узлом (одна правка черновика). */
   const toggleLoc = (base: string, node: string | number) => {
     const b = getStore().draft?.outputs?.[base]
@@ -190,7 +207,13 @@ function Where({ rule, route }: { rule: Obj; index: number; route: RouteCtl }) {
     { v: 'block', title: 'Блок', hint: 'Соединения не пропускаются' },
   ]
   const rcs = recheckOutputs(spec)
-  const choose = (v: Mode) => put({ ...rt, mode: v, members: ['fast', 'bal', 'manual'].includes(v) ? rt.members.filter((n) => isLocation(n) || conns.some(([c, o]) => c === n && (v !== 'fast' || fitsLatency(o)))) : rt.members })
+  const choose = (v: Mode) => {
+    const fits = (n: string) => isLocation(n) || conns.some(([c, o]) => c === n && (v !== 'fast' || fitsLatency(o)))
+    let members = ['fast', 'bal', 'manual'].includes(v) ? rt.members.filter(fits) : rt.members
+    // Из «Напрямую» или «Блок» вариантов нет: без отметки правило не изменится и «Сохранить» не появится.
+    if (['fast', 'manual'].includes(v) && !members.length && fits(cur)) members = [cur]
+    put({ ...rt, mode: v, members })
+  }
   return (
     <Block title="Куда — через что пустить">
       <div class="sr-modes" role="radiogroup" aria-label="Куда">
@@ -202,6 +225,8 @@ function Where({ rule, route }: { rule: Obj; index: number; route: RouteCtl }) {
           </button>
         ))}
       </div>
+
+      {incomplete && <p class="sr-small sr-state warn" style={{ marginTop: 8 }}>{rt.mode === 'bal' ? 'Отметьте ниже хотя бы два подключения — пока правило ведёт туда же, куда и раньше.' : 'Отметьте ниже хотя бы одно подключение — пока правило ведёт туда же, куда и раньше.'}</p>}
 
       {rt.mode === 'auto' && <div class="sr-form sr-mode-body">
         <p class="sr-small sr-sec">Роутер берёт самое быстрое и переключается сам, если оно упало.</p>
@@ -252,7 +277,6 @@ function Where({ rule, route }: { rule: Obj; index: number; route: RouteCtl }) {
           <Seg full value={rt.by} disabled={!w} onChange={(v) => put({ ...rt, by: v })}
             options={[{ v: 'connection', label: 'Каждое соединение' }, { v: 'site', label: 'Сайт целиком' }, { v: 'site_client', label: 'Сайт у устройства' }]} />
         </Group>}
-        {incomplete && <p class="sr-small sr-muted" style={{ marginTop: 8 }}>{rt.mode === 'bal' ? 'Отметьте хотя бы два — пока правило ведёт туда же, куда и раньше.' : 'Отметьте хотя бы один вариант.'}</p>}
       </div>}
 
       {rt.mode === 'direct' && rcs.length > 0 && <div class="sr-mode-body">
@@ -447,14 +471,18 @@ function Advanced({ rule, index }: { rule: Obj; index: number }) {
   const ups = Object.keys((st.draft?.dns?.upstreams as Obj | undefined) ?? {})
   const dns = typeof rule.dns === 'string' ? rule.dns : ''
   const [inline, setInline] = useState(!!rule.dns && typeof rule.dns === 'object')
+  // Ядро пока не умеет отдельную политику торрентов для правил со списками каталога (srs).
+  const srs = arr(rule.to).some((n) => !!(st.draft?.lists?.[n] as Obj | undefined)?.srs)
+  // DNS ноды ставит панель при применении правилам выхода xsteer с подпиской по сервисам.
+  const xdns = !!rule.dns && typeof rule.dns === 'object' && /^udp:\/\/127\.0\.0\.1:535[45]\d$/.test(str((rule.dns as Obj).url))
   return (
     <Block>
       <details class="sr-details">
         <summary><Icon name="chevron" size={16} />Расширенное <span class="sr-muted sr-small">— торренты, QUIC, IPv6, DNS, область</span></summary>
         <div class="sr-form" style={{ marginTop: 14 }}>
           <div class="sr-form-2">
-            <Field label="Торренты" hint="Что делать с BitTorrent этого правила">
-              <Select disabled={!w} value={str(rule.torrent)} onChange={(e) => set('torrent', (e.target as HTMLSelectElement).value)}>
+            <Field label="Торренты" hint={srs && !rule.torrent ? 'Недоступно со списками каталога: ядро пока различает торренты только в своих списках и в «Весь трафик»' : 'Что делать с BitTorrent этого правила'}>
+              <Select disabled={!w || (srs && !rule.torrent)} value={str(rule.torrent)} onChange={(e) => set('torrent', (e.target as HTMLSelectElement).value)}>
                 <option value="">как весь трафик правила</option><option value="direct">напрямую</option><option value="block">блокировать</option>
               </Select>
             </Field>
@@ -484,14 +512,16 @@ function Advanced({ rule, index }: { rule: Obj; index: number }) {
               </Select>
             </Field>
           </div>
-          <Field label="DNS для имён этого правила">
+          {xdns ? <Field label="DNS для имён этого правила" hint="Подписка открывает сервисы только для имён, которые разрешил DNS её ноды. Панель ставит его сама">
+            <p class="sr-small">DNS ноды xsteer</p>
+          </Field> : <Field label="DNS для имён этого правила">
             <Select disabled={!w} value={inline ? '__inline' : dns} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v === '__inline') setInline(true); else { setInline(false); set('dns', v) } }}>
               <option value="">общий (страница DNS)</option>
               {ups.map((u) => <option key={u} value={u}>{u}</option>)}
               <option value="__inline">свой сервер только для этого правила</option>
             </Select>
-          </Field>
-          {inline && <InlineDns index={index} dns={rule.dns && typeof rule.dns === 'object' ? rule.dns as Obj : null} />}
+          </Field>}
+          {inline && !xdns && <InlineDns index={index} dns={rule.dns && typeof rule.dns === 'object' ? rule.dns as Obj : null} />}
         </div>
       </details>
     </Block>

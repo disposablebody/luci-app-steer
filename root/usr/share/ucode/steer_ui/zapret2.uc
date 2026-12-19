@@ -64,7 +64,7 @@ export function paths(p) {
         blobdir:o.blobdir ?? '/tmp/steer-ui-zapret2-blobs',nfq_proc:o.nfq_proc ?? '/proc/net/netfilter/nfnetlink_queue',
         ports:o.ports ?? '30000-31999',qnum:o.qnum ?? 3270,
         suite:o.suite ?? SUITE,zm:o.zm ?? ZM_RAW,fs_tree:o.fs_tree ?? FS_TREE,fs_raw:o.fs_raw ?? FS_RAW,
-        api:o.api ?? API,dl:o.dl ?? DL,seconds:o.seconds ?? 14400,wait:o.wait ?? 15,settle:o.settle ?? 2000,ready:o.ready ?? 80,
+        api:o.api ?? API,dl:o.dl ?? DL,seconds:o.seconds ?? 14400,wait:o.wait ?? 15,settle:o.settle ?? 2000,ready:o.ready ?? 300,
         ops:o.ops ?? {}};
 };
 function proc_comm(pid) { return trim(fs.readfile('/proc/'+pid+'/comm',64) ?? ''); }
@@ -680,7 +680,9 @@ function iso_ctl(p,z,o,m) {
                 if (!length(o.nfq_pids())) break;
                 o.sleep(100);
             }
-            const log=trim(o.nfq_log()); self.stop();
+            // Живой процесс без очереди: nfqws2 ещё грузит Lua (на MIPS это десятки секунд), а не отказ стратегии.
+            const slow=length(o.nfq_pids())>0, log=trim(o.nfq_log()); self.stop();
+            if (slow) return {error:'slow',detail:''};
             return {error:'start',detail:substr(join(' ',slice(split(log,'\n'),-3)),0,300)};
         },
         alive:()=>index(o.queues(),q)>=0 && length(o.nfq_pids())>0,
@@ -972,7 +974,7 @@ function run_core(p,z,o,job,js) {
         const sets=[['Заблокированные сайты',sites(z,o)],['YouTube',yt_urls()]];
         res.urls=length(sets[0][1])+length(sets[1][1]); res.current=map(prof,x=>x.sec); save();
         let e=iso.begin();
-        if (!e && length(prof)) { const st=iso.start(prof,{}); e=st.error ? (st.error=='blob' ? 'нет блоба '+st.detail : 'nfqws2 не запустился: '+st.detail) : iso.queue(); }
+        if (!e && length(prof)) { const st=iso.start(prof,{}); e=st.error ? (st.error=='blob' ? 'нет блоба '+st.detail : st.error=='slow' ? 'nfqws2 не успел запуститься за 30 с' : 'nfqws2 не запустился: '+st.detail) : iso.queue(); }
         if (e) { iso.end(); return fail('isolate',e=='nft' ? 'Не удалось создать тестовую таблицу nftables.' : 'Не удалось запустить проверку: '+e); }
         for (let i,set in sets) {
             if (stopped(z)) { res.stopped=true; break; }
@@ -1030,7 +1032,7 @@ function run_core(p,z,o,job,js) {
                 else { item.ok=r.ok; item.fail=r.fail; item.why=r.why; }
             }
         }
-        say(item.error ? '   пропущена: '+({blob:'нет блоба '+item.detail,start:'nfqws2 не принял стратегию'+(item.detail ? ' ('+item.detail+')' : ''),died:'nfqws2 завершился во время проверки'})[item.error]
+        say(item.error ? '   пропущена: '+({blob:'нет блоба '+item.detail,start:'nfqws2 не принял стратегию'+(item.detail ? ' ('+item.detail+')' : ''),died:'nfqws2 завершился во время проверки',slow:'nfqws2 не успел запуститься за 30 с — роутер слишком медленный для этой стратегии'})[item.error]
             : '   результат: '+item.ok+' из '+item.total);
         push(res.items,item); save();
     }

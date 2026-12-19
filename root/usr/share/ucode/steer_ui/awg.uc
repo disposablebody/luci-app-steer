@@ -75,23 +75,36 @@ export function install_worker(p,dir) {
     if (!trusted_dir(p,dir)) return fail('jobs_io','Недоступен закрытый каталог задания.');
     if (!p.hasDownloader()) return fail('download',noDownloader);
     const step=text=>fs.writefile(dir+'/step',text);
-    step('Проверка релиза AmneziaWG…');
-    const check=availability(p,c);
-    if (check.available===false) return fail('unavailable',check.reason);
-    // An inconclusive HEAD is not proof of absence. Try the bounded GET below.
-    step('Обновление индекса пакетов…');
-    if (p.command([c.manager,'update'],90,true).code!==0) return fail('index','Не удалось обновить индекс пакетов OpenWrt. Проверьте сеть и репозитории.');
-    const names=[kmod,tools], files=[];
-    if (installed(p,c,'luci-base')) push(names,luci,'luci-i18n-amneziawg-ru');
-    for (let pkg in names) {
-        step('Скачивание '+pkg+'…');
-        const file=dir+'/'+pkg+'.'+c.ext; push(files,file);
-        if (!p.download(url(c,pkg),file,45)) return fail('download','Не удалось скачать '+pkg+'. Проверьте сеть и наличие пакета в релизе для платы.');
+    // Пакет уже стоит, но модуль не загружен (обычно после перезагрузки): сначала просто грузим его.
+    // Не вышло — ставим пакеты заново: прошивку могли обновить, и старый модуль не подходит к ядру.
+    let loaded=false;
+    if (installed(p,c,kmod)) {
+        step('Загрузка установленного модуля…');
+        loaded=p.command([p.modprobe,'amneziawg'],10,true).code===0 && p.awgLoaded();
     }
-    step('Установка пакетов…');
-    if (p.command([c.manager,...(c.apk ? ['add','--allow-untrusted'] : ['install']),...files],180,true).code!==0) return fail('install','Пакетный менеджер отклонил установку. Проверьте совместимость ядра, свободное место и зависимости.');
-    step('Загрузка модуля ядра…');
-    if (p.command([p.modprobe,'amneziawg'],10,true).code!==0 || !p.awgLoaded()) return fail('modprobe','Не удалось загрузить модуль AmneziaWG. Проверьте совместимость с ядром прошивки.');
+    if (!loaded) {
+        step('Проверка релиза AmneziaWG…');
+        const check=availability(p,c);
+        if (check.available===false) return fail('unavailable',check.reason);
+        // An inconclusive HEAD is not proof of absence. Try the bounded GET below.
+        step('Обновление индекса пакетов…');
+        if (p.command([c.manager,'update'],90,true).code!==0) return fail('index','Не удалось обновить индекс пакетов OpenWrt. Проверьте сеть и репозитории.');
+        const names=[kmod,tools], files=[];
+        if (installed(p,c,'luci-base')) push(names,luci,'luci-i18n-amneziawg-ru');
+        for (let pkg in names) {
+            step('Скачивание '+pkg+'…');
+            const file=dir+'/'+pkg+'.'+c.ext; push(files,file);
+            if (!p.download(url(c,pkg),file,45)) return fail('download','Не удалось скачать '+pkg+'. Проверьте сеть и наличие пакета в релизе для платы.');
+        }
+        step('Установка пакетов…');
+        if (p.command([c.manager,...(c.apk ? ['add','--allow-untrusted'] : ['install']),...files],180,true).code!==0) return fail('install','Пакетный менеджер отклонил установку. Проверьте совместимость ядра, свободное место и зависимости.');
+        step('Загрузка модуля ядра…');
+        const m=p.command([p.modprobe,'amneziawg'],10,true);
+        if (m.code!==0 || !p.awgLoaded()) {
+            const why=trim(replace(substr(m.text ?? '',0,300),/[[:cntrl:]]+/g,' '));
+            return fail('modprobe','Не удалось загрузить модуль AmneziaWG: модуль не подходит к ядру прошивки или сборка для платы неверная.'+(why ? ' Ответ modprobe: '+why : ''));
+        }
+    }
     const running=p.engine('running');
     if (running!==0 && running!==1 && running!==3) return fail('service','Модуль загружен, но не удалось проверить состояние службы Steer.');
     if (running===0) {

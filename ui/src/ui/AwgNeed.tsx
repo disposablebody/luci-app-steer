@@ -65,8 +65,10 @@ export function AwgNotice({ awg, kernelOnly }: { awg: ReturnType<typeof useAwg>;
   if ((!status || status.loaded) && !error && !progress) return null
   return <div class={`sr-callout${error ? ' bad' : ''}`} role="status" style={{ marginBottom: 12 }}>
     {status && !status.loaded && <>
-      <p><b>{kernelOnly ? 'Для режима off нужен модуль AmneziaWG. Для обычного профиля подходит и WireGuard.' : 'Модуль AmneziaWG не загружен. Он нужен для WARP с транспортом AWG и для AmneziaWG на Steer до 2.7.0.'}</b></p>
-      {status.available !== false && <Btn disabled={!awg.canInstall} onClick={() => void awg.ensure()}>Установить AmneziaWG</Btn>}
+      <p><b>{status.installed?.kmod ? 'Пакет AmneziaWG установлен, но модуль ядра не загружен — так бывает после перезагрузки роутера.'
+        : kernelOnly ? 'Для режима off нужен модуль AmneziaWG. Для обычного профиля подходит и WireGuard.'
+        : 'Модуль AmneziaWG не загружен. Он нужен только WARP с транспортом AWG: подключения AmneziaWG на Steer 2.7 работают без него.'}</b></p>
+      {status.available !== false && <Btn disabled={!awg.canInstall} onClick={() => void awg.ensure()}>{status.installed?.kmod ? 'Загрузить модуль' : 'Установить AmneziaWG'}</Btn>}
       <p class="sr-small">Пакеты сборки <a href={project} target="_blank" rel="noopener noreferrer">Slava-Shchipunov/awg-openwrt</a> с GitHub под вашу прошивку ({status.board.version ?? 'версия неизвестна'}, {status.board.target ?? 'плата неизвестна'}). Они не подписаны OpenWrt.</p>
       {status.reason && <p>{status.reason}</p>}
     </>}
