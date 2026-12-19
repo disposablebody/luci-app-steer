@@ -1,5 +1,5 @@
 import { AwgNotice, useAwg } from '../ui/AwgNeed'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
 import { arr, coreAtLeast, isConnection, outTitle, safeId, str, uniqueKey } from '../model'
@@ -17,7 +17,7 @@ type Member = {
 }
 /* Настоящий warp-status ядра: health, endpoint{ip,port}, geo{colo,colo_country,seen_country,ip}, pin, metrics.
    Сводим к плоскому виду карточки; плоские поля старого черновика тоже понимаем. */
-const HEALTH: Record<string, string> = { healthy: 'ready', degraded: 'degraded', starting: 'starting', probing: 'starting', unhealthy: 'failed', dead: 'failed', down: 'failed', failed: 'failed', stopped: 'stopped' }
+const HEALTH: Record<string, string> = { healthy: 'ready', degraded: 'degraded', starting: 'starting', probing: 'starting', unhealthy: 'failed', dead: 'failed', down: 'failed', failed: 'failed', stopped: 'stopped', unknown: 'unknown', ineligible: 'ineligible' }
 function norm(r: any): Member {
   const g = r?.geo ?? {}, ep = r?.endpoint ?? {}, mt = r?.metrics ?? {}
   return {
@@ -31,13 +31,16 @@ function norm(r: any): Member {
   }
 }
 type WStatus = { config_rev?: string; phase?: string; in_use?: boolean; pick?: string; selected?: number | null; members?: Member[]; active_job?: { request_id: string } | null; repair?: { events?: { at: number; member: number; code: string }[] } }
+/* warp trace (SteerUI): журнал warpbox и супервизора по этому выходу + состояние процесса из status ядра. */
+type LogLine = { at: string; level: 'info' | 'warn' | 'error'; text: string }
+type Trace = { log?: LogLine[]; logread?: boolean; helper?: { up?: boolean | null; pid?: number | null; why?: string | null; alive?: string[] | null; group_why?: string | null } | null; plugin?: { state?: string; why?: string | null; version?: string | null } | null }
 type Caps = { actions?: string[]; transports?: string[]; repair_modes?: string[]; registration_policy?: { builtin_bootstrap?: boolean; fallback?: string }; bootstrap_profile?: 'file' | 'builtin' | 'disabled' }
 /* warpbox 2.5: строка ремонта члена. stage 1–2 — смена точки, с 3-й новые ключи; после max_attempts суточный повтор. */
 type RepairRow = { member: number; state?: string; attempts?: number; stage?: number; reason?: string; last_result?: string; next_attempt_at?: number | null; daily_retry_at?: number | null }
 
 const PHASE: Record<string, [string, string]> = {
   ready: ['ok', 'работает'], degraded: ['warn', 'частично'], starting: ['idle', 'запускается'], failed: ['bad', 'не работает'],
-  stopped: ['idle', 'остановлен'], not_applied: ['idle', 'не применён'],
+  stopped: ['bad', 'не запущен'], not_applied: ['idle', 'не применён'], unknown: ['idle', 'ещё не проверен'], ineligible: ['warn', 'страна не подходит'],
 }
 const ACTION: Record<string, string> = {
   repick: 'Подобрать другую точку', restart: 'Переподключить', rotate: 'Новые ключи', repair_reset: 'Сбросить попытки ремонта', unpin: 'Открепить',
@@ -102,10 +105,16 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
   const [err, setErr] = useState('')
   const [job, setJob] = useState<{ id: string; label: string; state: string; text?: string } | null>(null)
   const [nonce, setNonce] = useState(0)
+  const [trace, setTrace] = useState<Trace | null>(null)
+  const [logOpen, setLogOpen] = useState(false)
+  const logRef = useRef(false); logRef.current = logOpen
   useEffect(() => {
     let stop = false, t = 0
     const tick = async () => {
-      try { const r = await rpc.warp('status', { out: name }); if (!stop) { setS(r.reply ?? {}); setErr('') } } catch (e) { if (!stop) setErr(e instanceof Error ? e.message : String(e)) }
+      let ready = false
+      try { const r = await rpc.warp('status', { out: name }); ready = r.reply?.phase === 'ready'; if (!stop) { setS(r.reply ?? {}); setErr('') } } catch (e) { if (!stop) setErr(e instanceof Error ? e.message : String(e)) }
+      /* Журнал нужен, когда что-то не так или его открыли: logread и status ядра раз в 5 с на исправном WARP не гоняем. */
+      if (!stop && (!ready || logRef.current)) { try { const r = await rpc.warp('trace', { out: name }); if (!stop) setTrace(r.reply ?? {}) } catch { /* старое ядро панели: журнала нет */ } }
       if (!stop) t = window.setTimeout(tick, 5000)
     }
     void tick(); return () => { stop = true; clearTimeout(t) }
@@ -150,6 +159,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
         </> : null}>
         {err && <div class="sr-callout bad" style={{ marginBottom: 10 }}>{/not_found/.test(err)
           ? 'WARP ещё не запущен на роутере: плагин не знает этого подключения. Так бывает, пока не загружен модуль AmneziaWG (для транспорта AWG) или настройки не применены. Загрузите модуль выше и примените настройки.'
+          : /not_applied/.test(err) ? 'Настройки WARP ещё не применены: нажмите «Сохранить и применить». Если уже применяли — причина в журнале ниже.'
           : `Статус WARP недоступен: ${err}`}</div>}
         {job && (
           <div class={`sr-callout${['failed', 'rollback_failed', 'interrupted'].includes(job.state) ? ' bad' : ''}`} style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -158,7 +168,8 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
             <span style={{ marginLeft: 'auto' }}><IconBtn icon="x" label="Скрыть" onClick={() => setJob(null)} /></span>
           </div>
         )}
-        {s && <Steps s={s} transport={transport} awgLoaded={awgLoaded} />}
+        {s && <Steps s={s} trace={trace} transport={transport} awgLoaded={awgLoaded} />}
+        <WarpLog trace={trace} problem={!!err || (!!s && s.phase !== 'ready')} open={logOpen} setOpen={(v) => { setLogOpen(v); if (v) setNonce((n) => n + 1) }} />
         <div class="sr-grid sr-grid-3">
           {(members.length ? members : Array.from({ length: count }, (_, i) => ({ member: i + 1 } as Member))).map((m) => (
             <Slot key={m.member} m={m} selected={s?.selected === m.member || (!!m.out && s?.selected === (m.out as never)) || (s?.selected == null && members.length === 1 && m.ok === true)} transport={transport} disabled={!w || !s?.config_rev || !!job && ['queued', 'running'].includes(job.state)}
@@ -223,6 +234,8 @@ const EVENT: Record<string, string> = {
   interrupted: 'задание прервано: служба steer перезапускалась', rollback_failed: 'не удалось вернуть прежнюю точку', no_active_config: 'нет действующей настройки: WARP ещё не применён',
   unchanged: 'лучшей точки не нашлось', changed: 'точка сменена', cancelled_by_apply: 'отменено применением настроек', repair_reset: 'попытки ремонта сброшены',
   registration_failed: 'регистрация не удалась', register_outcome_unknown: 'регистрация: ответ Cloudflare потерян, следующая попытка — с новым ключом', enrollment_failed: 'Cloudflare не включил устройство',
+  no_candidate_country: 'точки отвечают, но все отсеяны фильтром стран', geo_rejected: 'сайты видят страну из «Кроме стран»', geo_unknown: 'страна выхода ещё не проверена',
+  key_rejected: 'Cloudflare не принимает ключ туннеля',
   rate_limited: 'Cloudflare ограничил частоту регистраций, попробует позже', io_error: 'ошибка записи на роутере', job_deadline: 'задание не уложилось во время',
 }
 /** Причина ядра «код: что пробовалось» → понятный текст и подробности (адреса и ответы, без ключей). */
@@ -237,7 +250,7 @@ const JUNK: Record<string, string> = { zm: 'ZM 4/40/70', ZM: 'ZM 4/40/70', wide:
 type Tone = 'ok' | 'warn' | 'bad' | 'idle'
 const ago = (sec: number) => sec < 90 ? `${Math.round(sec)} с назад` : sec < 5400 ? `${Math.round(sec / 60)} мин назад` : `${Math.round(sec / 3600)} ч назад`
 const kb = (n: number) => n < 1024 ? `${n} Б` : `${(n / 1024).toFixed(1)} КБ`
-function memberSteps(r: any, transport: string, awgLoaded?: boolean, last?: string): { tone: Tone; what: string; why?: string }[] {
+function memberSteps(r: any, transport: string, awgLoaded?: boolean, last?: string, now?: string): { tone: Tone; what: string; why?: string }[] {
   const mt = r?.metrics ?? {}, ep = r?.endpoint ?? {}, g = r?.geo ?? {}
   const tx = Number(mt.tx_bytes ?? 0), rx = Number(mt.rx_bytes ?? 0), hs = mt.handshake_age_s
   const reason = str(r?.reason)
@@ -248,42 +261,64 @@ function memberSteps(r: any, transport: string, awgLoaded?: boolean, last?: stri
   const via = r?.registration?.via === 'bootstrap' ? '. Ключ получен через загрузочный туннель' : ''
   out.push(ep.ip ? { tone: 'ok', what: 'Устройство зарегистрировано в Cloudflare', why: `Точка входа ${ep.ip}${ep.port ? ':' + ep.port : ''}${via}` }
     : regBad ? { tone: 'bad', what: 'Регистрация в Cloudflare не прошла', why: regReason(reason) }
-    : { tone: 'idle', what: 'Регистрация в Cloudflare: ждёт' })
+    : r?.registration?.api ? { tone: 'warn', what: 'Ключ есть, точка входа ещё не выбрана', why: now ? `Сейчас: ${now}` : 'warpbox ищет отвечающую точку Cloudflare' }
+    : { tone: 'idle', what: 'Регистрация в Cloudflare: ждёт', why: now ? `Сейчас: ${now}` : undefined })
   if (!ep.ip) return out
   if (hs != null) out.push({ tone: Number(hs) > 180 ? 'warn' : 'ok', what: 'Cloudflare отвечает', why: `Последнее рукопожатие ${ago(Number(hs))}` })
   else if (r.reason === 'key_rejected' || last === 'key_rejected') out.push({ tone: 'bad', what: 'Cloudflare не принимает ключ этого туннеля', why: `Точка исправна: ей отвечает ключ разведки, а ключу туннеля нет. Плагин сам получает новый ключ всеми путями (напрямую, через другие подключения, через ReCheck) и проверяет его рукопожатием${r.registration?.api ? `; текущий ключ получен через ${r.registration.api}` : ''}.` })
   else if (last === 'reregistered') out.push({ tone: 'ok', what: 'Получен новый ключ, Cloudflare его принял', why: r.registration?.via ? `Регистрация прошла через «${r.registration.via}».` : undefined })
   else if (last === 'rollback_failed' && tx > 0 && rx === 0 && r.registration && !r.registration.verified) out.push({ tone: 'bad', what: 'Ключ туннеля, похоже, не принят Cloudflare', why: 'Подбор находит отвечающие точки, но этому туннелю ни одна не отвечает. Ключ не проверен рукопожатием. Нажмите «Новые ключи»: плагин получит ключ всеми путями и примет только тот, что ответит.' })
-  else if (last === 'no_candidate') out.push({ tone: 'bad', what: 'Подходящих точек нет: все отсеяны фильтром стран', why: 'Разведка нашла точки, Cloudflare на них отвечает, но через каждую сайты видят страну из «Кроме стран» (сейчас Cloudflare выдаёт российские адреса выхода). Ослабьте фильтр стран ниже — или WARP подождёт, пока появятся подходящие точки; старая точка до тех пор молчит.' })
+  else if (last === 'no_candidate' || reason === 'no_candidate_country') out.push({ tone: 'bad', what: 'Подходящих точек нет: все отсеяны фильтром стран', why: 'Разведка нашла точки, Cloudflare на них отвечает, но через каждую сайты видят страну из «Кроме стран» (сейчас Cloudflare выдаёт российские адреса выхода). Ослабьте фильтр стран ниже — или WARP подождёт, пока появятся подходящие точки; старая точка до тех пор молчит.' })
   else if (tx > 0 && rx === 0) out.push({ tone: 'bad', what: 'Cloudflare не отвечает на рукопожатие', why: `Роутер отправил ${kb(tx)}, в ответ не пришло ни байта. Так бывает, когда провайдер режет WireGuard к Cloudflare: попробуйте транспорт MASQUE или «Через другое подключение» ниже.` })
-  else out.push({ tone: 'idle', what: 'Рукопожатие с Cloudflare: жду ответа' })
+  else out.push({ tone: 'idle', what: 'Рукопожатие с Cloudflare: жду ответа', why: now ? `Сейчас: ${now}` : undefined })
   const disguise = [r?.mask && `маска ${r.mask}`, r?.junk_profile && `набор ${JUNK[str(r.junk_profile)] ?? r.junk_profile}`].filter(Boolean).join(' · ')
   if (hs == null && disguise) out[out.length - 1].why = `${out[out.length - 1].why ?? ''}${out[out.length - 1].why ? ' ' : ''}Сейчас: ${disguise}. Если точка молчит, плагин сам перебирает маски и наборы.`
   if (hs == null) return out
   if (r?.mask || r?.junk_profile) out.push({ tone: 'ok', what: 'Маскировка AmneziaWG', why: [r.mask && `маска ${r.mask}`, r.junk_profile && `набор ${JUNK[str(r.junk_profile)] ?? r.junk_profile}`].filter(Boolean).join(' · ') })
   if (r?.reason === 'ru_colo_fallback') out.push({ tone: 'warn', what: str(r.reason_message) || 'Работает через Россию', why: 'Зарубежной точки сейчас нет, держу российскую, чтобы WARP не пропадал. Зарубежную ищу на следующем круге. Заблокированные сайты через неё могут не открыться' })
+  if (reason === 'geo_rejected' || g.verdict === 'rejected') out.push({ tone: 'bad', what: 'Сайты видят страну из «Кроме стран»', why: `Через эту точку сайты видят ${g.seen_country ?? 'неподходящую страну'}${g.colo ? ` (колония ${g.colo})` : ''}. Туннель держу в резерве, трафик через него не пускаю. Плагин ищет другую точку; если таких нет, ослабьте фильтр стран.` })
+  else if (reason === 'geo_unknown') out.push({ tone: 'warn', what: 'Страна выхода ещё не проверена', why: 'При фильтре стран туннель включается только после проверки, какую страну видят сайты. Проверка идёт через сам туннель раз в несколько минут.' })
   out.push(g.colo || g.seen_country ? { tone: 'ok', what: 'Трафик идёт через WARP', why: [g.colo && `колония ${g.colo}`, g.seen_country && `сайты видят страну ${g.seen_country}`].filter(Boolean).join(', ') }
     : { tone: 'idle', what: 'Проверяю, куда выходит трафик' })
   return out
 }
-function Steps({ s, transport, awgLoaded }: { s: any; transport: string; awgLoaded?: boolean }) {
+/** Последняя содержательная строка журнала: на ней warpbox и стоит. Предупреждение важнее последней «info». */
+function lastWord(t: Trace | null): LogLine | undefined {
+  const log = t?.log ?? []
+  const tail = log.slice(-6)
+  return [...tail].reverse().find((l) => l.level !== 'info') ?? log[log.length - 1]
+}
+/** Шаг про сам процесс warpbox: плагин ядра загружен, процесс жив, иначе — почему нет. */
+function processStep(s: any, t: Trace | null): { tone: Tone; what: string; why?: string } | null {
+  const pl = t?.plugin, h = t?.helper
+  if (pl && pl.state && pl.state !== 'enabled') return { tone: 'bad', what: 'Плагин warpbox не загрузился в ядро', why: `${pl.why ?? 'причина не сообщена'}. Переустановите плагин в «Настройки» → «Плагины ядра» (версия должна совпадать с ядром${pl.version ? `, сейчас ${pl.version}` : ''}).` }
+  if (s?.phase === 'stopped' || (h && h.pid === 0)) return { tone: 'bad', what: 'Процесс warpbox не запущен', why: h?.why ? `Остановился: ${h.why}` : lastWord(t)?.text ? `Последнее в журнале: ${lastWord(t)!.text}` : 'Супервизор ядра его не держит. Нажмите «Сохранить и применить» или посмотрите журнал ниже.' }
+  if (s?.phase === 'starting') return { tone: 'idle', what: 'warpbox запускается', why: lastWord(t)?.text ? `Сейчас: ${lastWord(t)!.text}` : 'Регистрирует устройства и подбирает точки входа, обычно до минуты.' }
+  if (h?.why) return { tone: 'warn', what: 'warpbox сообщил о проблеме', why: h.why }
+  return null
+}
+function Steps({ s, trace, transport, awgLoaded }: { s: any; trace: Trace | null; transport: string; awgLoaded?: boolean }) {
   const raw: any[] = Array.isArray(s.members) ? s.members : []
+  const proc = processStep(s, trace)
+  const cur = s.phase !== 'ready' ? lastWord(trace)?.text : undefined
   const now = Number(s.sampled_at) || Date.now() / 1000
-  const events: { at: number; member: number; code: string }[] = (s.repair?.events ?? []).slice(0, 5)
+  const events: { at: number; member: number; code: string; args?: Obj }[] = (s.repair?.events ?? []).slice(0, 8)
   const ico: Record<Tone, string> = { ok: 'check', warn: 'info', bad: 'shield', idle: 'info' }
   return (
     <div class="sr-steps">
       <div class="sr-steps-head"><b>Что происходит</b>{s.active_job ? <span class="sr-state"><span class="sr-spin" />идёт задание</span> : <span class="sr-muted sr-small">обновляется каждые 5 секунд</span>}</div>
+      {proc && <MemberSteps title="Плагин WARP" steps={[proc]} ico={ico} />}
       {raw.map((r) => {
         const row: RepairRow | undefined = (s.repair?.members ?? []).find((x: any) => x.member === r.member)
-        const steps = memberSteps(r, transport, awgLoaded, row?.last_result)
+        const dev = str(r.device) || str(r.out), own = dev ? [...(trace?.log ?? [])].reverse().find((l) => l.text.includes(`${dev}:`) || l.text.includes(`член ${dev}:`)) : undefined
+        const steps = memberSteps(r, transport, awgLoaded, row?.last_result, (r.health !== 'healthy' ? own?.text : undefined) ?? cur)
         const rep = repairStep(row, s.repair?.max_attempts)
         if (rep) steps.push(rep)
         return <MemberSteps key={r.member} title={raw.length > 1 ? `Туннель ${r.member}` : 'Туннель'} steps={steps} ico={ico} />
       })}
       {events.length > 0 && (
         <details class="sr-steps-log"><summary>Последние события</summary>
-          {events.map((e, i) => <div key={i} class="sr-small"><span class="sr-muted">{ago(Math.max(0, now - e.at))}</span> · туннель {e.member}: {EVENT[e.code] ?? e.code}</div>)}
+          {events.map((e, i) => <div key={i} class="sr-small"><span class="sr-muted">{ago(Math.max(0, now - e.at))}</span> · туннель {e.member}: {EVENT[e.code] ?? e.code}{argText(e.args)}</div>)}
         </details>
       )}
     </div>
@@ -432,5 +467,30 @@ function MemberSteps({ title, steps, ico }: { title: string; steps: { tone: Tone
       {open && list(good)}
       {list(bad)}
     </div>
+  )
+}
+
+/** Аргументы события ремонта (точка, страна, попытка) — без ключей. */
+function argText(a?: Obj): string {
+  const xs = Object.entries(a ?? {}).filter(([k, v]) => v != null && v !== '' && !/key|token|secret|priv/i.test(k) && typeof v !== 'object').map(([k, v]) => `${k} ${v}`)
+  return xs.length ? ` (${xs.join(', ')})` : ''
+}
+
+/* Журнал warpbox и супервизора по этому выходу: по нему видно, на каком шаге всё встало.
+   При проблеме открыт сразу, на исправном WARP свёрнут и подгружается по открытию. */
+function WarpLog({ trace, problem, open, setOpen }: { trace: Trace | null; problem: boolean; open: boolean; setOpen: (v: boolean) => void }) {
+  const log = trace?.log ?? []
+  const shown = open || problem
+  const tone: Record<string, string> = { warn: 'var(--an-warn-ink)', error: 'var(--an-danger-ink)' }
+  return (
+    <details class="sr-steps-log" open={shown} style={{ marginBottom: 12 }} onToggle={(e) => { const v = (e.currentTarget as HTMLDetailsElement).open; if (v !== shown) setOpen(v) }}>
+      <summary>Журнал warpbox{log.length ? ` · ${log.length} ${log.length === 1 ? 'строка' : log.length < 5 ? 'строки' : 'строк'}` : ''}</summary>
+      {!trace ? <div class="sr-small sr-muted">загружаю…</div>
+        : trace.logread === false ? <div class="sr-small sr-muted">Системный журнал недоступен (нет logread). Посмотрите вручную: logread | grep -i warp</div>
+        : !log.length ? <div class="sr-small sr-muted">warpbox пока ничего не писал в журнал. Если WARP так и не запускается, нажмите «Сохранить и применить».</div>
+        : <div class="sr-mono" style={{ fontSize: 12, maxHeight: 320, overflow: 'auto', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+            {log.map((l, i) => <div key={i} style={l.level !== 'info' ? { color: tone[l.level] } : undefined}><span class="sr-muted">{l.at}</span> {l.text}</div>)}
+          </div>}
+    </details>
   )
 }

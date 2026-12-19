@@ -100,7 +100,34 @@ function select_member(p,spec,a) {
     const v=p.ctl('select',[a.group,a.auto ? '--auto' : a.member]);
     return v?.code===0 && !v.error ? {ok:true} : core_error('select',v);
 }
+/* Журнал WARP: что warpbox и супервизор писали про этот выход. По нему видно, на каком шаге всё встало:
+   разведка, регистрация, рукопожатие, фильтр стран. Плюс состояние процесса из status ядра. */
+const MONTHS={Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12};
+function warp_trace(p,out) {
+    const lines=[], text=p.logTail?.(600) ?? '';
+    const mine=sprintf('warp %s ',out), grp=sprintf('группа %s',out);
+    for (let l in split(text,'\n')) {
+        const m=match(l,/^[A-Z][a-z]{2} ([A-Z][a-z]{2}) +([0-9]{1,2}) ([0-9:]{8}) [0-9]{4} [a-z]+\.([a-z]+) [^:]*: (.*)$/);
+        if (!m) continue;
+        let msg=m[5], level=m[4]=='err' ? 'info' : m[4];
+        const tag=match(msg,/^steer\[(info|warn|error|err)\] (.*)$/);
+        if (index(msg,'steer-warpbox: ')===0) msg=substr(msg,15);
+        else if (tag && (index(tag[2],mine)>=0 || index(tag[2],grp)>=0 || index(tag[2],'плагин warpbox')>=0)) { level=tag[1]=='err' ? 'error' : tag[1]; msg=tag[2]; }
+        else continue;
+        if (match(msg,/не удал|ошибк|отказ|молчит|нет рукопожат|не ответ|не принял|403|timeout|таймаут|упал|exit|завершил/)) level=level=='info' ? 'warn' : level;
+        // Ключи в журнал не пишутся, но длинные base64-строки всё равно прячем.
+        msg=replace(msg,/[A-Za-z0-9+\/]{40,}={0,2}/g,'…');
+        push(lines,{at:sprintf('%02d.%02d %s',int(m[2]),MONTHS[m[1]] ?? 0,m[3]),level,text:substr(msg,0,400)});
+    }
+    const st=decode(p.ctl('status')?.stdout), o=st?.outputs?.[out];
+    const plug=filter(st?.plugins ?? [],x=>x?.id=='warpbox')[0];
+    return {ok:true,reply:{log:slice(lines,-40),logread:text!=='',
+        helper:o ? {up:o.up ?? null,pid:o.plugin?.state?.pid ?? null,why:o.plugin?.state?.why ?? null,devices:o.devices ?? [],alive:o.group?.alive ?? null,
+            selected:o.group?.selected ?? null,group_why:o.group?.why ?? null} : null,
+        plugin:plug ? {state:plug.state,why:plug.why ?? null,version:plug.version ?? null} : null}};
+}
 function warp(p,cmd,args) {
+    if (cmd=='trace') return type(args)=='object' && id(args.out) ? warp_trace(p,args.out) : bad();
     if (index(['caps','status','action','job'],cmd)<0 || type(args)!='object') return bad();
     let words=[],input=null;
     if (cmd!='caps') { if (!id(args.out)) return bad(); push(words,args.out); }

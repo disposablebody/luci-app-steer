@@ -394,6 +394,14 @@ export const bridge: Bridge = {
     const cmd = a?.cmd
     if (cmd === 'caps') return { ok: true, reply: { actions: ['scan', 'apply_candidate', 'unpin', 'repick', 'restart', 'rotate', 'repair_reset'], transports: ['awg', 'masque'], repair_modes: ['legacy', 'off', 'scheduled'], ...(v25 ? { registration_policy: { builtin_bootstrap: true, fallback: 'local_key_only' }, bootstrap_profile: 'builtin' } : {}) } }
     if (cmd === 'action') { warpJob = { id: String((a?.args as Record<string, unknown>)?.request_id), polls: 0 }; return { ok: true, reply: { state: 'queued' } } }
+    if (cmd === 'trace') return { ok: true, reply: { logread: true, helper: { up: true, pid: 2154, why: null, alive: ['warp.1', 'warp.2'] }, plugin: { state: 'enabled', why: null, version: '2.7.7' }, log: [
+      { at: '19.12 09:19:18', level: 'info', text: 'warp.3: регистрация через edge-client-api.vercel.app — ключ получен' },
+      { at: '19.12 09:19:20', level: 'warn', text: 'разведка по одной, точка 188.114.97.192:2408 — молчит' },
+      { at: '19.12 09:19:20', level: 'warn', text: '188.114.97.192:2408 — рукопожатия нет' },
+      { at: '19.12 09:19:21', level: 'info', text: 'круг 1, колония/страна колонии/seen: HEL/FI/RU=2 DME/RU/RU=17 HKG/HK/RU=3; фильтр стран: 17' },
+      { at: '19.12 09:23:17', level: 'warn', text: 'latency: группа warp, член warp.1: замер http://cp.cloudflare.com/generate_204 не удался — ответ 403 вместо 204/200' },
+      { at: '19.12 09:43:17', level: 'info', text: 'supervise: warp warp запущен (pid 21549)' },
+      { at: '19.12 09:43:18', level: 'info', text: 'warp.1: работает (162.159.192.143, колония HEL)' }] } }
     if (cmd === 'job') { warpJob.polls++; return { ok: true, reply: { state: warpJob.polls < 2 ? 'running' : 'done', results: [] } } }
     const n = Number((spec.outputs as Record<string, Record<string, unknown>>).warp?.count ?? 1)
     const geo = [['NL', 'AMS', '162.159.192.7', 2408, 41], ['DE', 'FRA', '188.114.97.3', 4500, 48], ['FI', 'HEL', '162.159.195.12', 500, 57], ['SE', 'ARN', '188.114.98.9', 1701, 63]]

@@ -240,7 +240,9 @@ export function adapter(opts) {
         fs.unlink(file); fs.unlink(out);
         return {status,body:text};
     }
-    return {base,cli,target,explain,temp,sha,ctl,owner,subGet,post,trustedBase:()=>trusted(base),
+    // Хвост системного журнала: только для диагностики WARP, ключей warpbox в журнал не пишет.
+    const logTail=n=>{ const r=run([opts?.logread ?? '/sbin/logread','-l',''+n],null,5,false,'stdout'); return r.code===0 ? r.text : null; };
+    return {base,cli,target,explain,temp,sha,ctl,owner,subGet,post,logTail,trustedBase:()=>trusted(base),
         offline:()=>{
             // Exit 2 alone can also mean a bad command. Never bootstrap on a timeout,
             // malformed reply, permission error, or merely a failed init status call.

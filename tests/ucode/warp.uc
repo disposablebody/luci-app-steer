@@ -46,6 +46,19 @@ assert(m.warp({cmd:'action',args:{out:'cf',action:'repair_reset',member:2,config
 assert(json(fs.readfile(base+'/last-warp')).member===2);
 delete props.builtin_bootstrap;
 assert(!('daily_retry_at' in read().repair.members[0]));
+// Журнал WARP: только строки warpbox и этого выхода, уровень, время, base64 спрятан; состояние процесса из status.
+p.logTail=()=>null;
+p.ctl=(cmd)=>cmd=='status' ? reply({outputs:{cf:{up:false,devices:['cf.1'],plugin:{state:{pid:0,why:'scan failed'}},group:{alive:[],why:'none'}}},
+    plugins:[{id:'warpbox',state:'failed',why:'abi',version:'2.7.7'}]}) : ctl(cmd);
+const t=m.warp({cmd:'trace',args:{out:'cf'}});
+assert(t.ok && t.reply.helper.why=='scan failed' && t.reply.helper.up===false && t.reply.plugin.state=='failed' && t.reply.plugin.why=='abi');
+p.logTail=()=>"Sat Dec 19 09:19:20 2026 daemon.err steerd[29221]: steer-warpbox: разведка по одной, точка 188.114.97.192:2408 — молчит\nSat Dec 19 09:19:21 2026 daemon.err steerd[29221]: steer-warpbox: круг 1, колония/страна колонии/seen: HEL/FI/RU=2 DME/RU/RU=17; фильтр стран: 17\nSat Dec 19 09:23:17 2026 daemon.err steerd[29221]: steer[warn] latency: группа warp, член warp.1: замер не удался — ответ 403\nSat Dec 19 09:23:18 2026 daemon.err steerd[29221]: steer[warn] latency: группа other, член x: чужое\nSat Dec 19 09:43:17 2026 daemon.err steerd[29221]: steer[info] supervise: warp warp запущен (pid 21549)\nSat Dec 19 09:43:18 2026 daemon.err steerd[29221]: steer-warpbox: warp.1: ключ AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= работает\nSat Dec 19 09:43:19 2026 kern.info kernel: something warp\n";
+const lg=m.warp({cmd:'trace',args:{out:'warp'}}).reply.log;
+assert(length(lg)==5,lg);
+assert(lg[0].at=='19.12 09:19:20' && lg[0].level=='warn' && index(lg[0].text,'разведка')==0);
+assert(lg[2].level=='warn' && index(lg[2].text,'latency: группа warp')==0 && lg[3].level=='info');
+assert(index(lg[4].text,'AAAAAAAA')<0 && index(lg[4].text,'…')>0, lg[4]);
+assert(m.warp({cmd:'trace',args:{out:'../x'}}).code=='invalid_args');
 p.ctl=ctl; p.firewall=()=>({code:0});
 function repair(value) { return m.apply({rev:p.rev(),patch:[{op:'set',path:['outputs','cf','repair'],value}]}); }
 for (let value in [{mode:'legacy',delay_s:300},{mode:'scheduled',delay_s:1,max_attempts:4,rotate_from:null},
