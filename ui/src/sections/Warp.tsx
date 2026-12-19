@@ -236,7 +236,7 @@ const EVENT: Record<string, string> = {
   registration_failed: 'регистрация не удалась', register_outcome_unknown: 'регистрация: ответ Cloudflare потерян, следующая попытка — с новым ключом', enrollment_failed: 'Cloudflare не включил устройство',
   no_candidate_country: 'точки отвечают, но все отсеяны фильтром стран', geo_rejected: 'сайты видят страну из «Кроме стран»', geo_unknown: 'страна выхода ещё не проверена',
   key_rejected: 'Cloudflare не принимает ключ туннеля',
-  rate_limited: 'Cloudflare ограничил частоту регистраций, попробует позже', io_error: 'ошибка записи на роутере', job_deadline: 'задание не уложилось во время',
+  rate_limited: 'лимит регистраций исчерпан (роутер делает не больше 12 в сутки и не чаще раза в 2 минуты, или Cloudflare ответил 429), попробует позже', io_error: 'ошибка записи на роутере', job_deadline: 'задание не уложилось во время',
 }
 /** Причина ядра «код: что пробовалось» → понятный текст и подробности (адреса и ответы, без ключей). */
 export function regReason(reason: string): string {
