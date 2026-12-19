@@ -194,3 +194,33 @@ export function Modal({ title, onClose, children, wide }: { title: ComponentChil
 
 export const Spin = () => <span class="sr-spin" aria-label="Загрузка" />
 export const Empty = ({ children }: { children: ComponentChildren }) => <div class="sr-empty">{children}</div>
+
+/** Поле для ссылки или профиля с секретами: ввод скрыт, вставленный многострочный профиль показан точками,
+ *  вставка идёт сразу в onText, мимо поля (так перевод строки в профиле не теряется). */
+export function SecretField({ label, hint, placeholder, value, masked, disabled, onText }: {
+  label: ComponentChildren; hint?: ComponentChildren; placeholder?: string; value: string; masked?: boolean; disabled?: boolean; onText: (t: string) => void
+}) {
+  return <Field label={label} hint={hint}>
+    <input type="password" autoComplete="new-password" spellcheck={false} disabled={disabled}
+      placeholder={placeholder} value={masked ? '••••••••' : value}
+      onPaste={(e) => { if (e.clipboardData) { e.preventDefault(); onText(e.clipboardData.getData('text/plain')) } }}
+      onInput={(e) => onText(e.currentTarget.value)} />
+  </Field>
+}
+/** «Выбрать файл»: читает текст файла не больше max байт. Слишком большой или нечитаемый — onError. */
+export function FileTextBtn({ accept, max, disabled, onText, onError, onBusy }: {
+  accept?: string; max: number; disabled?: boolean; onText: (t: string) => void; onError: (m: string) => void; onBusy?: (b: boolean) => void
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  const read = async (f?: File) => {
+    if (!f) return
+    onText('')
+    if (f.size > max) { onError(`Файл больше ${max >= 1048576 ? `${Math.round(max / 1048576)} МиБ` : `${Math.round(max / 1024)} КиБ`}.`); return }
+    onBusy?.(true)
+    try { onText(await f.text()) } catch { onError('Не удалось прочитать файл.') } finally { onBusy?.(false) }
+  }
+  return <>
+    <input hidden ref={ref} type="file" accept={accept} onInput={(e) => { void read(e.currentTarget.files?.[0]); e.currentTarget.value = '' }} />
+    <Btn sm icon="upload" disabled={disabled} onClick={() => ref.current?.click()}>Выбрать файл</Btn>
+  </>
+}

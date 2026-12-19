@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { uniqueKey } from '../model'
 import { hasMethod, rpc, RpcError, type AmneziaKind, type AmneziaMethod } from '../rpc'
 import { beginImport, cancelAmnezia, canWrite, edit, finishImport, getStore, setFlash, useStore } from '../store'
-import { Btn, Field, Row } from '../ui/kit'
+import { Btn, FileTextBtn, Row, SecretField } from '../ui/kit'
 
 const title = (o: AmneziaKind) => o.kind === 'awg' ? 'AmneziaWG / WireGuard' : o.protocol === 'vless' ? 'VLESS' : 'Shadowsocks'
 const methods: AmneziaMethod[] = ['amnezia_preview', 'amnezia_import', 'amnezia_cleanup']
 
 export function AmneziaImport({ name, onCreated }: { name: string; onCreated?: (name: string) => void }) {
-  const st = useStore(), mounted = useRef(true), file = useRef<HTMLInputElement>(null)
+  const st = useStore(), mounted = useRef(true)
   const [allowed, setAllowed] = useState(false), [busy, setBusy] = useState(false)
   const [data, setData] = useState(''), [error, setError] = useState('')
   const [preview, setPreview] = useState<AmneziaKind[]>([])
@@ -28,13 +28,6 @@ export function AmneziaImport({ name, onCreated }: { name: string; onCreated?: (
       setError('Лимит ссылки 1 МиБ, файла .conf 256 КиБ.'); setData(''); return
     }
     setData(input)
-  }
-  const read = async (f?: File) => {
-    if (!f) return
-    accept('')
-    if (f.size > 1048576) { setError('Файл больше 1 МиБ.'); return }
-    setBusy(true)
-    try { accept(await f.text()) } catch { setError('Не удалось прочитать файл.') } finally { setBusy(false) }
   }
   const taken = { ...st.draft?.outputs }
   const names = preview.map((_, i) => {
@@ -79,13 +72,9 @@ export function AmneziaImport({ name, onCreated }: { name: string; onCreated?: (
     } finally { setBusy(false) }
   }
   return <div class="sr-form">
-    <Field label="Ссылка AmneziaVPN или файл .conf"
-      hint={data && !data.startsWith('vpn://') ? 'Профиль загружен' : 'Вставьте клиентский экспорт или выберите файл WireGuard / AmneziaWG.'}>
-      <input type="password" autoComplete="new-password" spellcheck={false} disabled={!enabled}
-        placeholder="vpn://… или [Interface] … [Peer] …" value={data.includes('\n') ? '••••••••' : data}
-        onPaste={e => { if (e.clipboardData) { e.preventDefault(); accept(e.clipboardData.getData('text/plain')) } }}
-        onInput={e => accept(e.currentTarget.value)} />
-    </Field>
+    <SecretField label="Ссылка AmneziaVPN или файл .conf"
+      hint={data && !data.startsWith('vpn://') ? 'Профиль загружен' : 'Вставьте клиентский экспорт или выберите файл WireGuard / AmneziaWG.'}
+      placeholder="vpn://… или [Interface] … [Peer] …" value={data} masked={data.includes('\n')} disabled={!enabled} onText={accept} />
     {preview.length > 0 && <div>
       <b>{replace ? 'Замена профиля' : 'Будут созданы подключения'}</b>
       {preview.map((o, i) => <Row key={i} label={names[i]}>{title(o)}</Row>)}
@@ -96,8 +85,7 @@ export function AmneziaImport({ name, onCreated }: { name: string; onCreated?: (
         <p class="sr-small sr-muted">Для Shadowsocks установите плагин proxy перед применением.</p>}
     </div>}
     <div class="sr-xs-actions">
-      <input hidden ref={file} type="file" accept=".conf,.txt,text/plain" onInput={e => { void read(e.currentTarget.files?.[0]); e.currentTarget.value = '' }} />
-      <Btn sm icon="upload" disabled={!enabled} onClick={() => file.current?.click()}>Выбрать файл</Btn>
+      <FileTextBtn accept=".conf,.txt,text/plain" max={1048576} disabled={!enabled} onText={accept} onError={setError} onBusy={setBusy} />
       <Btn kind="primary" disabled={!enabled || !data || !valid} onClick={run}>
         {busy ? 'Проверяю…' : !preview.length ? 'Предпросмотр' : replace ? 'Заменить профиль' : 'Импортировать'}
       </Btn>

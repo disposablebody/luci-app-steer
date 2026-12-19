@@ -6,7 +6,7 @@ import { hasMethod, rpc, RpcError, type Obj, type XsNode, type XsRate, type XsSt
 import { addFile, apply, beginImport, cancelImport, canWrite, changes, edit, finishImport, load, setFlash, useStore } from '../store'
 import { allowedSvc, rememberSub } from '../xsServices'
 import { xsError, xsKeys, xsTrust, xsUpgrade } from '../xsteer'
-import { Block, Btn, Field, Group, Row, Seg, Spin, State, Switch } from '../ui/kit'
+import { Block, Btn, Field, FileTextBtn, Group, Row, SecretField, Seg, Spin, State, Switch } from '../ui/kit'
 import { Num } from '../ui/Num'
 import { Select } from '../ui/Select'
 
@@ -28,7 +28,6 @@ export function XsImportForm({ name, onCreated }: { name: string; onCreated?: (n
   const [data, setData] = useState(''), [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [pending, setPending] = useState<string[]>([]), [waiting, setWaiting] = useState('')
-  const file = useRef<HTMLInputElement>(null)
   const v2 = data.startsWith('xs2://2/'), old = /^xs:\/\//i.test(data)
   const sub = /^https:\/\/[^\s/]+\/sub\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(data)
   const config = /\[Interface\]/i.test(data) && /\[Peer\]/i.test(data)
@@ -46,12 +45,6 @@ export function XsImportForm({ name, onCreated }: { name: string; onCreated?: (n
   }, [upgrade, w])
   const accept = (text: string) => {
     setData(text.trim()); setPin(''); setError('')
-  }
-  const read = async (f?: File) => {
-    if (!f) return
-    accept('')
-    if (f.size > 174856 + 2) { setError('Файл слишком большой.'); return }
-    try { accept(await f.text()) } catch { setError('Не удалось прочитать файл.') }
   }
   const run = async () => {
     if (!mayImport) return
@@ -98,20 +91,15 @@ export function XsImportForm({ name, onCreated }: { name: string; onCreated?: (n
       </div>
     </> : <>
       {requests.map(n => <div key={n}><Btn sm disabled={!resume || busy} onClick={() => { accept(''); setWaiting(n) }}>Продолжить заявку · {n}</Btn></div>)}
-      <Field label={upgrade ? 'Ссылка или профиль xsteer 1' : 'Подписка, приглашение или профиль'}
-        hint={config ? 'Файл конфигурации загружен' : sub ? 'Подписка Steer · …' + data.slice(-4) : upgrade || 'Ссылка подписки https://…/sub/…, приглашение xs2:// или файл .conf'}>
-        <input type="password" autoComplete="new-password" spellcheck={false} disabled={!mayImport}
-          value={config ? '••••••••' : data} placeholder={upgrade ? 'xs://…' : 'https://…/sub/… или xs2://2/…'}
-          onPaste={e => { if (e.clipboardData) { e.preventDefault(); accept(e.clipboardData.getData('text/plain')) } }}
-          onInput={e => accept(e.currentTarget.value)} />
-      </Field>
+      <SecretField label={upgrade ? 'Ссылка или профиль xsteer 1' : 'Подписка, приглашение или профиль'}
+        hint={config ? 'Файл конфигурации загружен' : sub ? 'Подписка Steer · …' + data.slice(-4) : upgrade || 'Ссылка подписки https://…/sub/…, приглашение xs2:// или файл .conf'}
+        placeholder={upgrade ? 'xs://…' : 'https://…/sub/… или xs2://2/…'} value={data} masked={!!config} disabled={!mayImport} onText={accept} />
       {sub && <p class="sr-small sr-sec">Роутер зарегистрируется в подписке как отдельное устройство. Ссылка хранится на роутере с правами 0600 и не показывается целиком.</p>}
       {v2 && !upgrade && <Field label="PIN" hint="Если указан в приглашении. Нужна libargon2 на роутере.">
         <input type="password" autoComplete="new-password" disabled={!mayImport} maxLength={128} value={pin} onInput={e => setPin(e.currentTarget.value)} />
       </Field>}
       <div class="sr-xs-actions">
-        <input hidden ref={file} type="file" onInput={e => { void read(e.currentTarget.files?.[0]); e.currentTarget.value = '' }} />
-        <Btn sm icon="upload" disabled={!mayImport} onClick={() => file.current?.click()}>Выбрать файл</Btn>
+        <FileTextBtn max={174856 + 2} disabled={!mayImport} onText={accept} onError={setError} />
         <Btn kind="primary" disabled={!mayImport || !(sub || v2 ? !upgrade : old || config)} onClick={run}>
           {busy ? 'Импортирую…' : 'Импортировать'}
         </Btn>
