@@ -145,7 +145,10 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
   const transport = str(o.transport) || 'awg'
   const phase = PHASE[s?.phase ?? ''] ?? ['idle', s ? str(s.phase) || 'нет данных' : 'загрузка…']
   const members = (s?.members ?? []).map(norm)
-  const allowed = new Set(caps?.actions ?? Object.keys(ACTION))
+  /* Пока ни один туннель не зарегистрирован, подбор точки и переподключение нечего делать: ядро отвечает
+     no_active_config или job_expired. Оставляем только то, что помогает: новые ключи и сброс попыток ремонта. */
+  const registered = members.some((m) => !!m.ip)
+  const allowed = new Set((caps?.actions ?? Object.keys(ACTION)).filter((a) => registered || a === 'rotate' || a === 'repair_reset'))
   const users = rulesUsing(st.draft, name)
   const conns = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x) && str(x.kind) !== 'warp')
 
@@ -231,7 +234,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
 /* «Что происходит»: путь туннеля по шагам из warp-status. Ни одного числа, которого нет в ответе ядра. */
 const EVENT: Record<string, string> = {
   no_candidate: 'точки отвечают, но все отсеяны фильтром стран',
-  interrupted: 'задание прервано: служба steer перезапускалась', rollback_failed: 'не удалось вернуть прежнюю точку', no_active_config: 'нет действующей настройки: WARP ещё не применён',
+  interrupted: 'задание прервано: служба steer перезапускалась', rollback_failed: 'не удалось вернуть прежнюю точку', no_active_config: 'у туннеля ещё нет рабочей настройки: сначала должна пройти регистрация в Cloudflare',
   unchanged: 'лучшей точки не нашлось', changed: 'точка сменена', cancelled_by_apply: 'отменено применением настроек', repair_reset: 'попытки ремонта сброшены',
   registration_failed: 'регистрация не удалась', register_outcome_unknown: 'регистрация: ответ Cloudflare потерян, следующая попытка — с новым ключом', enrollment_failed: 'Cloudflare не включил устройство',
   no_candidate_country: 'точки отвечают, но все отсеяны фильтром стран', geo_rejected: 'сайты видят страну из «Кроме стран»', geo_unknown: 'страна выхода ещё не проверена',
