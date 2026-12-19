@@ -188,7 +188,23 @@ export function adapter(opts) {
         fs.unlink(tmp); if (hdr) fs.unlink(hdr);
         return {status,retry,body};
     }
-    return {base,cli,target,explain,temp,sha,ctl,owner,subGet,trustedBase:()=>trusted(base),
+    // POST JSON (push-уведомления): тело — файлом 0600, не в аргументах; ответ — до 64 КиБ.
+    function post(url,body) {
+        if (!https(url) || type(body)!='string' || length(body)>65536) return {status:0};
+        const bin=downloader(), file=temp('/tmp'), out=temp('/tmp');
+        if (!bin || !file || !out) { if (file) fs.unlink(file); if (out) fs.unlink(out); return {status:0}; }
+        const f=fs.open(file,'w'); if (f) { f.write(body); f.close(); }
+        const argv=bin==curl
+            ? [bin,'-q','--globoff','-sS','--proto','=https','--max-redirs','0','--max-time','15','--max-filesize','65536',
+               '-H','Content-Type: application/json','--data-binary','@'+file,'-o',out,'-w','%{http_code}','--',url]
+            : [bin,'-T','15','--header=Content-Type: application/json','--post-file='+file,'-O',out,'--',url];
+        const r=run(argv,null,17,false,bin==curl ? 'stdout' : 'stderr',true);
+        const status=bin==curl ? (int(trim(r.text ?? '0'),10) || 0) : r.code===0 ? 200 : int(match(r.text ?? '',/HTTP error ([0-9]{3})/)?.[1] ?? '0',10);
+        const text=status==200 ? local_text(out,65536) : null;
+        fs.unlink(file); fs.unlink(out);
+        return {status,body:text};
+    }
+    return {base,cli,target,explain,temp,sha,ctl,owner,subGet,post,trustedBase:()=>trusted(base),
         offline:()=>{
             // Exit 2 alone can also mean a bad command. Never bootstrap on a timeout,
             // malformed reply, permission error, or merely a failed init status call.
@@ -300,6 +316,7 @@ export function adapter(opts) {
         awgWorker:opts?.awgWorker ?? '/usr/libexec/steer-ui-awg-install',
         command:(argv,seconds,quiet)=>run(argv,null,seconds,false,quiet ? 'discard' : 'stdout'),
         cron:()=>run([opts?.cron ?? '/usr/libexec/steer-ui-sub-cron','install'],null,10).code===0,
+        notifyCron:on=>run([opts?.notifyCron ?? '/usr/libexec/steer-ui-notify-cron',on ? 'install' : 'remove'],null,10).code===0,
         subDownload:(url,tmp,seconds)=>{
             if (!https(url) || seconds<1) return null;
             const deadline=time()+seconds;

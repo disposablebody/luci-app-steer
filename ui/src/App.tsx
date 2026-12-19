@@ -2,7 +2,7 @@ import { ResetClean, Takeover } from './sections/Takeover'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
-import { apply, canWrite, changes, discard, load, openPanel, startLive, useStore } from './store'
+import { apply, canWrite, changes, discard, load, openPanel, setFlash, startLive, useStore } from './store'
 import { isRemote, rpc } from './rpc'
 import { Beta, Btn, Spin, useLeave } from './ui/kit'
 import { TaskDock } from './ui/tasks'
@@ -10,7 +10,7 @@ import { Updates } from './ui/Updates'
 import { Logo } from './ui/Logo'
 import pkg from '../package.json'
 import { str } from './model'
-import { getPwa } from './shell'
+import { getPwa, type Pwa } from './shell'
 import Rules, { type RulesView } from './sections/Rules'
 import Dns from './sections/Dns'
 import Devices from './sections/Devices'
@@ -114,6 +114,7 @@ export default function App() {
             <a class="sr-nav-item" href="https://t.me/ssplify" target="_blank" rel="noopener noreferrer"><Icon name="chat" size={18} />Чат в Telegram</a>
             <a class="sr-nav-item" href="https://pay.cloudtips.ru/p/fb925110" target="_blank" rel="noopener noreferrer"><Icon name="heart" size={18} />Поддержать проект</a>
             {pwa && <button type="button" class="sr-nav-item" onClick={() => { setDrawer(false); window.dispatchEvent(new Event('steer:check-updates')) }}><Icon name="refresh" size={18} />Проверить обновления</button>}
+            {pwa?.push && <PushToggle push={pwa.push} />}
             {pwa?.home && <a class="sr-nav-item" href={pwa.home}><Icon name="arrow" size={18} />Я дома — открыть панель роутера</a>}
             {pwa && <button type="button" class="sr-nav-item" onClick={pwa.logout}><Icon name="power" size={18} />Выйти</button>}
           </div>
@@ -218,4 +219,20 @@ function MobileHint() {
 function Scrim({ onClose }: { onClose: () => void }) {
   const ref = useLeave<HTMLDivElement>()
   return <div class="sr-drawer-scrim" ref={ref} onClick={onClose} />
+}
+
+/** Уведомления о сбоях и обновлениях на этот телефон: включатель в меню приложения удалённого доступа. */
+function PushToggle({ push }: { push: NonNullable<Pwa['push']> }) {
+  const [on, setOn] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { push.on().then(setOn, () => setOn(false)) }, [])
+  if (on === null) return null
+  const flip = async () => {
+    setBusy(true)
+    try { setOn(await push.toggle(!on)) } catch (e) { setFlash(e instanceof Error ? e.message : String(e)) }
+    setBusy(false)
+  }
+  return <button type="button" class="sr-nav-item" disabled={busy} aria-pressed={on} onClick={() => void flip()}>
+    <Icon name="info" size={18} />{on ? 'Уведомления включены' : 'Включить уведомления'}
+  </button>
 }

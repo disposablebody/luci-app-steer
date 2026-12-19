@@ -102,6 +102,8 @@ export function dispatcher(conn,opts) {
         if (!(role in GROUPS) || type(dev)!='string') return denied(id);
         const obj=params[1], fn=params[2], args={...(params[3] ?? {})};
         delete args.ubus_rpc_session;
+        // Уведомления: устройство меняет только свою подписку.
+        if (fn==='push_set') args.dev=dev;
         // Проверка прав своей сессии — так PWA узнаёт, показывать ли кнопки записи.
         if (obj==='session' && fn==='access') {
             if (args.scope!=='ubus' || args.object!=='steer-ui' || type(args.function)!='string') return denied(id);

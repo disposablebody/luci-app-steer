@@ -9,6 +9,8 @@ usr/libexec/steer-ui-core-install
 usr/libexec/steer-ui-fw-sync
 usr/libexec/steer-ui-fw-zone
 usr/libexec/steer-ui-mobile-host
+usr/libexec/steer-ui-notify
+usr/libexec/steer-ui-notify-cron
 usr/libexec/steer-ui-remote-exec
 usr/libexec/steer-ui-sub-cron
 usr/libexec/steer-ui-sub-refresh
@@ -40,6 +42,7 @@ usr/share/ucode/steer_ui/drafts.uc
 usr/share/ucode/steer_ui/files.uc
 usr/share/ucode/steer_ui/node_options.uc
 usr/share/ucode/steer_ui/node_settings.uc
+usr/share/ucode/steer_ui/notify.uc
 usr/share/ucode/steer_ui/platform.uc
 usr/share/ucode/steer_ui/plugin_catalog.uc
 usr/share/ucode/steer_ui/plugin_jobs.uc

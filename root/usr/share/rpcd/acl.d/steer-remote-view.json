@@ -6,6 +6,7 @@
         "steer-ui": [
           "state",
           "home_url",
+          "push_set",
           "live",
           "diag",
           "explain",

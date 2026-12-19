@@ -16,3 +16,42 @@ self.addEventListener('fetch', (e) => {
     return r;
   }).catch(() => caches.match(e.request)));
 });
+
+// Push-уведомления от роутера (через ретранслятор входа). В сообщении только устройство, вид и число:
+// имя роутера берётся из своей записи устройства в IndexedDB.
+const TEXT = {
+  core: () => 'Ядро Steer остановлено',
+  core_up: () => 'Ядро Steer снова работает',
+  down: (n) => n > 1 ? `Не работают выходы: ${n}` : 'Выход не работает',
+  up: () => 'Все выходы снова работают',
+  update: () => 'Есть обновление Steer или SteerUI',
+};
+function label(dev) {
+  return new Promise((resolve) => {
+    const open = indexedDB.open('steer-remote');
+    open.onerror = () => resolve('');
+    open.onsuccess = () => {
+      try {
+        const g = open.result.transaction('devices', 'readonly').objectStore('devices').get(dev);
+        g.onsuccess = () => resolve((g.result && g.result.label) || '');
+        g.onerror = () => resolve('');
+      } catch (_) { resolve(''); }
+    };
+  });
+}
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch (_) { m = {}; }
+  const text = TEXT[m.k] ? TEXT[m.k](Number(m.n) || 0) : 'Событие на роутере';
+  e.waitUntil(label(String(m.d || '')).then((name) => self.registration.showNotification(name || 'Роутер', {
+    body: text, tag: `${m.d || ''}:${m.k === 'up' ? 'down' : m.k === 'core_up' ? 'core' : m.k || ''}`, renotify: true,
+    icon: '/r/icon-192.png', badge: '/r/icon-192.png', data: { url: '/r/' },
+  })));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) if ('focus' in c) return c.focus();
+    return self.clients.openWindow('/r/');
+  }));
+});

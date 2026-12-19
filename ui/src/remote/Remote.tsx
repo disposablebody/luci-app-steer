@@ -98,6 +98,38 @@ function pauseNote(paused: boolean) {
   el.hidden = !paused
 }
 
+const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), (c) => c.charCodeAt(0))
+const sameKey = (a: ArrayBuffer | null | undefined, b: Uint8Array) => !!a && a.byteLength === b.length && new Uint8Array(a).every((x, i) => x === b[i])
+
+/** Push-уведомления этого устройства: подписка браузера (ключ VAPID — у ретранслятора входа) уходит
+ * роутеру, он шлёт события через тот же вход. На iPhone — только в приложении с экрана «Домой». */
+export function pushControl(br: Bridge): Pwa['push'] {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return undefined
+  const ask = async (a: Record<string, unknown>) => {
+    const r = await br.push_set(a) as { ok?: boolean; on?: boolean; message?: string }
+    if (r?.ok === false) throw new Error(r.message || 'Роутер не сохранил подписку.')
+    return r?.on === true
+  }
+  // Ключ — заранее: в Safari подписка должна идти сразу за нажатием, без лишних ожиданий сети.
+  let vapid: Promise<string> | null = null
+  const loadKey = () => vapid ??= fetch('/api/push').then((x) => x.json() as Promise<{ key?: string }>).then((r) => r.key ?? '', () => { vapid = null; return '' })
+  return {
+    on: () => { void loadKey(); return ask({}) },
+    toggle: async (on) => {
+      if (!on) return ask({ off: true })
+      const pk = await loadKey()
+      if (await Notification.requestPermission() !== 'granted') throw new Error('Уведомления запрещены в настройках браузера для этого сайта.')
+      if (!pk) throw new Error('Служба уведомлений недоступна.')
+      const key = unb64u(pk), reg = await navigator.serviceWorker.ready
+      let sub = await reg.pushManager.getSubscription()
+      if (sub && !sameKey(sub.options.applicationServerKey, key)) { await sub.unsubscribe(); sub = null }
+      sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+      const j = sub.toJSON()
+      return ask({ endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth })
+    },
+  }
+}
+
 /** Одно соединение на устройство, переподключение при следующем вызове. */
 function holder(d: Device, onRevoked: () => void) {
   let cur: Link | null = null, wait: Promise<Link> | null = null
@@ -148,7 +180,7 @@ export function remote(node: HTMLElement, mount: Mount) {
     const br = bridge(h.get, () => { if (!gone) { gone = true; void forget(d, 'Роутер отказал в доступе. Добавьте устройство заново.') } })
     dispose = mount(node, br, {
       remote: true,
-      pwa: { home: d.home, logout: () => { gone = true; h.close(); void forget(d, 'Устройство отвязано на этом телефоне. На роутере его стоит отозвать.') } },
+      pwa: { home: d.home, push: pushControl(br), logout: () => { gone = true; h.close(); void forget(d, 'Устройство отвязано на этом телефоне. На роутере его стоит отозвать.') } },
     })
     void remember(d, br)
   }

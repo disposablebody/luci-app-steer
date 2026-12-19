@@ -188,3 +188,62 @@ export function home_url(p) {
     const ok=type(a)=='string' && match(a,/^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$/);
     return {ok:true,url:ok ? 'http://'+a+'/mobile/' : null};
 };
+
+// Push-уведомления на привязанные устройства. Подписка браузера (адрес службы push и ключи)
+// хранится отдельно от devices.json — тот читает ядро. Отправляет ретранслятор входа (функция
+// /api/push): шифрует и подписывает сообщение для службы push. Ему уходит только вид события.
+const PUSH_HOST=/^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/;
+function push_file(p) { return p.remoteDir+'/push.json'; }
+export function push_load(p) {
+    const v=decode(local_text(push_file(p),65536));
+    return type(v)=='object' ? v : {};
+};
+function push_save(p,v) {
+    const dir=p.remoteDir;
+    if (!fs.lstat(dir) && !fs.mkdir(dir,448)) return false;
+    const tmp=dir+'/.push.json.tmp';
+    if (!put(tmp,sprintf('%J\n',v))) return false;
+    return !!fs.rename(tmp,push_file(p));
+}
+function push_endpoint(v) {
+    if (type(v)!='string' || length(v)>1024 || match(v,/[[:space:][:cntrl:]"\\]/)) return false;
+    const m=match(v,/^https:\/\/([a-z0-9.-]+)\/[A-Za-z0-9._~:\/?#@!$&'()*+,;=%-]+$/);
+    return !!m && !!match(m[1],PUSH_HOST);
+}
+function live_device(p,id) {
+    return type(id)=='string' && length(filter(load(p).devices,x=>x.id===id && x.expires>time()))>0;
+}
+// Включить, выключить или узнать (без endpoint и off) уведомления этого устройства. dev подставляет
+// помощник удалённого доступа: устройство меняет только свою подписку.
+export function push_set(p,a) {
+    if (type(a)!='object' || !live_device(p,a.dev)) return fail('device','Уведомления включаются в приложении удалённого доступа.');
+    const s=push_load(p);
+    if (a.off===true) delete s[a.dev];
+    else if (a.endpoint!=null) {
+        const k=unb64u(a.p256dh), au=unb64u(a.auth);
+        if (!push_endpoint(a.endpoint) || length(k)!==65 || length(au)!==16) return bad();
+        s[a.dev]={endpoint:a.endpoint,p256dh:a.p256dh,auth:a.auth,at:time()};
+    }
+    if (a.off===true || a.endpoint!=null) {
+        if (!push_save(p,s)) return fail('io','Не удалось сохранить подписку.');
+        if (p.notifyCron) p.notifyCron(length(keys(s))>0);
+    }
+    return {ok:true,on:!!s[a.dev]};
+};
+// Кому слать: только живые устройства. Подписки отозванных и просроченных уходят.
+export function push_targets(p) {
+    const s=push_load(p), out=[];
+    let gone=false;
+    for (let dev in keys(s)) {
+        if (live_device(p,dev) && push_endpoint(s[dev]?.endpoint)) push(out,{dev,...s[dev]});
+        else { delete s[dev]; gone=true; }
+    }
+    if (gone) push_save(p,s);
+    return out;
+};
+export function push_drop(p,dev) {
+    const s=push_load(p);
+    if (!(dev in s)) return;
+    delete s[dev]; push_save(p,s);
+};
+export function push_url(p) { return 'https://'+(load(p).host || DEFAULT_HOST)+'/api/push'; };

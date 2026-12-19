@@ -3,6 +3,8 @@
 import * as fs from 'fs';
 import {methods as m,p,base,save} from './fixture.uc';
 import {dispatcher,view_state} from 'steer_ui.remote_exec';
+import {b64u} from 'steer_ui.remote';
+import * as n from 'steer_ui.notify';
 const run=base+'/rrun', svc=[];
 p.remoteRun=base+'/vrun'; p.remoteService=act=>{ push(svc,act); return 0; };
 fs.mkdir(run,448);
@@ -57,6 +59,51 @@ save(run+'/journal.jsonl',sprintf('%J\n%J\nbroken\n',{t:1,ev:'open',dev:c.device
 const j=m.remote_journal({limit:1});
 assert(j.ok && length(j.rows)==1 && j.rows[0].m=='steer-ui.state' && j.rows[0].name=='Pixel 8');
 
+// Push-уведомления: подписка своего устройства, проверка службы push, cron, события и отправка.
+const cron=[]; p.notifyCron=on=>{ push(cron,on); return true; };
+const k65=b64u(chr(4)+join('',map(split(sprintf('%64s',''),''),_=>'k'))), a16=b64u('auth-secret-1234');
+const sub={dev:c.device.id,endpoint:'https://fcm.googleapis.com/fcm/send/abc:DEF_123',p256dh:k65,auth:a16};
+assert(m.push_set({...sub,dev:'nope'}).code=='device');
+assert(m.push_set({...sub,endpoint:'https://evil.example/fcm'}).code=='invalid_args');
+assert(m.push_set({...sub,endpoint:'http://fcm.googleapis.com/x'}).code=='invalid_args');
+assert(m.push_set({...sub,p256dh:'short'}).code=='invalid_args');
+assert(m.push_set({dev:c.device.id}).on===false);
+assert(m.push_set(sub).on===true && cron[-1]===true);
+assert(m.push_set({dev:c.device.id}).on===true);
+assert(json(fs.readfile(base+'/remote/push.json'))[c.device.id].endpoint==sub.endpoint);
+assert(index(fs.readfile(base+'/remote/devices.json'),'fcm.googleapis')<0, 'devices.json не трогаем');
+{
+    // Переходы: ядро, выходы (только после двух проверок подряд), обновление один раз.
+    let ev=n.events({core:true},{core:false,down:null});
+    assert(length(ev)==1 && ev[0].k=='core');
+    assert(!length(n.events({},{core:true,down:['a'],down_ticks:1})));
+    ev=n.events({down_sent:0},{core:true,down:['a','b'],down_ticks:2});
+    assert(length(ev)==1 && ev[0].k=='down' && ev[0].n==2);
+    assert(!length(n.events({down_sent:2},{core:true,down:['a','b'],down_ticks:3})));
+    ev=n.events({down_sent:2},{core:true,down:[],down_ticks:0});
+    assert(length(ev)==1 && ev[0].k=='up');
+    ev=n.events({update_sent:''},{core:true,down:null,update:'core:2.7.7'});
+    assert(length(ev)==1 && ev[0].k=='update');
+    assert(!length(n.events({update_sent:'core:2.7.7'},{core:true,down:null,update:'core:2.7.7'})));
+    // Целиком: ядро работает, выход лёг; через две проверки — одно событие, без имён выходов.
+    const sent=[]; let gone=false; const keep={engine:p.engine,ctl:p.ctl,post:p.post};
+    p.engine=act=>0;
+    p.ctl=(cmd)=>({code:0,stdout:sprintf('%J',{outputs:{nl:{up:false},home:{up:true}}})});
+    p.post=(url,body)=>{ push(sent,{url,body:json(body)}); return {status:200,body:sprintf('%J',{ok:true,gone})}; };
+    const upd=()=>({core:{available:false},ui:{available:false}});
+    assert(n.tick(p,{now:1000,update:upd}) && !length(sent));
+    assert(n.tick(p,{now:1300,update:upd}) && length(sent)==1);
+    assert(sent[0].url=='https://r.steerui.click/api/push' && sent[0].body.msg.k=='down' && sent[0].body.msg.n==1 && sent[0].body.msg.d==c.device.id);
+    assert(sent[0].body.sub.endpoint==sub.endpoint && sent[0].body.sub.keys.auth==a16 && index(sprintf('%J',sent[0].body),'nl')<0);
+    assert(n.tick(p,{now:1600,update:upd}) && length(sent)==1);
+    // Служба push сказала «подписки нет» — подписка уходит.
+    gone=true; p.ctl=()=>({code:0,stdout:sprintf('%J',{outputs:{nl:{up:true}}})});
+    assert(n.tick(p,{now:1900,update:upd}) && sent[-1].body.msg.k=='up');
+    assert(m.push_set({dev:c.device.id}).on===false);
+    p.engine=keep.engine; p.ctl=keep.ctl; p.post=keep.post;
+}
+assert(m.push_set({...sub,off:true}).on===false && cron[-1]===false);
+
 // Отмена и отзыв.
 const p2=m.remote_pair();
 assert(m.remote_cancel({id:p2.id}).ok && m.remote_cancel({id:p2.id}).code=='not_found');
@@ -78,7 +125,7 @@ const conn={error:()=>null, call:(obj,fn,a)=>{
         return {access:!!granted[a.ubus_rpc_session][a.object+'.'+a.function]};
     }
     if (obj=='steer-ui' && fn=='state') return {ok:true,spec:{outputs:{x:{kind:'xsteer',label:'NL',password:'NEVER',server:'NEVER'}},dns:{mode:'realip',upstreams:['NEVER']}},source:'NEVER'};
-    if (obj=='steer-ui') return {ok:true,sid:a.ubus_rpc_session};
+    if (obj=='steer-ui') return {ok:true,sid:a.ubus_rpc_session,...(a.dev ? {dev:a.dev} : {})};
     return null;
 }};
 const jf=run+'/journal-exec.jsonl', x=dispatcher(conn,{acl,journal:jf});
@@ -86,6 +133,8 @@ const req=(o,f,a)=>({jsonrpc:'2.0',id:1,method:'call',params:['',o,f,a ?? {}]});
 let r=x.call('d1','view',req('steer-ui','state'));
 assert(r.result[0]===0 && index(sprintf('%J',r),'NEVER')<0 && r.result[1].spec.outputs.x.label=='NL' && r.result[1].spec.dns.mode=='realip');
 assert(x.call('d1','view',req('steer-ui','dns_log')).result[0]===6);
+// Подписку на уведомления устройство меняет только свою: dev подставляет помощник.
+assert(x.call('d1','view',req('steer-ui','push_set',{dev:'other'})).result[1].dev=='d1');
 assert(x.call('d1','view',req('steer-ui','apply')).result[0]===6);
 assert(x.call('d1','view',req('steer-ui','node_settings')).result[0]===6);
 assert(x.call('d1','full',req('steer-ui','remote_status')).result[0]===6);

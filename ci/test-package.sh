@@ -49,10 +49,11 @@ PY
     diff -u <(block 1) <(tail -n +2 "$payload/usr/libexec/steer-ui-sub-cron")
     diff -u <(block 2) <(tail -n +2 "$payload/usr/libexec/steer-ui-mobile-host")
     diff -u <(block 3) <(tail -n +2 "$payload/usr/libexec/steer-ui-zapret2-cron")
+    diff -u <(block 4) <(tail -n +2 "$payload/usr/libexec/steer-ui-notify-cron")
     diff -u <(awk '{ a[NR] = $0 } $0 == ")" { last = NR } END { for (i = last + 1; i <= NR; i++) print a[i] }' "$tmp/postrm") <(tail -n +2 "$payload/usr/libexec/steer-ui-fw-zone")
     grep -Fxq '/usr/libexec/steer-ui-mobile-host install || true' "$tmp/postinst"
     [[ $(readlink "$payload/etc/rc.d/S99steer-ui-firewall") == ../init.d/steer-ui-firewall ]]
-    for exe in etc/init.d/steer-ui-firewall usr/libexec/steer-ui-{awg,core}-install usr/libexec/steer-ui-update usr/libexec/steer-ui-fw-{zone,sync} usr/libexec/steer-ui-sub-{refresh,cron} usr/libexec/steer-ui-mobile-host usr/libexec/steer-ui-zapret2{,-check,-cron}; do test -x "$payload/$exe"; done
+    for exe in etc/init.d/steer-ui-firewall usr/libexec/steer-ui-{awg,core}-install usr/libexec/steer-ui-update usr/libexec/steer-ui-fw-{zone,sync} usr/libexec/steer-ui-sub-{refresh,cron} usr/libexec/steer-ui-mobile-host usr/libexec/steer-ui-zapret2{,-check,-cron} usr/libexec/steer-ui-notify{,-cron}; do test -x "$payload/$exe"; done
     for dep in $STEER_DEPENDS; do grep -Fxq "$dep" <<< "$dependencies"; done
     (cd "$payload" && find . -mindepth 1 ! -type d -printf '%P\n' | sort) > "$tmp/files"
     diff -u "$repo/tests/package-files.txt" "$tmp/files"
@@ -66,7 +67,7 @@ assert all(p.read_bytes()[:4] != b'\x7fELF' for p in files)
 groups = json.loads((share / 'rpcd/acl.d/luci-app-steer.json').read_text())
 acl = groups['luci-app-steer']
 assert set(groups) == {'luci-app-steer'}
-assert acl['read'] == {'ubus': {'steer-ui': ['state', 'home_url', 'takeover_scan', 'zm_migrate_scan', 'zm_migrate_preview', 'live', 'diag', 'nodes', 'node_settings', 'subs', 'explain', 'dns_log', 'catalog', 'plugin_get', 'plugin_status', 'plugin_job', 'warp', 'recheck_status', 'recheck_catalog', 'awg_status', 'core_status', 'update_status', 'xsteer_pending', 'xsteer_status', 'xsteer_nodes', 'xsteer_sub_status', 'dns_map', 'awg_options', 'zapret2_status', 'zapret2_results', 'remote_status', 'remote_journal']}}
+assert acl['read'] == {'ubus': {'steer-ui': ['state', 'home_url', 'push_set', 'takeover_scan', 'zm_migrate_scan', 'zm_migrate_preview', 'live', 'diag', 'nodes', 'node_settings', 'subs', 'explain', 'dns_log', 'catalog', 'plugin_get', 'plugin_status', 'plugin_job', 'warp', 'recheck_status', 'recheck_catalog', 'awg_status', 'core_status', 'update_status', 'xsteer_pending', 'xsteer_status', 'xsteer_nodes', 'xsteer_sub_status', 'dns_map', 'awg_options', 'zapret2_status', 'zapret2_results', 'remote_status', 'remote_journal']}}
 assert acl['write'] == {'ubus': {'steer-ui': ['apply', 'warp', 'plugin_set', 'plugin_install', 'plugin_remove', 'plugin_update', 'plugin_migrate', 'fetch_lists', 'sub_set', 'sub_refresh', 'engine', 'select', 'recheck_set', 'recheck_forget', 'awg_install', 'core_install', 'update_run', 'takeover_apply', 'takeover_reset', 'zm_migrate_apply', 'zm_migrate_undo', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'xsteer_sub_import', 'xsteer_sub_reenroll', 'amnezia_preview', 'amnezia_import', 'amnezia_cleanup', 'zapret2_test', 'zapret2_stop', 'zapret2_apply', 'zapret2_auto', 'zapret2_install', 'zapret2_clear', 'zapret2_game', 'remote_set', 'remote_pair', 'remote_confirm', 'remote_cancel', 'remote_revoke']}}
 # Роли удалённого доступа: только steer-ui, без remote_* и без записи у «смотреть».
 for role in ('view', 'full'):
