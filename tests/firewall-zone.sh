@@ -178,6 +178,18 @@ uci set "$collision=forwarding"; uci set "$collision.src=lan"; uci commit firewa
 foreign=$(uci show firewall); refused zone; [[ $(uci show firewall) = "$foreign" ]]
 uci delete "$collision"; uci commit firewall; zone 2>"$work/warnings"
 [[ $(pairs) = 'tailscale → steer' ]]
+# Live fw4 chains lag the committed zone: reload until the device is there, refuse if it never is.
+cat > "$work/bin/nft" <<'SH'
+#!/bin/sh
+[ "$*" = 'list chain inet fw4 input' ] || exit 2
+cat "$work/live"
+SH
+chmod +x "$work/bin/nft"; touch "$work/reloads"
+printf '\t\tiifname { "warp.1" } jump input_steer\n' > "$work/live"
+r0=$(wc -l < "$work/reloads"); zone 2>"$work/warnings"; [[ $(wc -l < "$work/reloads") = "$r0" ]]
+: > "$work/live"; refused zone 2>"$work/warnings"
+[[ $(wc -l < "$work/reloads") = $((r0+2)) && $(cat "$work/warnings") = *'fw4 reload'* ]]
+rm "$work/bin/nft"
 # The embedded uninstall body must work after helper, CLI, and netifd are gone.
 { echo 'set -- remove'; cat "$work/helper"; } > "$work/postrm"
 rm "$work/helper" "$work/bin/steer" "$work/bin/ubus"

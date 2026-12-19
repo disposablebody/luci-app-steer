@@ -131,7 +131,23 @@ if [ -n "$changes" ]; then
     : >"$pending"
     u commit firewall
 fi
-if [ -e "$pending" ]; then
+# Живые правила fw4 сверяются с зоной: перечитывание, совпавшее с записью правил ядром steer,
+# оставляло файл состояния новым, а цепочки — старыми («выход … вне зоны фаервола», хотя в
+# /etc/config/firewall устройство есть). Нет nft или цепочки — сверять не с чем.
+live_missing() {
+    [ "$mode" = sync ] && [ -n "${devices:-}" ] && command -v nft >/dev/null 2>&1 || return 1
+    chain=$(nft list chain inet fw4 input 2>/dev/null) || return 1
+    for d in $devices; do
+        case "$chain" in *"\"$d\""*) ;; *) return 0;; esac
+    done
+    return 1
+}
+if [ -e "$pending" ] || live_missing; then
     fw4 reload || fail 'не удалось перечитать fw4'
+    if live_missing; then
+        sleep 1
+        fw4 reload || fail 'не удалось перечитать fw4'
+        live_missing && fail 'fw4 перечитан, но устройств выходов нет в его правилах — выполните fw4 reload'
+    fi
     rm -f "$pending"
 fi
