@@ -25,6 +25,7 @@ const TEXT = {
   down: (n) => n > 1 ? `Не работают выходы: ${n}` : 'Выход не работает',
   up: () => 'Все выходы снова работают',
   update: () => 'Есть обновление Steer или SteerUI',
+  test: () => 'Проверка уведомлений: всё работает',
 };
 function label(dev) {
   return new Promise((resolve) => {
