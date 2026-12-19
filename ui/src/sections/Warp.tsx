@@ -145,10 +145,10 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
   const transport = str(o.transport) || 'awg'
   const phase = PHASE[s?.phase ?? ''] ?? ['idle', s ? str(s.phase) || 'нет данных' : 'загрузка…']
   const members = (s?.members ?? []).map(norm)
-  /* Пока ни один туннель не зарегистрирован, подбор точки и переподключение нечего делать: ядро отвечает
-     no_active_config или job_expired. Оставляем только то, что помогает: новые ключи и сброс попыток ремонта. */
+  /* Пока ни один туннель не зарегистрирован, ядро 2.7.7 отклоняет подбор точки, переподключение и даже
+     «Новые ключи» (no_active_config, job_expired): регистрация идёт только при старте warpbox. */
   const registered = members.some((m) => !!m.ip)
-  const allowed = new Set((caps?.actions ?? Object.keys(ACTION)).filter((a) => registered || a === 'rotate' || a === 'repair_reset'))
+  const allowed = new Set((caps?.actions ?? Object.keys(ACTION)).filter((a) => registered || a === 'repair_reset'))
   const users = rulesUsing(st.draft, name)
   const conns = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x) && str(x.kind) !== 'warp')
 
