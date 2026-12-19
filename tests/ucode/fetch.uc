@@ -38,4 +38,17 @@ assert(!p.hasDownloader() && !p.download(root+'ok',file,3)); probe('ok',0);
     assert(s.seedList('lists/core/a.srs',file) && fs.readfile(file)=='SRSseed','список из пакета');
     assert(!s.seedList('lists/core/empty.srs',file) && !s.seedList('lists/core/none.srs',file) && !s.seedList('lists/../core/a.srs',file));
 }
+// Подписка: Cloudflare молчит — тот же путь по IP панели; 4xx — ответ, а не повод ходить по IP.
+{
+    const curl=dir+'/curl-sub', log=dir+'/sub.log';
+    fs.writefile(curl,'#!/bin/sh\nfor a; do u=$a; done\nfor a; do [ "$p" = -o ] && f=$a; [ "$p" = -D ] && h=$a; p=$a; done\necho "$u" >>"'+log+'"\n: >"$h"\ncase "$u" in https://192.0.2.1/sub/ok*) printf "{}" >"$f"; printf 200;; https://sub.example/sub/gone*) printf 404;; https://192.0.2.1/*) printf 404;; *) exit 28;; esac\n');
+    fs.chmod(curl,0o755);
+    const g=adapter({curl,subOrigins:{'sub.example':['192.0.2.1']}});
+    let r=g.subGet('https://sub.example/sub/ok/x?format=json',[]);
+    assert(r.status==200 && r.body=='{}' && fs.readfile(log)=='https://sub.example/sub/ok/x?format=json\nhttps://192.0.2.1/sub/ok/x?format=json\n',fs.readfile(log));
+    fs.unlink(log); r=g.subGet('https://sub.example/sub/gone/x',[]);
+    assert(r.status==404 && fs.readfile(log)=='https://sub.example/sub/gone/x\n','404 — без обхода');
+    fs.unlink(log); r=g.subGet('https://other.example/sub/ok',[]);
+    assert(r.status==0 && fs.readfile(log)=='https://other.example/sub/ok\n','чужой хост — без обхода');
+}
 print('HTTPS downloads and private spider probes without curl: OK\n');

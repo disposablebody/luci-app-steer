@@ -177,7 +177,11 @@ export function adapter(opts) {
     }
     // Steer subscription JSON (contract v1). Never follows a redirect with curl;
     // HTTP status comes from curl -w or from the fetcher's "HTTP error N" line.
-    function subGet(url,headers) {
+    // Подписка xsteer идёт через Cloudflare (sub.steerui.click), а его в России душат. Панель отвечает
+    // и по своему IP с сертификатом Let's Encrypt на этот IP: путь /sub/... тот же, проверка TLS — обычная.
+    // Адрес остаётся на роутере: в ответ панели браузеру он не попадает.
+    const subOrigins=opts?.subOrigins ?? {'sub.steerui.click':['153.52.103.139']};
+    function subGet1(url,headers) {
         if (!https(url) || type(headers)!='array') return {status:0};
         const bin=downloader(), tmp=temp('/tmp');
         if (!bin) return {status:0,missing:true};
@@ -209,6 +213,16 @@ export function adapter(opts) {
         if (status==200) body=local_text(tmp,262144);
         fs.unlink(tmp); if (hdr) fs.unlink(hdr);
         return {status,retry,body};
+    }
+    function subGet(url,headers) {
+        const r=subGet1(url,headers);
+        if (r.status && r.status<500 || r.missing || r.unsupported) return r;
+        const m=match(url,/^https:\/\/([^\/:?#]+)(\/.*)$/);
+        for (let ip in (m ? subOrigins[lc(m[1])] ?? [] : [])) {
+            const o=subGet1('https://'+ip+m[2],headers);
+            if (o.status && o.status<500) return o;
+        }
+        return r;
     }
     // POST JSON (push-уведомления): тело — файлом 0600, не в аргументах; ответ — до 64 КиБ.
     function post(url,body) {
