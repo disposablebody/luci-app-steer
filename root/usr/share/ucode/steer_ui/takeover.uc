@@ -38,6 +38,8 @@ function walk_bad(p,dir) {
     }
     return false;
 }
+// root:root на роутере; на стенде владелец — пользователь теста, его группу не трогаем.
+const own=p=>(p.owner ?? 0)===0 ? '0:0' : sprintf('%d',p.owner);
 function tree_perms_bad(p) { return base_issue(p)=='perms' || walk_bad(p,p.base); }
 
 /* Официальный репозиторий плагинов — тот же файл, что кладёт пакет steer. Без него менеджер плагинов
@@ -129,7 +131,7 @@ export function takeover_apply(p,a) {
     if (has('perms')) {
         step('Исправляю права '+p.base+'…');
         // -h и без -L: ссылки внутри не разыменовываются, права меняются только у самих файлов.
-        if (p.command(['/bin/chown','-R','-h','root:root',p.base],30,true).code!==0 ||
+        if (p.command(['/bin/chown','-R','-h',own(p),p.base],30,true).code!==0 ||
             p.command(['/bin/chmod','-R','go-w',p.base],30,true).code!==0) return fail('perms','Не удалось исправить права '+p.base+'.',join('\n',log));
     }
     if (has('splify2') || has('splify2_residue')) {
@@ -183,7 +185,7 @@ export function takeover_reset(p,a) {
     const STATE=p.uiState ?? STATE_DEFAULT;
     if (fs.lstat(STATE) && fs.lstat(STATE).type!='directory') fs.unlink(STATE);
     if (!fs.lstat(STATE) && !fs.mkdir(STATE,448)) return fail('io','Не удалось создать '+STATE+'.');
-    p.command(['/bin/chown','root:root',STATE],10,true); fs.chmod(STATE,448);
+    p.command(['/bin/chown',own(p),STATE],10,true); fs.chmod(STATE,448);
     let dir=null;
     for (let i=0;i<20 && !dir;i++) { const d=STATE+'/reset-'+time()+(i ? '-'+i : ''); if (fs.mkdir(d,448)) dir=d; }
     if (!dir) return fail('io','Не удалось создать резервную копию в '+STATE+'.');
@@ -215,7 +217,7 @@ export function takeover_reset(p,a) {
         return fail('io','Не удалось вернуть плагины в '+plug+'. Они лежат в '+parked+'.',join('\n',log));
     if (kept) { p.command(['/bin/rm','-rf',parked],30,true); step('Плагины сохранены.'); }
     if (plugin_repo_missing(p)) { step('Восстанавливаю официальный репозиторий плагинов…'); restore_plugin_repo(p); }
-    p.command(['/bin/chown','-R','root:root',base],10,true);
+    p.command(['/bin/chown','-R',own(p),base],10,true);
     fs.chmod(base,493); fs.chmod(base+'/lists',493);
     const fp=fs.open(base+'/spec.yaml','wx',420);
     if (!fp) return fail('io','Не удалось записать '+base+'/spec.yaml.',join('\n',log));
