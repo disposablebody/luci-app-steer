@@ -127,17 +127,25 @@ export function adapter(opts) {
     const executable=bin=>fs.stat(bin)?.type=='file' && fs.access(bin,'x');
     const fetchBin=()=>executable(fetch) ? fetch : executable(wget) ? wget : null;
     const downloader=()=>executable(curl) ? curl : fetchBin();
+    // Страница вместо файла: зеркало, капча или портал провайдера отдают HTML с кодом 200 (как _zm_fetch_ok в ZM).
+    const html=path=>!!match(fs.readfile(path,512) ?? '',/^[[:space:]]*<(!doctype|html|head|body)[[:space:]>]/i);
+    // Код ответа последней загрузки через curl (0 — неизвестен): по 404 первоисточника зеркала не обходятся.
+    let lastHttp=0;
     function fetch_once(url,tmp,seconds) {
         const bin=downloader();
+        lastHttp=0;
         if (!bin) return false;
+        // --speed-limit: душёная загрузка (меньше 1 КБ/с 20 с) обрывается и не съедает срок следующего пути.
         const argv=bin==curl
-            ? [bin,'-q','--globoff','-fsSL','--proto','=https','--proto-redir','=https','--max-redirs','4','--max-time',''+seconds,'--max-filesize','8388608','-o',tmp,'--',url]
+            ? [bin,'-q','--globoff','-fsSL','--proto','=https','--proto-redir','=https','--max-redirs','4','--max-time',''+seconds,
+                '--speed-limit','1024','--speed-time','20','--max-filesize','8388608','-w','%{http_code}','-o',tmp,'--',url]
             : [bin,'-q','-T',''+seconds,'-O',tmp,'--',url];
         // One block of slack keeps a write clipped at the hard limit distinguishable
         // from a valid file of exactly 8 MiB, even if the client returns success.
-        const r=run(argv,null,seconds+1,16385,'discard');
+        const r=run(argv,null,seconds+1,16385,bin==curl ? 'stdout' : 'discard');
+        if (bin==curl) lastHttp=int(substr(trim(r.text ?? ''),-3)) || 0;
         const st=fs.lstat(tmp);
-        if (r.code===0 && st?.type=='file' && st.size>0 && st.size<=8*MiB) return true;
+        if (r.code===0 && st?.type=='file' && st.size>0 && st.size<=8*MiB && !html(tmp)) return true;
         fs.unlink(tmp);
         return false;
     }
@@ -161,6 +169,8 @@ export function adapter(opts) {
             if (left<2) break;
             const rest=length(ways)-i;
             if (fetch_once(ways[i]+url,tmp,i==0 ? max(5,int(left/2)) : max(3,int(left/rest)))) { ghLast=ways[i]; return true; }
+            // GitHub сам сказал «нет такого файла» — зеркала его тоже не найдут.
+            if (ways[i]==='' && (lastHttp==404 || lastHttp==410)) break;
         }
         return false;
     }

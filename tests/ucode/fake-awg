@@ -19,7 +19,7 @@ case "$cmd:$*" in
    case "$url" in */luci-*) test ! -e "$FIX/no-luci" || gone=1;; esac
    case " $* " in *' --proto =https --proto-redir =https '*) ;; *) exit 92;; esac
    case "$*" in
-     *' -w %{http_code} '*) if [ $gone = 1 ]; then echo 404; else cat "$FIX/http"; fi; test ! -e "$FIX/offline";;
+     *' -sSIL '*) if [ $gone = 1 ]; then echo 404; else cat "$FIX/http"; fi; test ! -e "$FIX/offline";;
      *' --max-filesize 8388608 '*) test $gone = 0; while [ "$1" != -o ]; do shift; done; printf 'fake' > "$2"; test ! -e "$FIX/no-download";;
      *) exit 93;;
    esac;;

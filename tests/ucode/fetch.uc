@@ -32,6 +32,18 @@ assert(!p.hasDownloader() && !p.download(root+'ok',file,3)); probe('ok',0);
     fs.unlink(log); assert(g.download('https://example.org/x',file,5) && fs.readfile(log)=='https://example.org/x\n','не GitHub — без зеркал');
     fs.unlink(log); assert(!g.download('https://fail.example/x',file,5) && fs.readfile(log)=='https://fail.example/x\n');
 }
+// Как в ZM: страница вместо файла — неудача, идём дальше; 404 от GitHub — без обхода зеркал.
+{
+    const curl=dir+'/curl-html', log=dir+'/html.log';
+    fs.writefile(curl,'#!/bin/sh\nfor a; do u=$a; done\nfor a; do [ "$p" = -o ] && f=$a; p=$a; done\necho "$u" >>"'+log+'"\ncase "$u" in https://gh-proxy.org/*) printf "<html><body>captcha" >"$f"; printf 200;; https://ghfast.top/*) printf SRS >"$f"; printf 200;; */gone.srs) printf 404; exit 22;; *) printf 000; exit 7;; esac\n');
+    fs.chmod(curl,0o755);
+    const g=adapter({curl,ghMirrors:['https://gh-proxy.org/','https://ghfast.top/']});
+    const u='https://raw.githubusercontent.com/splify2/splify2-lists/main/a.srs';
+    assert(g.download(u,file,12) && fs.readfile(file)=='SRS' && length(split(trim(fs.readfile(log)),'\n'))==3,fs.readfile(log));
+    const g2=adapter({curl,ghMirrors:['https://gh-proxy.org/','https://ghfast.top/']});
+    fs.unlink(log); assert(!g2.download('https://raw.githubusercontent.com/x/y/main/gone.srs',file,12) && !fs.stat(file));
+    assert(fs.readfile(log)=='https://raw.githubusercontent.com/x/y/main/gone.srs\n',fs.readfile(log));
+}
 {
     const seed=dir+'/seed-lists'; fs.mkdir(seed); fs.mkdir(seed+'/core');
     fs.writefile(seed+'/core/a.srs','SRSseed'); fs.writefile(seed+'/core/empty.srs','');
