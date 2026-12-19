@@ -14,7 +14,7 @@ const devices=()=>json(fs.readfile(base+'/remote/devices.json'));
 function unb64u(s) { s=replace(replace(s,/-/g,'+'),/_/g,'/'); while (length(s)%4) s+='='; return b64dec(s); }
 
 // Без профиля xsteer включить нельзя; с одним профилем он выбирается сам.
-assert(m.remote_status().enabled===false && m.remote_status().link.state=='disabled' && m.remote_status().host=='remote.steerui.click');
+assert(m.remote_status().enabled===false && m.remote_status().link.state=='disabled' && m.remote_status().host=='steerui-remote.vercel.app');
 assert(m.remote_set({enabled:true}).code=='no_profile');
 assert(m.remote_pair().code=='disabled');
 fs.mkdir(base+'/xsteer',448); save(base+'/xsteer/home.conf','PrivateKey=NEVER\n');

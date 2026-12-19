@@ -304,7 +304,7 @@ function Start({ note, list, open, got }: { note?: string; list: Device[]; open:
         <p class="sr-small">Чтобы добавить роутер, откройте дома его панель: «Удалённый доступ» → «Добавить удалённый доступ», и отсканируйте QR.</p>
         <button type="button" class="sr-btn primary sr-m-wide" onClick={() => setScan(true)}>Сканировать QR</button>
         <label class="sr-field"><span>Или вставьте ссылку из панели</span>
-          <input class="sr-mono" autocapitalize="off" value={text} placeholder="https://remote.steerui.click/…" onInput={(e) => setText((e.target as HTMLInputElement).value.trim())} /></label>
+          <input class="sr-mono" autocapitalize="off" value={text} placeholder="https://steerui-remote.vercel.app/…" onInput={(e) => setText((e.target as HTMLInputElement).value.trim())} /></label>
         <button type="button" class="sr-btn sr-m-wide" disabled={!code} onClick={() => code && got(code)}>Продолжить</button>
       </>}
     </Shell>

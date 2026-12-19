@@ -30,7 +30,7 @@ function text(v,max) { return type(v)=='string' && length(v)>=1 && length(v)<=ma
 // Только имя: адрес IP в интерфейсе и в ссылках не показывается (ноды стоят за прокси).
 function host(v) { return type(v)=='string' && length(v)<=253 && !!match(v,/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/) && !!match(v,/\.[a-z][a-z0-9-]*$/); }
 // Вход по умолчанию: имя за Cloudflare Proxy, ведущее на ноду. Меняется в настройках.
-export const DEFAULT_HOST='remote.steerui.click';
+export const DEFAULT_HOST='steerui-remote.vercel.app';
 
 export function load(p) {
     const v=decode(local_text(p.remoteDir+'/devices.json',262144));
