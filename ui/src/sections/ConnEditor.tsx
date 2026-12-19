@@ -8,7 +8,7 @@ import { XsImportForm, XsFields, XsPanel } from './Xsteer'
 import { xsKeys, xsUpgrade } from '../xsteer'
 import { NodeSettings, SkippedNodes } from './NodeSettings'
 import { arr, bytes, coreAtLeast, isConnection, isGenerated, kindLabel, outBytes, outState, outTitle, safeId, str, uniqueKey } from '../model'
-import { hasMethod, rpc, type Obj, type SubInfo } from '../rpc'
+import { hasMethod, rpc, type Obj, type SubInfo, errText } from '../rpc'
 import { forgetNodes } from '../nodes'
 import { removalNote, removeConnection, rulesUsing } from '../route'
 import { VariantsBadge } from './ConnCard'
@@ -16,7 +16,6 @@ import { Block, Btn, CheckedText, Field, Group as Labeled, IconBtn, Page, Row, S
 import { Select } from '../ui/Select'
 import { Num } from '../ui/Num'
 import { Countries } from '../ui/Countries'
-import { hasWord, Words } from '../ui/Words'
 
 type NewKind = 'awg' | 'xsteer' | 'tunnel' | 'interface' | 'group'
 const TYPES: { k: NewKind | 'warp' | 'tgws'; title: string; text: string; color: string; mark: string }[] = [
@@ -384,7 +383,7 @@ function SubAuto({ path }: { path: string }) {
   const every = String(info.every ?? 0)
   const run = async (what: string, f: () => Promise<unknown>) => {
     setBusy(what); setMsg('')
-    try { await f(); await load() } catch (e) { setMsg(e instanceof Error ? e.message : String(e)) } finally { setBusy('') }
+    try { await f(); await load() } catch (e) { setMsg(errText(e)) } finally { setBusy('') }
   }
   const when = info.at ? new Date(info.at * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
   return (

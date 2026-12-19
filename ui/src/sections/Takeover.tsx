@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { hasMethod, isRemote, rpc, RpcError, type TakeoverScan } from '../rpc'
+import { hasMethod, isRemote, rpc, RpcError, type TakeoverScan, errText } from '../rpc'
 import { load } from '../store'
 import { Block, Btn } from '../ui/kit'
 import { startTask } from '../ui/tasks'
@@ -22,7 +22,7 @@ export function Takeover({ block }: { block?: boolean }) {
       await load()
     } catch (e) {
       const err = e instanceof RpcError ? e : null
-      t.fail(e instanceof Error ? e.message : String(e), err?.detail)
+      t.fail(errText(e), err?.detail)
       rpc.takeoverScan().then(setScan).catch(() => {})
     }
     setBusy(false); setSure(false)
@@ -58,7 +58,7 @@ export function ResetClean({ block }: { block?: boolean }) {
       await load()
     } catch (e) {
       const err = e instanceof RpcError ? e : null
-      t.fail(e instanceof Error ? e.message : String(e), err?.detail)
+      t.fail(errText(e), err?.detail)
     }
     setBusy(false); setSure(false)
   }

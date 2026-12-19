@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'preact/hooks'
-import { rpc, type UpdateStatus } from '../rpc'
+import { rpc, type UpdateStatus, errText } from '../rpc'
 import { canWrite, load } from '../store'
-import { jobTick, startTask, taskFor } from './tasks'
+import { jobTick, startTask, taskFor, useJobPoll } from './tasks'
 
 const title = (t: 'core' | 'ui') => t === 'core' ? 'Обновление steer' : 'Обновление SteerUI'
 
-const message = (e: unknown) => e instanceof Error ? e.message : String(e)
 const HOUR = 3600_000
 /** После обновления панели rpcd перезапускается (reload, сессия сохраняется): ждём, пока он снова ответит, и только тогда перезагружаем страницу. */
 const reloadWhenBack = () => {
@@ -36,34 +35,25 @@ export function Updates() {
     window.addEventListener('steer:check-updates', now)
     return () => { clearInterval(t); window.removeEventListener('steer:check-updates', now) }
   }, [])
-  useEffect(() => {
+  useJobPoll(job?.id, 1500, (r) => {
     if (!job) return
-    let live = true, timer = 0
-    const poll = async () => {
-      try {
-        const r = await rpc.pluginJob(job.id)
-        if (!live) return
-        jobTick(taskFor(job.id, title(job.target)), r, job.target === 'ui' ? 'Перезагружаю страницу…' : 'Готово')
-        if (r.state === 'running') { setStep(r.message || r.log_tail || 'Обновляю…'); timer = window.setTimeout(poll, 1500); return }
-        setJob(null); setStep('')
-        if (r.state === 'failed') { setError({ target: job.target, text: r.message || 'Обновление не удалось.' }); return }
-        setDone(job.target)
-        if (job.target === 'ui') { reloadWhenBack(); return }
-        void load(true); void refresh()
-      } catch (e) {
-        if (!live) return
-        // Панель меняется под собственным запросом: обрыв во время обновления панели — ожидаемый перезапуск rpcd.
-        if (job.target === 'ui') { taskFor(job.id, title('ui')).done('Перезагружаю страницу…'); setJob(null); setDone('ui'); reloadWhenBack(); return }
-        taskFor(job.id, title(job.target)).fail(message(e))
-        setJob(null); setStep(''); setError({ target: job.target, text: message(e) })
-      }
-    }
-    void poll()
-    return () => { live = false; clearTimeout(timer) }
-  }, [job])
+    jobTick(taskFor(job.id, title(job.target)), r, job.target === 'ui' ? 'Перезагружаю страницу…' : 'Готово')
+    if (r.state === 'running') { setStep(r.message || r.log_tail || 'Обновляю…'); return }
+    setJob(null); setStep('')
+    if (r.state === 'failed') { setError({ target: job.target, text: r.message || 'Обновление не удалось.' }); return }
+    setDone(job.target)
+    if (job.target === 'ui') { reloadWhenBack(); return }
+    void load(true); void refresh()
+  }, (e) => {
+    if (!job) return
+    // Панель меняется под собственным запросом: обрыв во время обновления панели — ожидаемый перезапуск rpcd.
+    if (job.target === 'ui') { taskFor(job.id, title('ui')).done('Перезагружаю страницу…'); setJob(null); setDone('ui'); reloadWhenBack(); return }
+    taskFor(job.id, title(job.target)).fail(errText(e))
+    setJob(null); setStep(''); setError({ target: job.target, text: errText(e) })
+  })
   const run = async (target: 'core' | 'ui') => {
     setError(null); setDone(null); setStep('Скачиваю…')
-    try { const r = await rpc.updateRun(target); taskFor(r.job, title(target), 'Скачиваю…'); setJob({ id: r.job, target }) } catch (e) { startTask(title(target)).fail(message(e)); setStep(''); setError({ target, text: message(e) }) }
+    try { const r = await rpc.updateRun(target); taskFor(r.job, title(target), 'Скачиваю…'); setJob({ id: r.job, target }) } catch (e) { startTask(title(target)).fail(errText(e)); setStep(''); setError({ target, text: errText(e) }) }
   }
   if (!st) return null
   const w = canWrite()

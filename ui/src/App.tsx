@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
 import { apply, canWrite, changes, discard, load, openPanel, setFlash, setNavigator, startLive, useStore } from './store'
-import { isRemote, rpc } from './rpc'
+import { isRemote, rpc, errText } from './rpc'
 import { Beta, Btn, Spin, useLeave } from './ui/kit'
 import { TaskDock } from './ui/tasks'
 import { Updates } from './ui/Updates'
@@ -230,7 +230,7 @@ function PushToggle({ push }: { push: NonNullable<Pwa['push']> }) {
   if (on === null) return null
   const flip = async () => {
     setBusy(true)
-    try { setOn(await push.toggle(!on)) } catch (e) { setFlash(e instanceof Error ? e.message : String(e), 'bad') }
+    try { setOn(await push.toggle(!on)) } catch (e) { setFlash(errText(e), 'bad') }
     setBusy(false)
   }
   return <button type="button" class="sr-nav-item" disabled={busy} aria-pressed={on} onClick={() => void flip()}>

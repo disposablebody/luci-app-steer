@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { rpc } from '../rpc'
 import { Icon } from '../icons'
 
 /* Окно хода задания: любое действие из нескольких шагов (установка, обновление, тест, перенос)
@@ -118,3 +119,25 @@ export function jobTick(h: TaskHandle, r: { state: string; message?: string; det
   feed(h, r.log_tail); h.done(okText)
 }
 export const taskOpen = (job: string) => byJob.has(job)
+
+type JobReply = Awaited<ReturnType<typeof rpc.pluginJob>>
+/** Опрос задания роутера, пока оно идёт. on(r) получает каждый ответ; следующий запрос — через ms после
+ *  ответа со state 'running'. fail(e) — обрыв связи. Уход со страницы останавливает опрос. */
+export function useJobPoll(job: string | null | undefined, ms: number, on: (r: JobReply) => void | Promise<void>, fail: (e: unknown) => void) {
+  const cb = useRef({ on, fail })
+  cb.current = { on, fail }
+  useEffect(() => {
+    if (!job) return
+    let live = true, timer = 0
+    const poll = async () => {
+      try {
+        const r = await rpc.pluginJob(job)
+        if (!live) return
+        await cb.current.on(r)
+        if (live && r.state === 'running') timer = window.setTimeout(poll, ms)
+      } catch (e) { if (live) cb.current.fail(e) }
+    }
+    void poll()
+    return () => { live = false; clearTimeout(timer) }
+  }, [job])
+}

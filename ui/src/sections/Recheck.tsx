@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
-import { rpc, RpcError, type RecheckPreview, type RecheckScope, type RecheckSettings, type RecheckStandalone, type RecheckStatus } from '../rpc'
+import { rpc, RpcError, type RecheckPreview, type RecheckScope, type RecheckSettings, type RecheckStandalone, type RecheckStatus, errText } from '../rpc'
 import { canWrite } from '../store'
 import Plugin, { type OpenRule } from './RecheckPlugin'
 import type { Tone } from '../model'
@@ -7,7 +7,7 @@ import { Block, Btn, Field, Modal, Page, Row, State, Switch, Spin, Beta } from '
 import { Select } from '../ui/Select'
 
 const sub = 'ReCheck подбирает и запоминает способ обхода DPI для сайтов, к которым устройства подключаются напрямую через WAN.'
-const msg = (e: unknown) => e instanceof Error ? e.message : 'Не удалось выполнить запрос'
+const msg = (e: unknown) => errText(e, 'Не удалось выполнить запрос')
 const date = (ms: number) => new Date(ms).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const mods = ['Разрез', 'Перестановка', 'Ложный TLS', 'Ложный хост', 'Ложный QUIC', 'Фрагменты IP', 'Разрез QUIC', 'Перестановка QUIC', 'Ложный STUN']
 const events: Record<string, [string, Tone]> = {

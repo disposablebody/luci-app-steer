@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { arr, catalogServices, listNameFor, listObjFor, ruleOn, str } from '../model'
-import { rpc, type Obj } from '../rpc'
+import { rpc, type Obj, errText } from '../rpc'
 import { Block, Btn, Field, ListText, Page, Seg, SvcIco, Switch, Group } from '../ui/kit'
 import { ConnCard } from './ConnCard'
 import { removeConnection } from '../route'
@@ -72,7 +72,7 @@ function Enable() {
       if (!cur.default_domains) await rpc.pluginSet('tgws', { ...cur, default_domains: true })
       edit((d) => { d.outputs ??= {}; d.outputs.telegram = { kind: 'tgws' } })
       ensureRule('telegram')
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    } catch (e) { setErr(errText(e)) }
     setBusy(false)
   }
   return (
@@ -164,12 +164,12 @@ function PluginSettings() {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  useEffect(() => { rpc.pluginGet('tgws').then((r) => { setBase(r.settings ?? {}); setCur(r.settings ?? {}) }, (e) => setErr(e instanceof Error ? e.message : String(e))) }, [])
+  useEffect(() => { rpc.pluginGet('tgws').then((r) => { setBase(r.settings ?? {}); setCur(r.settings ?? {}) }, (e) => setErr(errText(e))) }, [])
   const set = (k: string, v: unknown) => { setSaved(false); setCur((c) => { const n = { ...c }; if (v === undefined || (Array.isArray(v) && !v.length)) delete n[k]; else n[k] = v as never; return n }) }
   const dirty = base && JSON.stringify(base) !== JSON.stringify(cur)
   const save = async () => {
     setBusy(true); setErr('')
-    try { await rpc.pluginSet('tgws', cur); setBase(cur); setSaved(true) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    try { await rpc.pluginSet('tgws', cur); setBase(cur); setSaved(true) } catch (e) { setErr(errText(e)) }
     setBusy(false)
   }
   // Туннели WARP создаёт steer (warp.1, warp.2): в списке интерфейсов системы их нет — берём из выходов

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { rpc, RpcError, isRemote, type RemoteJournalRow, type RemotePairStart, type RemoteRole, type RemoteStatus } from '../rpc'
+import { rpc, RpcError, isRemote, type RemoteJournalRow, type RemotePairStart, type RemoteRole, type RemoteStatus, errText } from '../rpc'
 import { Block, Btn, Field, Group, Page, Seg, State, Switch } from '../ui/kit'
 import { startTask, type TaskHandle } from '../ui/tasks'
 import { qrSvg } from '../ui/qr'
@@ -32,7 +32,6 @@ const DAYS = [{ v: '7', label: 'Неделя' }, { v: '30', label: 'Месяц' 
 
 const date = (t: number) => new Date(t * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })
 const time = (t: number) => new Date(t * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-const msg = (e: unknown) => e instanceof Error ? e.message : String(e)
 
 export default function Remote() {
   const app = useStore().state
@@ -46,7 +45,7 @@ export default function Remote() {
     try {
       const [s, j] = await Promise.all([rpc.remoteStatus(), rpc.remoteJournal(60)])
       setSt(s); setJournal(j.rows.slice().reverse()); setErr('')
-    } catch (e) { setErr(msg(e)) }
+    } catch (e) { setErr(errText(e)) }
   }
   useEffect(() => {
     if (upgrade) return
@@ -111,7 +110,7 @@ function Link({ st, write, onChange }: { st: RemoteStatus; write: boolean; onCha
   const [l, tone] = LINK[st.link.state] ?? LINK.down
   const save = async (a: Parameters<typeof rpc.remoteSet>[0], task?: TaskHandle) => {
     setBusy(true)
-    try { onChange(await rpc.remoteSet(a)); task?.done() } catch (e) { task?.fail(msg(e)) }
+    try { onChange(await rpc.remoteSet(a)); task?.done() } catch (e) { task?.fail(errText(e)) }
     setBusy(false)
   }
   const toggle = (on: boolean) => {
@@ -152,7 +151,7 @@ function AddDevice({ disabled, onStart }: { disabled: boolean; onStart: (p: Remo
   const [busy, setBusy] = useState(false)
   const go = async () => {
     setErr(''); setBusy(true)
-    try { onStart(await rpc.remotePair()) } catch (e) { setErr(msg(e)) }
+    try { onStart(await rpc.remotePair()) } catch (e) { setErr(errText(e)) }
     setBusy(false)
   }
   return (
@@ -195,7 +194,7 @@ function PairBox({ p, pend, onDone }: { p: RemotePairStart; pend?: RemoteStatus[
       const r = await rpc.remoteConfirm({ id: p.id, sas: req!.sas, role, days: Number(days), ...(name.trim() ? { name: name.trim() } : {}) })
       task.current?.done(`«${r.device.name}» получил доступ: ${ROLE[r.device.role].toLowerCase()}`)
       finish()
-    } catch (e) { setErr(msg(e)); if (e instanceof RpcError && e.code === 'sas') task.current?.fail(msg(e)) }
+    } catch (e) { setErr(errText(e)); if (e instanceof RpcError && e.code === 'sas') task.current?.fail(errText(e)) }
     setBusy(false)
   }
   const reject = async () => {
@@ -247,5 +246,5 @@ function PairBox({ p, pend, onDone }: { p: RemotePairStart; pend?: RemoteStatus[
 async function revoke(id: string, name: string, after: () => Promise<void>) {
   if (!confirm(`Отозвать доступ «${name}»? Устройство отключится, вернуть его можно только новой привязкой.`)) return
   const t = startTask(`Отзыв доступа «${name}»`, 'Устройство отключается')
-  try { await rpc.remoteRevoke(id); t.done('Доступ отозван'); await after() } catch (e) { t.fail(msg(e)) }
+  try { await rpc.remoteRevoke(id); t.done('Доступ отозван'); await after() } catch (e) { t.fail(errText(e)) }
 }

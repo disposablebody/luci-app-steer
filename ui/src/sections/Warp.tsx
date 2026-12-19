@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
 import { ago, arr, bytes, coreAtLeast, isConnection, outTitle, safeId, str, uniqueKey } from '../model'
-import { rpc, type Obj } from '../rpc'
+import { rpc, type Obj, errText } from '../rpc'
 import { Block, Btn, Field, IconBtn, Page, Row, Seg, State, SvcIco, Switch, Group, useDismiss } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Countries } from '../ui/Countries'
@@ -115,7 +115,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
     let stop = false, t = 0
     const tick = async () => {
       let ready = false
-      try { const r = await rpc.warp('status', { out: name }); ready = r.reply?.phase === 'ready'; if (!stop) { setS(r.reply ?? {}); setErr('') } } catch (e) { if (!stop) setErr(e instanceof Error ? e.message : String(e)) }
+      try { const r = await rpc.warp('status', { out: name }); ready = r.reply?.phase === 'ready'; if (!stop) { setS(r.reply ?? {}); setErr('') } } catch (e) { if (!stop) setErr(errText(e)) }
       /* Журнал нужен, когда что-то не так или его открыли: logread и status ядра раз в 5 с на исправном WARP не гоняем. */
       if (!stop && (!ready || logRef.current)) { try { const r = await rpc.warp('trace', { out: name }); if (!stop) setTrace(r.reply ?? {}) } catch { /* старое ядро панели: журнала нет */ } }
       if (!stop) t = window.setTimeout(tick, 5000)
@@ -131,7 +131,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
         const started = (rep.results ?? []).some((x: Obj) => x.state === 'registration_started')
         setJob({ ...job, state: started && !bad.length ? 'registering' : str(rep.state) || 'queued', text: bad.join('; ') || undefined })
         if (rep.state && rep.state !== 'queued' && rep.state !== 'running') setNonce((n) => n + 1)
-      } catch (e) { setJob({ ...job, state: 'failed', text: e instanceof Error ? e.message : String(e) }) }
+      } catch (e) { setJob({ ...job, state: 'failed', text: errText(e) }) }
     }, 1500)
     return () => clearTimeout(t)
   }, [job])
@@ -143,7 +143,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
     const label = `${ACTION[action] ?? action}${member === 'all' ? ' — все' : ` — туннель ${member}`}`
     setJob({ id, label, state: 'queued' })
     try { await rpc.warp('action', { out: name, request_id: id, config_rev: s.config_rev, member, action, ...extra }) }
-    catch (e) { const t = e instanceof Error ? e.message : String(e); setJob({ id, label, state: 'failed', text: /cancel_timeout/.test(t) ? 'плагин не успел остановить свой подбор — нажмите ещё раз через несколько секунд' : /busy/.test(t) ? 'уже выполняется другое ваше действие — дождитесь его окончания' : t }) }
+    catch (e) { const t = errText(e); setJob({ id, label, state: 'failed', text: /cancel_timeout/.test(t) ? 'плагин не успел остановить свой подбор — нажмите ещё раз через несколько секунд' : /busy/.test(t) ? 'уже выполняется другое ваше действие — дождитесь его окончания' : t }) }
   }
   /* Временная мера до 2.7.8: ключ как в Zapret Manager, без ядра — santa-atmo.ru, иначе реле wgcli.vercel.app,
      напрямую через WAN. По туннелю за вызов: rpcd ждёт не дольше 30 с. */
@@ -163,7 +163,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
         const rep = r.reply ?? {}
         if (rep.api) { good++; lines.push(`туннель ${n}: ${rep.api}, адрес ${rep.v4}`) }
         else lines.push(`туннель ${n}: ${str(rep.text).split('\n').filter(Boolean).pop() || 'ключ не получен'}`)
-      } catch (e) { lines.push(`туннель ${n}: ${e instanceof Error ? e.message : String(e)}`) }
+      } catch (e) { lines.push(`туннель ${n}: ${errText(e)}`) }
     }
     setJob({ id: 'zm', label, state: good === list.length ? 'zm_done' : good ? 'partial' : 'failed', text: lines.join('; ') })
     setNonce((x) => x + 1)
@@ -448,7 +448,7 @@ function Registration({ caps }: { caps: Caps }) {
   const save = async (policy: Obj, done: () => void) => {
     setBusy(true); setErr('')
     try { await rpc.pluginSet('warpbox', { registration_policy: policy }); done() }
-    catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+    catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
   const toggle = (v: boolean) => save({ builtin_bootstrap: v }, () => setOn(v))
   const toggleExt = (v: boolean) => save({ fallback: v ? 'allow_external_key' : 'local_key_only' }, () => setExt(v))

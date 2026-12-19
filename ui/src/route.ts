@@ -98,11 +98,6 @@ export function ensureLoc(d: Spec, base: string, node: string | number): string 
   return name
 }
 
-/** Все теги, что есть у подключений (ключ `tags` выхода; нужен ядру с тегами). */
-export function allTags(spec: Spec | null): string[] {
-  return [...new Set(connections(spec).flatMap(([, o]) => arr(o.tags)))].sort((a, b) => a.localeCompare(b))
-}
-
 /** Подходит ли подключение под слова: имя, подпись или теги содержат любое из них. */
 export const matchesWords = (name: string, o: Obj, words: string[]) => !words.length || hasWord([name, outTitle(name, o), ...arr(o.tags)].join(' '), words)
 /** Члены «Авто»: все подходящие подключения; со словами — только те, что под них подходят. */

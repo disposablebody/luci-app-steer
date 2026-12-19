@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks'
 import { addFile, canWrite, edit, useStore } from '../store'
 import { ago, arr, bytes, str } from '../model'
-import { rpc, type Obj } from '../rpc'
+import { rpc, type Obj, errText } from '../rpc'
 import { Block, Btn, Field, Seg } from '../ui/kit'
 import { rulesUsing } from '../route'
+import { useJobPoll } from '../ui/tasks'
 
 /* WARP как в Zapret Manager (LuCI): туннели AmneziaWG через netifd (suwarpN), без плагина warpbox ядра.
    Роутер сам получает ключи и разведывает точки входа; панель собирает из туннелей группу «warp-zm»,
@@ -62,26 +63,15 @@ export function WarpZm() {
 
   useEffect(() => {
     let stop = false
-    rpc.warpZmStatus().then((r) => { if (stop) return; setS(r); setErr(''); if (r.job && !job) setJob(r.job) }, (e) => { if (!stop) setErr(e instanceof Error ? e.message : String(e)) })
+    rpc.warpZmStatus().then((r) => { if (stop) return; setS(r); setErr(''); if (r.job && !job) setJob(r.job) }, (e) => { if (!stop) setErr(errText(e)) })
     return () => { stop = true }
   }, [nonce])
-  useEffect(() => {
-    if (!job) return
-    let stop = false, t = 0
-    const tick = async () => {
-      try {
-        const r = await rpc.pluginJob(job)
-        if (stop) return
-        if (r.state === 'running') { setLog(r.log_tail ?? ''); t = window.setTimeout(tick, 2000); return }
-        setJob(null); setLog(''); setNote('Туннели WARP готовы. Нажмите «Добавить в подключения», если группы ещё нет.'); setNonce((x) => x + 1)
-      } catch (e) {
-        if (stop) return
-        setJob(null); setLog(''); setErr(e instanceof Error ? e.message : String(e)); setNonce((x) => x + 1)
-      }
-    }
-    tick()
-    return () => { stop = true; clearTimeout(t) }
-  }, [job])
+  useJobPoll(job, 2000, (r) => {
+    if (r.state === 'running') { setLog(r.log_tail ?? ''); return }
+    setJob(null); setLog(''); setNonce((x) => x + 1)
+    if (r.state === 'failed') setErr([r.message, r.detail].filter(Boolean).join(': ') || 'Не удалось поднять WARP.')
+    else setNote('Туннели WARP готовы. Нажмите «Добавить в подключения», если группы ещё нет.')
+  }, (e) => { setJob(null); setLog(''); setErr(errText(e)); setNonce((x) => x + 1) })
 
   const [sending, setSending] = useState(false)
   const run = async (cmd: 'up' | 'down' | 'forget', repick?: boolean) => {
@@ -89,7 +79,7 @@ export function WarpZm() {
     setErr(''); setNote('')
     if (cmd !== 'up' && !confirm(cmd === 'forget' ? 'Убрать туннели WARP и удалить их ключи с роутера?' : 'Убрать интерфейсы WARP? Ключи останутся, поднять можно снова.')) return
     setSending(true)
-    try { const r = await rpc.warpZm(cmd, Number(count), repick); if ('job' in r && r.job) setJob(r.job) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    try { const r = await rpc.warpZm(cmd, Number(count), repick); if ('job' in r && r.job) setJob(r.job) } catch (e) { setErr(errText(e)) }
     setSending(false)
   }
   const tunnels = s?.tunnels ?? []

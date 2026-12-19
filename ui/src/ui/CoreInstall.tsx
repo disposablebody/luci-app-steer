@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'preact/hooks'
-import { rpc } from '../rpc'
+import { rpc, errText } from '../rpc'
 import { load } from '../store'
 import { Btn } from './kit'
-import { jobTick, startTask, taskFor } from './tasks'
+import { jobTick, startTask, taskFor, useJobPoll } from './tasks'
 
-const message = (e: unknown) => e instanceof Error ? e.message : String(e)
 
 /** Ядра нет: одна кнопка по центру — ставит только пакет steer-core из ветки dist. */
 export function CoreInstall() {
@@ -18,25 +17,15 @@ export function CoreInstall() {
     rpc.coreStatus().then((s) => { setLatest(s.latest); setArch(s.arch ?? ''); if (s.job?.state === 'running') setJob(s.job.id) }, () => {})
     rpc.coreAccess().then((r) => setAccess(r.access === true), () => {})
   }, [])
-  useEffect(() => {
-    if (!job) return
-    let live = true, timer = 0
-    const poll = async () => {
-      try {
-        const r = await rpc.pluginJob(job)
-        if (!live) return
-        jobTick(taskFor(job, 'Установка steer'), r, 'Steer установлен')
-        if (r.state === 'running') { setProgress(r.log_tail || 'Устанавливаю…'); timer = window.setTimeout(poll, 1200); return }
-        if (r.state === 'failed') { setError(r.message || 'Не удалось установить steer.'); setProgress(''); setJob(null); return }
-        setProgress('Steer установлен.'); setJob(null); void load(true)
-      } catch (e) { if (live) { taskFor(job, 'Установка steer').fail(message(e)); setError(message(e)); setProgress(''); setJob(null) } }
-    }
-    void poll()
-    return () => { live = false; clearTimeout(timer) }
-  }, [job])
+  useJobPoll(job, 1200, (r) => {
+    jobTick(taskFor(job!, 'Установка steer'), r, 'Steer установлен')
+    if (r.state === 'running') { setProgress(r.log_tail || 'Устанавливаю…'); return }
+    if (r.state === 'failed') { setError(r.message || 'Не удалось установить steer.'); setProgress(''); setJob(null); return }
+    setProgress('Steer установлен.'); setJob(null); void load(true)
+  }, (e) => { taskFor(job!, 'Установка steer').fail(errText(e)); setError(errText(e)); setProgress(''); setJob(null) })
   const start = async () => {
     setError(''); setProgress('Скачиваю пакет…')
-    try { const r = await rpc.coreInstall(); taskFor(r.job, 'Установка steer', 'Скачиваю пакет…'); setJob(r.job) } catch (e) { startTask('Установка steer').fail(message(e)); setError(message(e)); setProgress('') }
+    try { const r = await rpc.coreInstall(); taskFor(r.job, 'Установка steer', 'Скачиваю пакет…'); setJob(r.job) } catch (e) { startTask('Установка steer').fail(errText(e)); setError(errText(e)); setProgress('') }
   }
   const busy = !!job || !!progress && !error && progress !== 'Steer установлен.'
   return (

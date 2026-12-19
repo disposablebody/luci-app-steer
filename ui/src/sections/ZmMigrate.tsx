@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { rpc, type ZmMigratePreview, type ZmMigrateScan } from '../rpc'
+import { rpc, type ZmMigratePreview, type ZmMigrateScan, errText } from '../rpc'
 import { load } from '../store'
 import { Block, Btn, Group, Modal, Page, Seg, Spin, State, Switch } from '../ui/kit'
 
@@ -7,7 +7,6 @@ import { Block, Btn, Group, Modal, Page, Seg, Spin, State, Switch } from '../ui/
  * пока конфигурация не перенесена в spec.yaml. Бэкенд — zm_migrate_*: ни адресов подписок, ни ключей
  * в ответах нет, поэтому показывать можно всё, что пришло. */
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /* Задачи Steer в ZapretManager, которые надо выключить до переноса: общей блокировки с ним нет,
  * и уже начатая задача может переписать spec.json посреди переноса. Подписи — как в его меню. */

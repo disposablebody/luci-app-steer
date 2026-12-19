@@ -6,6 +6,7 @@ import { Logo } from '../ui/Logo'
 import { connect, pair, parseCode, RemoteError, bridge, type Device, type Link, type Pairing } from './client'
 import { generateKey } from './noise'
 import { devices, keyMode } from './store'
+import { errText } from '../rpc'
 
 /* SteerUI снаружи — PWA на имени входа нод (remote.steerui.click).
  *
@@ -174,7 +175,7 @@ export function remote(node: HTMLElement, mount: Mount) {
     held = h
     try { await h.get() } catch (e) {
       if (e instanceof RemoteError && e.code === -2) return forget(d, 'Роутер больше не знает это устройство. Добавьте его заново.')
-      return page(<Offline d={d} why={e instanceof Error ? e.message : String(e)} retry={() => void open(d)} />)
+      return page(<Offline d={d} why={errText(e)} retry={() => void open(d)} />)
     }
     let gone = false
     const br = bridge(h.get, () => { if (!gone) { gone = true; void forget(d, 'Роутер отказал в доступе. Добавьте устройство заново.') } })
@@ -330,7 +331,7 @@ function Request({ code, done, fail }: { code: Pairing; done: (d: Device) => voi
         onSas: (s) => { setSas(s); setStep('Заявка у роутера. Сверьте код и нажмите «Разрешить» в панели роутера.') } })
       await devices.put(d)
       done(d)
-    } catch (e) { fail(e instanceof Error ? e.message : String(e)) }
+    } catch (e) { fail(errText(e)) }
   }
   if (!sent) return (
     <Shell sub="Заявка на удалённый доступ">

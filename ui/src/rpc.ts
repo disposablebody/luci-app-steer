@@ -124,6 +124,9 @@ async function call<T>(method: string, args?: Record<string, unknown>, keep?: (r
   return r as T
 }
 
+/** Текст ошибки для человека: сообщение RpcError/Error, иначе fallback или строка. */
+export const errText = (e: unknown, fallback?: string) => e instanceof Error ? e.message : fallback ?? String(e)
+
 export const hasMethod = (m: string) => !!bridge?.[m]
 
 export const rpc = {

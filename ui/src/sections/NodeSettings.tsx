@@ -1,7 +1,7 @@
 /* steer 2.5.0: параметры узлов живут в самом файле подписки, а не в спеке (docs/rpc-v2.md, раздел 2.5.0).
  * Здесь: почему узлы пропущены, признаки узлов Hysteria2 и точечная правка локального файла узлов. */
 import { useEffect, useState } from 'preact/hooks'
-import { hasMethod, rpc, RpcError, type Json, type NodeProfile, type NodeSettings as NS, type PatchOp } from '../rpc'
+import { hasMethod, rpc, RpcError, type Json, type NodeProfile, type NodeSettings as NS, type PatchOp, errText } from '../rpc'
 import { canWrite, getStore, load, setFlash } from '../store'
 import { forgetNodes, useNodes } from '../nodes'
 import { plural } from '../model'
@@ -53,7 +53,7 @@ export function NodeSettings({ name, protocol, pending }: { name: string; protoc
     if (pending || !hasMethod('node_settings') || !['vless', 'hysteria2'].includes(protocol)) return
     let live = true
     setNs(null); setErr(''); setEdits([])
-    rpc.nodeSettings(name).then((r) => { if (live) setNs(r) }, (e) => { if (live) setErr(e instanceof Error ? e.message : String(e)) })
+    rpc.nodeSettings(name).then((r) => { if (live) setNs(r) }, (e) => { if (live) setErr(errText(e)) })
     return () => { live = false }
   }, [name, protocol, pending, n])
   if (pending) return <p class="sr-small sr-muted">Параметры узлов можно будет менять после применения: файл подписки ещё не записан.</p>
@@ -79,7 +79,7 @@ export function NodeSettings({ name, protocol, pending }: { name: string; protoc
       await rpc.nodeApply(st.state.rev, { path: ns.path, rev: ns.rev, patch })
       forgetNodes(name); setFlash('Параметры узлов записаны'); setEdits([]); setN((k) => k + 1); await load(true)
     } catch (e) {
-      setErr(e instanceof RpcError && e.code === 'conflict' ? 'файл узлов изменился, перечитал его, повторите правку' : e instanceof Error ? e.message : String(e))
+      setErr(e instanceof RpcError && e.code === 'conflict' ? 'файл узлов изменился, перечитал его, повторите правку' : errText(e))
       setN((k) => k + 1)
     } finally { setBusy(false) }
   }

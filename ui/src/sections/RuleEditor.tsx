@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { CATEGORIES, countryName, arr, narrowOf, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
-import { hasMethod, rpc, RpcError, type Obj, type Spec, type XsNode } from '../rpc'
+import { hasMethod, rpc, RpcError, type Obj, type Spec, type XsNode, errText } from '../rpc'
 import { connections, ensureLoc, fitsLatency, isLocation, locBase, locName, matchesWords, recheckOutputs, routeOf, setRoute, type Mode, type Route } from '../route'
 import { flagOf, splitFlag, useNodes, variantCount, variantsText } from '../nodes'
 import { Words } from '../ui/Words'
@@ -448,7 +448,7 @@ function LivePick({ group, manual }: { group: string; manual?: boolean }) {
   const pinned = str(g.pinned)
   const pick = async (m: string | null) => {
     setBusy(m ?? 'auto'); setErr('')
-    try { await rpc.select(group, m) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    try { await rpc.select(group, m) } catch (e) { setErr(errText(e)) }
     setBusy('')
   }
   return (

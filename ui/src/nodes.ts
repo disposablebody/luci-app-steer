@@ -1,7 +1,7 @@
 /* Варианты (узлы) подписки: список от бэкенда (`nodes`), общий для карточки, редактора и правил.
  * Запрос дорогой (ядро разбирает файл подписки), поэтому ответ кэшируется на минуту по имени выхода. */
 import { useEffect, useState } from 'preact/hooks'
-import { hasMethod, rpc, type NodeList } from './rpc'
+import { hasMethod, rpc, type NodeList, errText } from './rpc'
 import { plural } from './model'
 
 const cache = new Map<string, { at: number; p: Promise<NodeList> }>()
@@ -9,7 +9,7 @@ const cache = new Map<string, { at: number; p: Promise<NodeList> }>()
 export function loadNodes(out: string, maxAge = 60_000): Promise<NodeList> {
   const hit = cache.get(out)
   if (hit && Date.now() - hit.at < maxAge) return hit.p
-  const p = rpc.nodes(out).catch((e): NodeList => ({ ok: false, message: e instanceof Error ? e.message : String(e) }))
+  const p = rpc.nodes(out).catch((e): NodeList => ({ ok: false, message: errText(e) }))
   cache.set(out, { at: Date.now(), p })
   return p
 }

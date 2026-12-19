@@ -1,8 +1,8 @@
 import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
-import { rpc, type Z2AutoMode, type Z2Group, type Z2Item, type Z2Key, type Z2LogEntry, type Z2Mode, type Z2Progress, type Z2Results, type Z2GameVariant, type Z2Status, type Z2Why } from '../rpc'
+import { rpc, type Z2AutoMode, type Z2Group, type Z2Item, type Z2Key, type Z2LogEntry, type Z2Mode, type Z2Progress, type Z2Results, type Z2GameVariant, type Z2Status, type Z2Why, errText } from '../rpc'
 import { Icon } from '../icons'
-import { Block, Btn, Field, Group, Page, Row, Seg, Spin, State, Switch } from '../ui/kit'
+import { Block, Btn, Field, Page, Row, Spin, State, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { feed, startTask, taskFor, taskOpen } from '../ui/tasks'
 
@@ -11,7 +11,7 @@ import { feed, startTask, taskFor, taskOpen } from '../ui/tasks'
  * в который попадают только соединения проверки с выделенных портов роутера; боевой zapret2 не трогается. */
 const sub = 'Роутер сам перебирает стратегии zapret2 на заблокированных сайтах и показывает, какая открывает больше всего у вашего провайдера.'
 export const ISOLATION = 'Тест не трогает устройства сети: проверка идёт своим трафиком роутера'
-const msg = (e: unknown) => e instanceof Error ? e.message : 'Не удалось выполнить запрос'
+const msg = (e: unknown) => errText(e, 'Не удалось выполнить запрос')
 const date = (s: number) => new Date(s * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const MODES: { v: Z2Mode; label: string }[] = [
   { v: 'v', label: 'Основные стратегии (v)' }, { v: 'flowseal', label: 'Flowseal' }, { v: 'v_flowseal', label: 'Основные + Flowseal' },

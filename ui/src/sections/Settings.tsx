@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { canWrite, edit, load, useStore } from '../store'
 import { coreAtLeast, str } from '../model'
-import { hasMethod, rpc, RpcError, type Check, type Diag, type PluginRow, type PluginStatus } from '../rpc'
+import { hasMethod, rpc, RpcError, type Check, type Diag, type PluginRow, type PluginStatus, errText } from '../rpc'
 import { Block, Btn, Beta, IconBtn, Modal, Page, State, SvcIco } from '../ui/kit'
 import type { Spec } from '../rpc'
 import { xsMasked, xsRestore } from '../xsteer'
@@ -32,7 +32,7 @@ export default function Settings({ onRemote, version }: { onRemote?: () => void;
   const [busy, setBusy] = useState(false)
   const run = async () => {
     setBusy(true); setDErr('')
-    try { setDiag(await rpc.diag()) } catch (e) { setDErr(e instanceof Error ? e.message : String(e)) }
+    try { setDiag(await rpc.diag()) } catch (e) { setDErr(errText(e)) }
     setBusy(false)
   }
   useEffect(() => { void run() }, [])
@@ -74,7 +74,7 @@ function ZmUndo() {
   if (!backup || !canWrite()) return null
   const undo = async () => {
     setAsk(false); setBusy(true); setErr('')
-    try { await rpc.zmMigrateUndo(backup, true); await load() } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    try { await rpc.zmMigrateUndo(backup, true); await load() } catch (e) { setErr(errText(e)) }
     setBusy(false)
   }
   return (
@@ -146,7 +146,7 @@ function Engine() {
   const act = async (a: 'start' | 'stop' | 'restart') => {
     if (a === 'stop' && !confirm('Остановить steer? Правила перестанут работать, трафик пойдёт обычным путём.')) return
     setBusy(a); setErr('')
-    try { await rpc.engine(a); await load(true) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    try { await rpc.engine(a); await load(true) } catch (e) { setErr(errText(e)) }
     setBusy('')
   }
   return (
@@ -179,7 +179,7 @@ function Lists() {
   const inUse = cat?.entries.filter((e) => used.has('lists/' + e.file)).length ?? 0
   const fetchAll = async () => {
     setBusy(true); setRes(null)
-    try { setRes(await rpc.fetchLists()); await load(true) } catch (e) { setRes({ error: e instanceof Error ? e.message : String(e) }) }
+    try { setRes(await rpc.fetchLists()); await load(true) } catch (e) { setRes({ error: errText(e) }) }
     setBusy(false)
   }
   const ver = cat?.version?.replace(/^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})$/, '$3.$2.$1 $4:$5')
@@ -223,8 +223,8 @@ function Plugins() {
           updated: r.updated ? (r.updated.length ? r.updated.map((u) => `${u.id} ${u.version}`).join(', ') : 'менять нечего') : undefined })
         if (r.state !== 'running') await load(true)
       } catch (e) {
-        taskFor(job.id, `${VERB[job.verb]}: ${job.plugin}`).fail(e instanceof Error ? e.message : String(e))
-        setJob({ ...job, state: 'failed', message: e instanceof Error ? e.message : String(e) })
+        taskFor(job.id, `${VERB[job.verb]}: ${job.plugin}`).fail(errText(e))
+        setJob({ ...job, state: 'failed', message: errText(e) })
       }
     }, 1200)
     return () => clearTimeout(t)
@@ -299,7 +299,7 @@ function CmdCopy({ cmd }: { cmd: string }) {
 /* ── Настройки целиком: запасной путь для всего, у чего ещё нет формы ─────────── */
 export function specError(t: string): { spec?: Spec; error: string } {
   let v: unknown
-  try { v = JSON.parse(t) } catch (e) { return { error: `Не JSON: ${e instanceof Error ? e.message : String(e)}` } }
+  try { v = JSON.parse(t) } catch (e) { return { error: `Не JSON: ${errText(e)}` } }
   if (!v || typeof v !== 'object' || Array.isArray(v)) return { error: 'Нужен объект { … }' }
   const o = v as Spec
   if (o.version !== 2) return { error: 'Нужен "version": 2' }

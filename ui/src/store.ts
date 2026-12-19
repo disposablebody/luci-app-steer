@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { hasMethod, rpc, RpcError, type Catalog, type FileOp, type Live, type Spec, type State } from './rpc'
+import { hasMethod, rpc, RpcError, type Catalog, type FileOp, type Live, type Spec, type State, errText } from './rpc'
 import { clone, diff, equal } from './diff'
 import { syncGenerated } from './route'
 import { forgetNodes } from './nodes'
@@ -137,9 +137,9 @@ export async function load(keepDraft = false) {
     setXsTitles(st.spec, st.xs_titles)
     set({ state: st, base, draft: keepDraft && s.draft ? s.draft : clone(base), loading: false, files: keepDraft ? s.files : {} })
   } catch (e) {
-    set({ loading: false, loadError: e instanceof Error ? e.message : String(e) })
+    set({ loading: false, loadError: errText(e) })
   }
-  if (!s.catalog) rpc.catalog().then((c) => set({ catalog: c, catalogError: null })).catch((e) => set({ catalogError: e instanceof Error ? e.message : String(e) }))
+  if (!s.catalog) rpc.catalog().then((c) => set({ catalog: c, catalogError: null })).catch((e) => set({ catalogError: errText(e) }))
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined
