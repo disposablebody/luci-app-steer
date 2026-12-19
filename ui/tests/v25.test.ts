@@ -24,7 +24,7 @@ describe('причина неудачной регистрации WARP', () => 
   it('переводит код и оставляет, что пробовалось', () => {
     expect(regReason('registration_failed: api.cloudflareclient.com: нет связи; edge-client-api.vercel.app: 503'))
       .toBe('регистрация не удалась (api.cloudflareclient.com: нет связи; edge-client-api.vercel.app: 503)')
-    expect(regReason('rate_limited')).toBe('Cloudflare ограничил частоту регистраций, попробует позже')
+    expect(regReason('rate_limited')).toBe('лимит регистраций исчерпан (роутер делает не больше 12 в сутки и не чаще раза в 2 минуты, или Cloudflare ответил 429), попробует позже')
     expect(regReason('register_outcome_unknown: api.cloudflareclient.com: нет ответа')).toContain('следующая попытка — с новым ключом')
     expect(regReason('что-то новое: x')).toBe('что-то новое: x')
   })
