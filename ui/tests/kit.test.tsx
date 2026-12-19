@@ -70,3 +70,9 @@ test('Modal is named by its title, keeps Tab inside and returns focus', () => {
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(document.activeElement).toBe(opener)
 })
+
+test('Select is named by its label together with the chosen value', async () => {
+  const { Select } = await import('../src/ui/Select')
+  render(<Select aria-label="Режим" value="b"><option value="a">Первый</option><option value="b">Второй</option></Select>)
+  expect(screen.getByRole('button', { name: 'Режим Второй' })).toBeTruthy()
+})

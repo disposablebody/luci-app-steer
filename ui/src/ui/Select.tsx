@@ -20,10 +20,14 @@ function collect(children: ComponentChildren, out: Opt[] = []): Opt[] {
 
 type Props = {
   value?: string; disabled?: boolean; children: ComponentChildren; class?: string; style?: JSX.CSSProperties; title?: string
+  /** Подпись для экранного диктора: читается вместе с выбранным значением. */
+  'aria-label'?: string
   onChange?: (e: { target: { value: string }; currentTarget: { value: string } }) => void
 }
 
-export function Select({ value = '', disabled, children, class: cls = '', style, title, onChange }: Props) {
+let selSeq = 0
+export function Select({ value = '', disabled, children, class: cls = '', style, title, onChange, 'aria-label': label }: Props) {
+  const [sid] = useState(() => `sr-sel-${++selSeq}`)
   const opts = collect(children)
   const cur = opts.find((o) => o.value === value) ?? opts[0]
   const [open, setOpen] = useState(false)
@@ -76,9 +80,10 @@ export function Select({ value = '', disabled, children, class: cls = '', style,
   )
   return (
     <>
+      {label && <span id={`${sid}-l`} hidden>{label}</span>}
       <button ref={btn} type="button" class={`sr-select${open ? ' open' : ''} ${cls}`} style={style} title={title} disabled={disabled}
-        aria-haspopup="listbox" aria-expanded={open} onClick={() => (open ? setOpen(false) : show())} onKeyDown={key}>
-        <span class="sr-select-label">{cur?.label ?? ''}</span><Icon name="chevron" size={14} />
+        aria-haspopup="listbox" aria-expanded={open} aria-labelledby={label ? `${sid}-l ${sid}-v` : undefined} onClick={() => (open ? setOpen(false) : show())} onKeyDown={key}>
+        <span id={`${sid}-v`} class="sr-select-label">{cur?.label ?? ''}</span><Icon name="chevron" size={14} />
       </button>
       {pop && (root ? createPortal(pop, root) : pop)}
     </>

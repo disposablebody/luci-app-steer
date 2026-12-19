@@ -160,7 +160,7 @@ function ClientEdit({ id, c, onClose }: { id: string; c: Obj; onClose: () => voi
         </Field>}
         {bad.length > 0 && <p role="alert" class="sr-small sr-callout bad">{by === 'mac' ? 'Не MAC' : 'Не адрес'}: {bad.join(', ')}</p>}
         <div class="sr-modal-actions">
-          {!isNew && <Btn kind="danger" disabled={!w || users.length > 0} title={users.length ? `Используют правила: ${users.join(', ')}` : undefined} onClick={() => { remove(); onClose() }}>Удалить</Btn>}
+          {!isNew && <Btn kind="danger" disabled={!w || users.length > 0} title={users.length ? `Используют правила: ${users.join(', ')}` : undefined} onClick={() => { if (confirm(`Удалить группу «${id}»?`)) { remove(); onClose() } }}>Удалить</Btn>}
           <span style={{ flex: 1 }} />
           <Btn onClick={onClose}>Отмена</Btn>
           <Btn kind="primary" disabled={!w || !items.length || bad.length > 0 || taken || (isNew && !title.trim())} onClick={() => { save(); onClose() }}>Готово</Btn>

@@ -170,7 +170,7 @@ export function XsFields({ name, o }: { name: string; o: Obj }) {
           {field('provider_root', 'Корневой ключ', 'Base64, 44 знака', '', 44)}
           {field('certificate', 'Сертификат устройства', 'Hex, 256–2286 знаков', '', 2286)}
           <Group label="Режим TLS">
-            <Select value={str(o.tls_mode)} disabled={!w} onChange={e => set('tls_mode', e.target.value)}>
+            <Select aria-label="Режим TLS" value={str(o.tls_mode)} disabled={!w} onChange={e => set('tls_mode', e.target.value)}>
               <option value="">По умолчанию</option><option value="required">Обязательный TLS</option><option value="legacy">Legacy</option>
             </Select>
           </Group>
@@ -209,7 +209,7 @@ export function XsLocation({ name, o, w, set, fallback }: { name: string; o: Obj
   const named = nodes.filter(n => n.name)
   const known = !value || countries.includes(value) || named.some(n => n.name === value)
   return <Group label="Локация" hint="Сохраняется и держится после перезапуска. Страна — лучшая нода в ней по нагрузке и задержке.">
-    <Select value={value} disabled={!w} onChange={e => set(e.target.value)}>
+    <Select aria-label="Локация" value={value} disabled={!w} onChange={e => set(e.target.value)}>
       <option value="">Авто</option>
       {countries.length > 0 && <optgroup label="Страна">
         {countries.map(c => <option key={c} value={c}>{flagOf(c)} {countryName(c)} · лучшая нода</option>)}
@@ -336,7 +336,7 @@ function XsSubBlock({ name, o }: { name: string; o: Obj }) {
         {sub.services.length ? sub.services.map(s => s.name).join(', ') : 'Весь интернет'}
       </Row>}
       {nodes.length > 0 ? <Group label="Выход" hint={changes() > 0 ? 'Сначала примените или отмените правки.' : 'Нода закрепляется. Страна и «Авто» — выбор по нагрузке и задержке.'}>
-        <Select value={exit} disabled={!w || !!busy || changes() > 0} onChange={e => void pickExit(e.target.value)}>
+        <Select aria-label="Выход" value={exit} disabled={!w || !!busy || changes() > 0} onChange={e => void pickExit(e.target.value)}>
           <option value="auto">Авто</option>
           {countries.map(c => <option key={c} value={c}>Страна · {c}</option>)}
           {nodes.filter(n => n.name).map(n => <option key={n.name} value={n.name}>{[n.display || n.name, n.country, n.load ? n.load + '%' : ''].filter(Boolean).join(' · ')}</option>)}
@@ -425,7 +425,7 @@ function XsLive({ name, o }: { name: string; o: Obj }) {
         {livePath && <p class="sr-small sr-muted">Смена пути действует до перезапуска клиента. Сохранённая начальная нода останется прежней. Во время подключения возможна пауза.</p>}
         {(livePath || nodes.length > 0 || pinned) && <>
           <Group label="Каталог нод" hint="Звёздочка — выбор в файле. Страна выбирает ноду по нагрузке и RTT.">
-            <Select value={choice} disabled={!!busy} onChange={e => setChoice(e.target.value)}>
+            <Select aria-label="Каталог нод" value={choice} disabled={!!busy} onChange={e => setChoice(e.target.value)}>
               <option value="auto">Авто</option>
               {countries.map(c => <option key={c} value={c}>Страна · {c}</option>)}
               {nodes.filter(n => n.name).map(n => <option key={n.name} value={n.name}>{[

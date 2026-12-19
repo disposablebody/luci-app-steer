@@ -220,7 +220,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
           </Block>}
           {['tunnel', 'awg', 'xsteer', 'warp'].includes(kind) && (
             <Block title="Через другое подключение" note="Цепочка: сервер этого подключения доступен только через другое.">
-              <Select disabled={!w} value={str(o.over)} onChange={(e) => set('over', (e.target as HTMLSelectElement).value)}>
+              <Select aria-label="Через другое подключение" disabled={!w} value={str(o.over)} onChange={(e) => set('over', (e.target as HTMLSelectElement).value)}>
                 <option value="">напрямую</option>{others.map(([n]) => <option key={n} value={n}>{n}</option>)}
               </Select>
             </Block>
@@ -314,7 +314,7 @@ function Group({ name, o, others }: { name: string; o: Obj; others: string[] }) 
           )
         })}
         {w && free.length > 0 && (
-          <Select value="" onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) setM([...members, v]) }}>
+          <Select aria-label="Добавить в группу" value="" onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) setM([...members, v]) }}>
             <option value="">+ добавить в группу</option>{free.map((n) => <option key={n} value={n}>{n}</option>)}
           </Select>
         )}

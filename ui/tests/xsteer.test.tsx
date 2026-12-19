@@ -223,7 +223,7 @@ test('Ручное доверие проверяется и скрыто в по
   expect(JSON.stringify(masked)).not.toContain(cert)
   xsRestore(masked, d)
   expect(masked).toEqual(d)
-  fireEvent.click(button('По умолчанию'))
+  fireEvent.click(button('Режим TLS По умолчанию'))
   fireEvent.click(screen.getByRole('option', { name: 'Legacy' }))
   expect(draft().tls_name).toBeUndefined()
   expect(draft().tls_ca_file).toBeUndefined()

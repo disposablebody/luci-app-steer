@@ -215,8 +215,8 @@ function AddServer({ onClose }: { onClose: () => void }) {
       <p class="sr-small sr-muted" style={{ margin: '10px 0 12px' }}>DoH — работает почти везде · DoT — чуть быстрее · DoQ и DoH3 — по QUIC, хороши на нестабильной связи</p>
       <Field label="Свой сервер" hint="https://…/dns-query, tls://хост, quic://хост, h3://… или IP обычного DNS">
         <div style={{ display: 'flex', gap: 8 }}>
-          <input style={{ width: 160, flex: 'none' }} value={nm} placeholder="Название" title="Латиница, цифры, _ и -" onInput={(e) => setNm((e.target as HTMLInputElement).value)} />
-          <input class="sr-mono" value={own} placeholder="https://dns.example.net/dns-query" onInput={(e) => setOwn((e.target as HTMLInputElement).value)} />
+          <input aria-label="Название сервера" style={{ width: 160, flex: 'none' }} value={nm} placeholder="Название" title="Латиница, цифры, _ и -" onInput={(e) => setNm((e.target as HTMLInputElement).value)} />
+          <input aria-label="Адрес сервера" class="sr-mono" value={own} placeholder="https://dns.example.net/dns-query" onInput={(e) => setOwn((e.target as HTMLInputElement).value)} />
           <Btn kind="primary" disabled={!ownOk || !canWrite() || (!!nm.trim() && !NAME_RE.test(nm.trim()))} onClick={() => { addUrl(/^\d/.test(v) ? `udp://${v}` : v); setOwn(''); setNm('') }}>Добавить</Btn>
         </div>
       </Field>

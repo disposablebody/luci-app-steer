@@ -54,7 +54,7 @@ export default function RuleEditor({ index, onBack, onIndex }: { index: number |
         </div>
       </div>
 
-      <Body rule={rule} index={index} name={<input value={str(rule.name)} disabled={!w} placeholder="Например: Видео и соцсети" onInput={(e) => set((r) => { r.name = (e.target as HTMLInputElement).value })} />} />
+      <Body rule={rule} index={index} name={<input aria-label="Название правила" value={str(rule.name)} disabled={!w} placeholder="Например: Видео и соцсети" onInput={(e) => set((r) => { r.name = (e.target as HTMLInputElement).value })} />} />
     </div>
   )
 }
@@ -332,7 +332,7 @@ function Variants({ base, o, members, disabled, onToggle }: { base: string; o: O
         : list.ok === false ? <p class="sr-small sr-muted">{list.code === 'no_subscription' ? 'Подписка ещё не скачана — нажмите «Сохранить и применить».' : list.message}</p>
         : <>
           <div class="sr-variants-tools">
-            <input class="sr-nodes-q" value={q} placeholder="Найти: страна, слово…" onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+            <input aria-label="Найти узел" class="sr-nodes-q" value={q} placeholder="Найти: страна, слово…" onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
             {countries.length > 1 && <div class="sr-cat-bar" role="group" aria-label="Страна">
               <button type="button" aria-pressed={!cc} onClick={() => setCc('')}>Все</button>
               {countries.map(([c, k]) => (
@@ -674,7 +674,7 @@ function What({ rule, index }: { rule: Obj; index: number }) {
             })}</div>
           </div>}
 
-          <div class="sr-search" style={{ marginBottom: 10 }}><Icon name="search" size={16} /><input value={q} placeholder={`Фильтр по названию — ${svcs.length} в каталоге`} onInput={(e) => setQ((e.target as HTMLInputElement).value)} /></div>
+          <div class="sr-search" style={{ marginBottom: 10 }}><Icon name="search" size={16} /><input aria-label="Фильтр сервисов" value={q} placeholder={`Фильтр по названию — ${svcs.length} в каталоге`} onInput={(e) => setQ((e.target as HTMLInputElement).value)} /></div>
           <div class="sr-cat-bar" style={{ marginBottom: 12 }}>
             <button type="button" aria-pressed={cat === 'all'} onClick={() => setCat('all')}>Все</button>
             {cats.map((c) => <button type="button" key={c.id} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>{c.label}</button>)}
@@ -734,7 +734,7 @@ function FindModal({ svcs, onSvc, toggle, onClose }: { svcs: Svc[]; onSvc: (s: S
   }) : []
   return (
     <Modal title="Найти сайт или IP" onClose={onClose}>
-      <div class="sr-search"><Icon name="search" size={16} /><input ref={ref} value={q} placeholder="discord.com, youtube или IP" onInput={(e) => setQ((e.target as HTMLInputElement).value)} /></div>
+      <div class="sr-search"><Icon name="search" size={16} /><input aria-label="Сайт или IP" ref={ref} value={q} placeholder="discord.com, youtube или IP" onInput={(e) => setQ((e.target as HTMLInputElement).value)} /></div>
       <p class="sr-small sr-muted" style={{ margin: '10px 0' }}>{needle ? `Найдено: ${hits.length}` : 'Ищу по названию сервиса и по известным доменам каталога.'}</p>
       <div class="sr-svc-grid">
         {hits.map((s) => <SvcTile key={s.id} s={s} on={onSvc(s)} disabled={!canWrite()} onToggle={() => toggle(s)} />)}
@@ -815,7 +815,7 @@ function OwnList({ index, rule }: { index: number; rule: Obj }) {
       <details class="sr-details">
         <summary><Icon name="chevron" size={16} />Свои домены, адреса и порты</summary>
         <div class="sr-form" style={{ marginTop: 10 }}>
-          <textarea rows={5} disabled={!w} value={text} placeholder={'example.com\nchat.example.org\n203.0.113.0/24'} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+          <textarea aria-label="Свои домены, адреса и порты" rows={5} disabled={!w} value={text} placeholder={'example.com\nchat.example.org\n203.0.113.0/24'} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
           <span class="sr-small sr-muted">Домены и подсети — по одному в строке; поддомены входят сами. Пусто — любые адреса, тогда список задают протокол и порты.</span>
           <div class="sr-form-2">
             <Group label="Протокол"><Seg full disabled={!w} value={proto} onChange={setProto} options={[{ v: '', label: 'Любой' }, { v: 'tcp', label: 'TCP' }, { v: 'udp', label: 'UDP' }]} /></Group>
@@ -832,7 +832,7 @@ function OwnList({ index, rule }: { index: number; rule: Obj }) {
         <summary><Icon name="chevron" size={16} />Список по ссылке</summary>
         <div class="sr-form" style={{ marginTop: 10 }}>
           <div style={{ display: 'flex', gap: 8 }}>
-            <input disabled={!w} value={url} placeholder="https://…/list.lst или …/rules.srs" onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
+            <input aria-label="Ссылка на список" disabled={!w} value={url} placeholder="https://…/list.lst или …/rules.srs" onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
             <Btn sm kind="primary" disabled={!w || !/^https:\/\/\S+$/.test(url.trim())} onClick={addUrl}>Добавить</Btn>
           </div>
           <span class="sr-small sr-muted">Только https. Роутер скачает список при применении.</span>
@@ -842,7 +842,7 @@ function OwnList({ index, rule }: { index: number; rule: Obj }) {
         <summary><Icon name="chevron" size={16} />Файл на роутере</summary>
         <div class="sr-form" style={{ marginTop: 10 }}>
           <div style={{ display: 'flex', gap: 8 }}>
-            <input class="sr-mono" disabled={!w} value={local} placeholder="lists/my.srs или /etc/steer/lists/my.lst" onInput={(e) => setLocal(e.currentTarget.value)} />
+            <input aria-label="Файл на роутере" class="sr-mono" disabled={!w} value={local} placeholder="lists/my.srs или /etc/steer/lists/my.lst" onInput={(e) => setLocal(e.currentTarget.value)} />
             <Btn sm kind="primary" disabled={!w || !listPathOk(local.trim())} onClick={addLocal}>Добавить</Btn>
           </div>
           {!/\.srs$/i.test(local.trim()) && <Seg disabled={!w} value={localKind} onChange={setLocalKind} options={[{ v: 'domains_file', label: 'Домены' }, { v: 'prefixes_file', label: 'Адреса и подсети' }]} />}

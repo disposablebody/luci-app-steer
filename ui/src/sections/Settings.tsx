@@ -324,7 +324,7 @@ function RawSpec() {
       {text !== null && <Modal wide title="Настройки целиком" onClose={() => setText(null)}>
         <div class="sr-form">
           <p class="sr-small sr-sec">Это черновик — тот же, что меняют формы панели. «Готово» кладёт текст в черновик; на роутер он попадёт по «Сохранить и применить», и steer сначала проверит его целиком: если не примет — ничего не изменится, а причина появится внизу.</p>
-          <textarea class="sr-mono sr-raw" rows={24} spellcheck={false} readOnly={!w} value={text} onInput={(e) => setText(e.currentTarget.value)} />
+          <textarea aria-label="Настройки целиком" class="sr-mono sr-raw" rows={24} spellcheck={false} readOnly={!w} value={text} onInput={(e) => setText(e.currentTarget.value)} />
           {check.error && <p role="alert" class="sr-small sr-callout bad">{check.error}</p>}
           <div class="sr-modal-actions">
             <Btn onClick={() => setText(null)}>{w ? 'Отмена' : 'Закрыть'}</Btn>

@@ -25,7 +25,7 @@ export function AwgFields({ name, o }: { name: string; o: Obj }) {
   const path = conf.replace(/^\/etc\/steer\//, '').replace(/^\.\//, '')
   return <>
     <Group label="Режим туннеля (userspace)" hint="В полной сборке Steer туннель работает без модуля AmneziaWG или WireGuard через TUN. Для этого нужны kmod-tun и запущенная служба Steer.">
-      <Select value={mode} disabled={!w} onChange={e => edit(d => { d.outputs![name].userspace = e.target.value })}>
+      <Select aria-label="Режим туннеля" value={mode} disabled={!w} onChange={e => edit(d => { d.outputs![name].userspace = e.target.value })}>
         <option value="auto">auto · Модуль, при его отсутствии TUN</option>
         <option value="required">required · Всегда TUN</option>
         <option value="off">off · Только модуль Linux</option>
@@ -78,7 +78,7 @@ function Options({ name, path }: { name: string; path: string }) {
   const field = (i: number, key: string) => {
     const saved = sections[i][key], val = pending?.awg[i][key] ?? saved ?? ''
     if (flags.includes(key)) return <Group key={key} label={key}>
-      <Select value={val} disabled={disabled} onChange={e => set(i, key, e.target.value)}>
+      <Select aria-label={key} value={val} disabled={disabled} onChange={e => set(i, key, e.target.value)}>
         <option value="">По умолчанию</option><option value="true">Да</option><option value="false">Нет</option>
       </Select>
     </Group>

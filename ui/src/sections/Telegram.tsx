@@ -232,7 +232,7 @@ function ListField({ label, hint, value, disabled, valid, placeholder, suggestio
       </div>
       {!disabled && (
         <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-          <input class="sr-mono" value={t} placeholder={placeholder} onInput={(e) => setT((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(t) } }} />
+          <input class="sr-mono" aria-label={typeof label === 'string' ? label : placeholder} value={t} placeholder={placeholder} onInput={(e) => setT((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(t) } }} />
           <Btn sm disabled={!valid(t.trim())} onClick={() => add(t)}>Добавить</Btn>
         </div>
       )}
