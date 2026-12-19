@@ -192,7 +192,7 @@ test('Ошибка перестроения не приводит к перез�
 test('Параметры, общие ключи выхода и правила со списками сохраняются вместе', async () => {
   await open(false)
   fireEvent.click(button('QUIC'))
-  input(/Начальная нода/, 'DE')
+  input(/^Локация/, 'DE')
   fireEvent.click(screen.getByRole('switch', { name: 'Закрепить ноду' }))
   input(/Приём, кбит/, '0')
   input(/Файл приглашения на роутере/, 'xsteer/xs.invite')
@@ -405,4 +405,21 @@ test('Название подписки вместо имени выхода; л
   render(<RuleEditor index={getStore().draft!.rules!.length - 1} onBack={() => {}} onIndex={() => {}} />)
   await screen.findAllByText(/Стенд · Максим/)
   expect(screen.queryByRole('heading', { name: /Локации/ })).toBeNull()
+})
+
+test('Локация выхода выбирается из каталога нод и сохраняется в спеке', async () => {
+  await open(false, { xsteer_nodes: async () => ({ ok: true, nodes: [
+    { name: 'ab.xsteer.xst', country: 'NL', display: '', selected: true, transports: ['quic'], load: 3, rtt_us: 41000 },
+    { name: 'ac.xsteer.xst', country: 'SE', display: '', selected: false, transports: ['quic', 'tcp'], load: 1, rtt_us: 52000 },
+  ] }) })
+  const loc = await screen.findByRole('group', { name: /^Локация/ })
+  fireEvent.click(loc.querySelector('button')!)
+  fireEvent.click(await screen.findByRole('option', { name: /Швеция · лучшая нода/ }))
+  expect(draft()).toMatchObject({ node: 'SE' })
+  fireEvent.click(loc.querySelector('button')!)
+  fireEvent.click(await screen.findByRole('option', { name: /ab\.xsteer\.xst/ }))
+  expect(draft()).toMatchObject({ node: 'ab.xsteer.xst' })
+  fireEvent.click(loc.querySelector('button')!)
+  fireEvent.click(await screen.findByRole('option', { name: 'Авто' }))
+  expect(draft()!.node).toBeUndefined()
 })

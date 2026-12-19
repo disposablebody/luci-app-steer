@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { equal } from '../diff'
-import { catalogServices, coreAtLeast, listNameFor, listObjFor, str } from '../model'
+import { catalogServices, coreAtLeast, countryName, listNameFor, listObjFor, str } from '../model'
+import { flagOf } from '../nodes'
 import { hasMethod, rpc, RpcError, type Obj, type XsNode, type XsRate, type XsStatus, type XsSub } from '../rpc'
 import { addFile, apply, beginImport, cancelImport, canWrite, changes, edit, finishImport, load, setFlash, useStore } from '../store'
 import { allowedSvc, rememberSub } from '../xsServices'
@@ -155,7 +156,7 @@ export function XsFields({ name, o }: { name: string; o: Obj }) {
         <Seg full disabled={!w} value={str(o.transport)} onChange={v => set('transport', v)}
           options={[{ v: '', label: 'Из файла' }, { v: 'auto', label: 'Авто' }, { v: 'quic', label: 'QUIC' }, { v: 'tcp', label: 'TCP' }]} />
       </Group>
-      {field('node', 'Начальная нода', 'Имя из каталога или код страны. Пусто — из профиля.', 'DE', 253)}
+      <XsLocation name={name} o={o} w={w} set={v => set('node', v)} fallback={() => field('node', 'Локация', 'Имя ноды из каталога или код страны. Пусто — авто.', 'DE', 253)} />
       <Row label="Закрепить ноду" hint="Отключить автоматическую смену ноды">
         <Switch label="Закрепить ноду" disabled={!w} on={o.fixed_endpoint === true} onChange={v => set('fixed_endpoint', v)} />
       </Row>
@@ -189,6 +190,36 @@ export function XsFields({ name, o }: { name: string; o: Obj }) {
     {field('device', 'Устройство', 'Пусто — по имени выхода', '', 15)}
     {error && <p role="alert" class="sr-small sr-callout bad">{error}</p>}
   </>
+}
+
+/** Локация выхода: сохраняется в спеке (node) и держится после перезапуска клиента. Страна — нода по
+ * нагрузке и RTT внутри страны; ядро 2.7.6 не ставит два выхода одного устройства на одну ноду. */
+export function XsLocation({ name, o, w, set, fallback }: { name: string; o: Obj; w: boolean; set: (v: string) => void; fallback: () => preact.JSX.Element }) {
+  const st = useStore(), saved = !!st.base?.outputs?.[name]
+  const [nodes, setNodes] = useState<XsNode[] | null>(null)
+  useEffect(() => {
+    if (!saved || !hasMethod('xsteer_nodes')) return
+    let live = true
+    rpc.xsNodes(name).then(r => { if (live) setNodes(r.nodes) }, () => { if (live) setNodes([]) })
+    return () => { live = false }
+  }, [name, saved])
+  if (!nodes?.length) return fallback()
+  const value = str(o.node)
+  const countries = [...new Set(nodes.map(n => n.country).filter(Boolean))].sort((a, b) => countryName(a).localeCompare(countryName(b), 'ru'))
+  const named = nodes.filter(n => n.name)
+  const known = !value || countries.includes(value) || named.some(n => n.name === value)
+  return <Group label="Локация" hint="Сохраняется и держится после перезапуска. Страна — лучшая нода в ней по нагрузке и задержке.">
+    <Select value={value} disabled={!w} onChange={e => set(e.target.value)}>
+      <option value="">Авто</option>
+      {countries.length > 0 && <optgroup label="Страна">
+        {countries.map(c => <option key={c} value={c}>{flagOf(c)} {countryName(c)} · лучшая нода</option>)}
+      </optgroup>}
+      {named.length > 0 && <optgroup label="Нода">
+        {named.map(n => <option key={n.name} value={n.name}>{[flagOf(n.country) + ' ' + (n.display || n.name), n.load + '%', n.rtt_us ? delay(n.rtt_us) : ''].filter(Boolean).join(' · ')}</option>)}
+      </optgroup>}
+      {!known && <option value={value}>{value}</option>}
+    </Select>
+  </Group>
 }
 
 const rate = (n: number) => (n / 1000).toLocaleString('ru-RU') + ' Мбит/с'
