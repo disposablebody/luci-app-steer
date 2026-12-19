@@ -195,6 +195,32 @@ export function reads(p) {
         if (d.ok) last={at:time(), counts:{warn:d.warn,fail:d.fail}};
         return d;
     }
+    // Подмена DNS у провайдера: известные заблокированные имена DNS роутера отдаёт как 127.0.0.1 или
+    // 0.0.0.0. Имена из доменных списков правил ядро отвечает своими адресами (198.18.x) — их не трогаем:
+    // подмена видна ровно у тех, что не входят ни в одно правило, и они напрямую не откроются.
+    function dns_poison() {
+        const bad=[];
+        for (let n in ['instagram.com','facebook.com','x.com','linkedin.com']) {
+            const r=p.resolve?.(n);
+            if (r?.code!==0 || type(r.text)!='string') continue;
+            const ans=split(r.text,/Name:/)[1] ?? '';
+            for (let m in match(ans,/Address:\s*([0-9.]+)/g) ?? [])
+                if (match(m[1],/^(127\.|0\.0\.0\.0$)/)) { push(bad,n); break; }
+        }
+        return bad;
+    }
+    function diag_full() {
+        const d=diag();
+        if (!d.ok) return d;
+        const bad=dns_poison();
+        if (length(bad)) {
+            if (type(d.checks)!='array') d.checks=[];
+            push(d.checks,{id:'dns_poison',verdict:'warn',what:`DNS провайдера подменяет адреса: ${join(', ',bad)} → 127.0.0.1`,
+                why:'Эти сайты не входят ни в одно правило, поэтому идут напрямую и не откроются. Включите нужную категорию (например, Meta для Instagram и Facebook) в правиле VPN: тогда steer резолвит их сам и ведёт через выбранное подключение.'});
+            d.warn=(d.warn ?? 0)+1;
+        }
+        return d;
+    }
     return {
         state:()=>{
             let s=source(p); const m=panel_mode(p,s);
@@ -208,7 +234,7 @@ export function reads(p) {
             for (let id in keys(inv?.own ?? {})) versions[id]=inv.own[id].version;
             mask_xsteer(s.spec);
             return {ok:true,...s,mode:m[0],reasons:slice(m,1),core:{version,running:p.engine('running')===0,enabled:p.engine('enabled')===0},plugins:versions,plugins_available:inv?.available ?? [],kinds};
-        }, diag,
+        }, diag:diag_full,
         live:()=>{
             const v=p.ctl('status'), status=decode(v?.stdout);
             if (v?.code!==0 || v.error || type(status)!='object') return core_error('status',v);

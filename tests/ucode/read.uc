@@ -13,6 +13,14 @@ p.packages=()=>({installed:true}); assert(m.state().mode=='readonly_splify2'); p
 const l=m.live(); assert(l.ok && l.status.channels[0].bytes==72 && l.diag.warn==1 && l.diag.fail==1 && l.ifaces[0].kind=='wireguard',l);
 assert(length(l.hosts)==2 && l.hosts[0].name=='Pixel-7' && l.hosts[0].ip=='192.0.2.1' && l.hosts[1].ip=='192.0.2.8',l.hosts);
 assert(m.live().ok && fs.readfile(base+'/diags')=='hit\n'); assert(m.diag().ok && fs.readfile(base+'/diags')=='hit\nhit\n');
+// Подмена DNS у провайдера: 127.0.0.1 на известные имена — предупреждение в диагностике, а живое состояние (live) её не зовёт.
+let resolved=0;
+p.resolve=n=>{ resolved++; return {code:0,text:'Server:\t\t127.0.0.1\nAddress:\t127.0.0.1:53\n\nNon-authoritative answer:\nName:\t'+n+'\nAddress: '+(n=='instagram.com' ? '127.0.0.1' : n=='x.com' ? '198.18.0.7' : '157.240.0.35')+'\n'}; };
+let dg=m.diag(), pz=filter(dg.checks,c=>c.id=='dns_poison');
+assert(length(pz)==1 && index(pz[0].what,'instagram.com')>=0 && index(pz[0].what,'x.com')<0 && pz[0].verdict=='warn',dg);
+p.resolve=n=>({code:0,text:'Server: 127.0.0.1\nAddress: 127.0.0.1:53\n\nName: '+n+'\nAddress: 157.240.0.35\n'});
+assert(!length(filter(m.diag().checks,c=>c.id=='dns_poison')));
+resolved=0; p.resolve=n=>{ resolved++; return {code:1}; }; m.live(); assert(resolved==0);
 for (let t in ['example.org','xn--e1afmkfd.xn--p1ai','2001:db8::1','192.0.2.3']) assert(m.explain({target:t}).text=='route '+t,t);
 p.idn=t=>'xn--e1afmkfd.xn--p1ai'; assert(m.explain({target:'пример.рф'}).text=='route xn--e1afmkfd.xn--p1ai');
 for (let t in ['-evil','bad..name','999.0.0.0','bad;sh','ok\n', 'bad::h']) assert(!m.explain({target:t}).ok,t);

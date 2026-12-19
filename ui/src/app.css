@@ -471,6 +471,9 @@ button.sr-svc:disabled { cursor: default; }
 .sr-pick-row.on > button { border-color: color-mix(in srgb, var(--an-accent) 55%, var(--an-glass-border)); background: color-mix(in srgb, var(--an-accent) 10%, var(--an-glass-tint)); }
 .sr-pick-row .sr-tick { margin-right: 2px; }
 .sr-pick-row.on .sr-tick { background: var(--an-accent); border-color: var(--an-accent); }
+.sr-pick-row.part .sr-tick { border-color: var(--an-accent); }
+.sr-tick-part { width: 8px; height: 2px; border-radius: 1px; background: var(--an-accent); }
+.sr-pick-row.part .sr-any { color: var(--an-text-secondary, inherit); }
 .sr-weight { flex: none; }
 .sr-livepick { margin-top: 12px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--an-glass-border); background: var(--an-glass-tint); display: grid; gap: 6px; }
 .sr-livepick-head { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }

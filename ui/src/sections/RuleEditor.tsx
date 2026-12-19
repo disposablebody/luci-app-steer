@@ -252,14 +252,19 @@ function Where({ rule, route }: { rule: Obj; index: number; route: RouteCtl }) {
             const i = rt.members.indexOf(name)
             const xsl = XS_LOCATIONS && str(o.kind) === 'xsteer'
             const sub = (str(o.kind) === 'tunnel' && !!str(o.subscription)) || xsl
+            // Отмеченные узлы подписки — тоже члены правила, хотя галочка у самой подписки пуста:
+            // показываем это прямо в строке (полугалочка и число), иначе кажется, что выбрано другое.
+            const locs = sub ? locsOf(spec, name, rt.members) : 0
+            const part = !on && locs > 0
             return (
               <Fragment key={name}>
-              <div class={`sr-pick-row${on ? ' on' : ''}`}>
-                <button type="button" role="checkbox" aria-checked={on} disabled={!w} onClick={() => toggle(name)}>
-                  <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
-                  <span>{outTitle(name, o)}{sub && <span class="sr-muted sr-small sr-any">{locsOf(spec, name, rt.members) ? `${xsl ? 'локаций' : 'вариантов'} отмечено: ${locsOf(spec, name, rt.members)} — ниже` : xsl ? 'как в подписке · локации — ниже' : 'любой вариант · конкретные — ниже'}</span>}</span><span class="sr-badge">{kindLabel(o)}</span>
+              <div class={`sr-pick-row${on ? ' on' : part ? ' part' : ''}`}>
+                <button type="button" role="checkbox" aria-checked={on ? true : part ? 'mixed' : false} disabled={!w} onClick={() => toggle(name)}>
+                  <span class="sr-tick" aria-hidden="true">{on ? <Icon name="check" size={13} /> : part ? <span class="sr-tick-part" /> : null}</span>
+                  <span>{outTitle(name, o)}{sub && <span class={`sr-small sr-any${part ? '' : ' sr-muted'}`}>{locs ? `в правиле ${locs} ${xsl ? (locs === 1 ? 'локация' : 'локаций') : (locs === 1 ? 'узел' : locs < 5 ? 'узла' : 'узлов')} из «${outTitle(name, o)}» — ниже` : xsl ? 'как в подписке · локации — ниже' : 'любой вариант · конкретные — ниже'}</span>}</span><span class="sr-badge">{kindLabel(o)}</span>
                   <span class="sr-pick-meta"><State tone={os.tone} text={os.text} /></span>
                 </button>
+                {part && w && <Btn sm kind="ghost" onClick={() => put({ ...rt, members: rt.members.filter((m) => !(isLocation(m) && locBase(spec, spec?.outputs?.[m]) === name)), weights: [] })}>Убрать узлы</Btn>}
                 {rt.mode === 'bal' && on && rt.members.length > 1 && (
                   <span class="sr-stepper sr-weight" title="Доля новых соединений">
                     <button type="button" aria-label="Меньше" disabled={!w || (rt.weights[i] ?? 1) <= 1} onClick={() => { const ww = rt.members.map((_, j) => rt.weights[j] ?? 1); ww[i] = Math.max(1, ww[i] - 1); put({ ...rt, weights: ww }) }}>−</button>
