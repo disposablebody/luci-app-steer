@@ -93,6 +93,18 @@ svc=[]; ap=m.apply({rev:p.rev(),patch:[{op:'set',path:['rules',0,'name'],value:'
 ap=m.apply({rev:p.rev(),patch:[{op:'set',path:['rules',0,'out'],value:'wg'},{op:'set',path:['rules',2,'out'],value:'wg'}]});
 rr=rules(); assert(ap.ok && !('dns' in rr[0]) && !('dns' in rr[2]) && !fs.stat(list) && join(',',svc)=='stop', sprintf('%J',[ap,svc,fs.stat(list)]));
 
+// Подписка без сервисов: DNS ноды не навязывается, но его можно выбрать в правиле — порт панель поправит.
+{
+    const sub=base+'/'+again.conf+'.sub', keep=fs.readfile(sub), row=json(keep); row.info.services=[];
+    fs.writefile(sub,sprintf('%J',row)); svc=[];
+    ap=m.apply({rev:p.rev(),patch:[{op:'set',path:['rules'],value:[
+        {name:'a',to:['l'],out:'s'},{name:'b',to:['l'],out:'s',dns:{url:'udp://127.0.0.1:53549'}}]}]});
+    rr=rules();
+    assert(ap.ok && !('dns' in rr[0]) && rr[1].dns.url=='udp://127.0.0.1:53540' && match(fs.readfile(list),/^53540 /) && join(',',svc)=='reload', sprintf('%J',[ap,rr,svc]));
+    ap=m.apply({rev:p.rev(),patch:[{op:'del',path:['rules',1,'dns']}]});
+    assert(ap.ok && !('dns' in rules()[1]) && !fs.stat(list), sprintf('%J',ap));
+    fs.writefile(sub,keep);
+}
 // Re-enroll replaces the profile under apply and is limited to once per 10 minutes.
 reply=u=>({status:200,body:body({install:{enrolled:true}})});
 const before=fs.readfile(base+'/'+again.conf);

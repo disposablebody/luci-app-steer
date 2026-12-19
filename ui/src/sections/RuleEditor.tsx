@@ -473,8 +473,10 @@ function Advanced({ rule, index }: { rule: Obj; index: number }) {
   const [inline, setInline] = useState(!!rule.dns && typeof rule.dns === 'object')
   // Ядро пока не умеет отдельную политику торрентов для правил со списками каталога (srs).
   const srs = arr(rule.to).some((n) => !!(st.draft?.lists?.[n] as Obj | undefined)?.srs)
-  // DNS ноды ставит панель при применении правилам выхода xsteer с подпиской по сервисам.
+  // DNS ноды (xdns): у выхода xsteer с подпиской по сервисам его ставит панель при применении,
+  // у остальных выходов xsteer его можно выбрать — порт панель поправит сама.
   const xdns = !!rule.dns && typeof rule.dns === 'object' && /^udp:\/\/127\.0\.0\.1:535[45]\d$/.test(str((rule.dns as Obj).url))
+  const xsOut = (st.draft?.outputs?.[str(rule.out)] as Obj | undefined)?.kind === 'xsteer'
   return (
     <Block>
       <details class="sr-details">
@@ -512,15 +514,19 @@ function Advanced({ rule, index }: { rule: Obj; index: number }) {
               </Select>
             </Field>
           </div>
-          {xdns ? <Field label="DNS для имён этого правила" hint="Подписка открывает сервисы только для имён, которые разрешил DNS её ноды. Панель ставит его сама">
-            <p class="sr-small">DNS ноды xsteer</p>
-          </Field> : <Field label="DNS для имён этого правила">
-            <Select disabled={!w} value={inline ? '__inline' : dns} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v === '__inline') setInline(true); else { setInline(false); set('dns', v) } }}>
+          <Field label="DNS для имён этого правила" hint={xsOut ? 'DNS ноды xsteer отвечает так, как видит сеть ноды. Подписке с сервисами он нужен обязательно: панель ставит его сама' : undefined}>
+            <Select disabled={!w} value={xdns ? '__xdns' : inline ? '__inline' : dns} onChange={(e) => {
+              const v = (e.target as HTMLSelectElement).value
+              if (v === '__inline') setInline(true)
+              else if (v === '__xdns') { setInline(false); set('dns', { url: 'udp://127.0.0.1:53540' }) }
+              else { setInline(false); set('dns', v) }
+            }}>
               <option value="">общий (страница DNS)</option>
+              {(xsOut || xdns) && <option value="__xdns">DNS ноды xsteer</option>}
               {ups.map((u) => <option key={u} value={u}>{u}</option>)}
               <option value="__inline">свой сервер только для этого правила</option>
             </Select>
-          </Field>}
+          </Field>
           {inline && !xdns && <InlineDns index={index} dns={rule.dns && typeof rule.dns === 'object' ? rule.dns as Obj : null} />}
         </div>
       </details>

@@ -166,6 +166,17 @@ export function sub_services(p,spec) {
     }
     return r;
 };
+// Все выходы xsteer со своим профилем: out -> conf (DNS ноды можно выбрать и без ограничения сервисами).
+export function sub_confs(p,spec) {
+    const r={};
+    for (let out in keys(spec?.outputs ?? {})) {
+        const o=spec.outputs[out];
+        if (o?.kind!='xsteer' || !id(out)) continue;
+        const rel=conf_of(p,out,o);
+        if (rel) r[out]=rel;
+    }
+    return r;
+};
 export function sub_status(p,s,a) {
     const out=a?.out, o=s.spec?.outputs?.[out];
     if (!id(out) || o?.kind!='xsteer') return bad();
