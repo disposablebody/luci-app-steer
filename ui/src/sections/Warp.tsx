@@ -296,6 +296,8 @@ function processStep(s: any, t: Trace | null): { tone: Tone; what: string; why?:
   const pl = t?.plugin, h = t?.helper
   if (pl && pl.state && pl.state !== 'enabled') return { tone: 'bad', what: 'Плагин warpbox не загрузился в ядро', why: `${pl.why ?? 'причина не сообщена'}. Переустановите плагин в «Настройки» → «Плагины ядра» (версия должна совпадать с ядром${pl.version ? `, сейчас ${pl.version}` : ''}).` }
   if (s?.phase === 'stopped' || (h && h.pid === 0)) return { tone: 'bad', what: 'Процесс warpbox не запущен', why: h?.why ? `Остановился: ${h.why}` : lastWord(t)?.text ? `Последнее в журнале: ${lastWord(t)!.text}` : 'Супервизор ядра его не держит. Нажмите «Сохранить и применить» или посмотрите журнал ниже.' }
+  const regd = (s?.members ?? []).some((m: any) => m?.endpoint?.ip || m?.ip)
+  if (!regd && s?.repair?.mode === 'off') return { tone: 'bad', what: 'Ремонт выключен, а ни один туннель не зарегистрирован', why: 'С режимом «не чинить» warpbox после неудачного старта больше не пробует получить ключи. Ниже в «Если туннель сломался» выберите «чинить через 5 минут» и примените.' }
   if (s?.phase === 'starting') return { tone: 'idle', what: 'warpbox запускается', why: lastWord(t)?.text ? `Сейчас: ${lastWord(t)!.text}` : 'Регистрирует устройства и подбирает точки входа, обычно до минуты.' }
   if (h?.why) return { tone: 'warn', what: 'warpbox сообщил о проблеме', why: h.why }
   return null
