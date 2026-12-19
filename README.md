@@ -38,12 +38,12 @@ sh -c "$(wget -qO- https://splify2.github.io/steerui.sh)"
 
 ```sh
 # OpenWrt 25.12
-apk add --allow-untrusted /tmp/luci-app-steer-0.1.0-r74.apk
+apk add --allow-untrusted /tmp/luci-app-steer-0.1.0-r75.apk
 ```
 
 ```sh
 # OpenWrt 24.10 или 23.05
-opkg install /tmp/luci-app-steer_0.1.0-r74_all.ipk
+opkg install /tmp/luci-app-steer_0.1.0-r75_all.ipk
 ```
 
 4. Перечитайте rpcd и сбросьте кэш меню LuCI:
