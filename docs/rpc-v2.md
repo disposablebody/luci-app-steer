@@ -662,3 +662,56 @@ files: [                                  // необязательно; пут�
 завершение перезапуска `rpcd`.
 
 Мастер импорта ZapretManager (`migrate_zm`, `zm_migrate_*`): [контракт и ограничения](zm-migrate.md).
+
+## Zapret2
+
+Все методы — `steer-ui.zapret2_*`. Чтение: `zapret2_status`, `zapret2_results`; остальное — запись.
+Тест, автоподбор и установка идут фоновым заданием (`steer-ui-zapret2`), одно за раз: второе получает `busy`.
+
+- `zapret2_status {}` → `{ ok, installed, zapret1, busy, format: "none"|"sections"|"legacy", version?, service?,
+  groups: { main[], youtube[] } (кандидаты: name, source, on, missing?), gvideo[], gvideo_on, discord?, game?,
+  catalog, tester, progress (ход задания), results (сводка по ключам), auto { time, mode, youtube, nochange, log, last_main, last_youtube },
+  domains, custom_domains, custom }`. Заодно снимает зависшее задание (`recover`).
+- `zapret2_results { key }` → `{ ok, results | null }` — полный результат теста по ключу режима (`v`, `youtube_ipid_gv3`…).
+- `zapret2_test { mode, extra?, domains?, custom? }` — `mode` из `current, domain, v, flowseal, v_flowseal, youtube,
+  custom, custom_dom, custom_yt, gvonly`; `extra` — `ipid`, `gvN`/`gvall` для YouTube и `<база>[,ipid]` для `gvonly`.
+  `domains` (для `domain`/`custom_dom`) и `custom` (строки `#имя` и аргументы nfqws2) сохраняются в настройках.
+- `zapret2_stop {}` — остановить идущий тест; без теста — `idle`.
+- `zapret2_apply { name, key? | group? }` — применить стратегию из результатов (`key`) или из конфига (`group`: `main`/`youtube`).
+  После применения — контрольная проба; открылось меньше прежнего — откат.
+- `zapret2_auto { time, mode, youtube, nochange }` — расписание автоподбора (`time` ЧЧ:ММ или пусто — снять);
+  `{ run: true }` — запустить автоподбор сейчас.
+- `zapret2_install {}` — установить zapret2 из выпуска `alex0310/zapret2-openwrt` (API GitHub, при отказе — страница выпусков),
+  отказ при установленном zapret (`zapret1`) или уже стоящем zapret2 (`installed`).
+- `zapret2_clear { key? }` — удалить результаты одного режима или все вместе с журналом автоподбора.
+- `zapret2_game { variant: "1".."4"|"off", fake?, xtreme? }` и `zapret2_discord { on }` — игровой профиль и голос Discord.
+
+## Удалённый доступ и уведомления
+
+`remote_*` есть только в группе `luci-app-steer`; помощник удалённого доступа их запрещает. Роли удалённых
+устройств — группы `steer-remote-view` и `steer-remote-full`.
+
+- `remote_status {}` (чтение) → `{ ok, enabled, label, host, profile, profiles[], link { state, since, error }, fingerprint,
+  devices[] { id, name, role, created, expires, expired, online }, pairings[] { id, expires, pending { sas, at, name } } }`.
+- `remote_journal { limit }` (чтение) — последние вызовы удалённых устройств.
+- `remote_set { enabled, label, host, profile }` — включатель, имя роутера, вход и профиль xsteer для служебной сессии.
+- `remote_pair {}` → одноразовая ссылка привязки на 10 минут; `remote_confirm { id, sas, role: "view"|"full", days, name }` —
+  принять заявку по коду сверки; `remote_cancel { id }` — отменить; `remote_revoke { id }` — отозвать устройство сразу.
+- `home_url {}` — адрес мобильной панели в домашней сети (для приложения).
+- `push_set { endpoint?, p256dh?, auth?, off? }` — **только для удалённых устройств**: `dev` подставляет помощник,
+  устройство меняет лишь свою подписку. В правах LuCI метода нет. Без `endpoint` и `off` — узнать, включено ли.
+
+## Перехват управления
+
+- `takeover_scan {}` (чтение) → `{ can, mode, reason?, items[] { id, fix, text } }` — что мешает записи
+  (splify2, Zapret Manager, чужой spec.json, права каталога) и что перехват с этим сделает. Ничего не меняет.
+- `takeover_apply { confirm: true }` — перехватить: сначала резервная копия в `/etc/steer-ui/takeover-<время>/`, затем правки; `{ ok, mode, log[], items }`.
+- `takeover_reset { confirm: true }` — сбросить конфигурацию steer к чистой, с той же резервной копией.
+
+## WARP как в Zapret Manager
+
+- `warp_zm_status {}` (чтение) → `{ ok, keys, tunnels[], job }`.
+- `warp_zm { cmd: "up", count: 1..3, repick? }`, `{ cmd: "down" }`, `{ cmd: "forget" }` — поднять туннели (ключи, разведка
+  портов и точек), убрать интерфейсы или убрать вместе с ключами. Фоновое задание, опрос — `plugin_job`.
+- `warp { cmd: "key", args: { out, member } }` (запись) — ключ для члена warpbox через `steer-ui-warp-key`: Cloudflare
+  напрямую, реле edge-client-api, santa-atmo.ru, реле wgcli. Ответ `reply { text, api, v4 }`, ключи в тексте скрыты.
