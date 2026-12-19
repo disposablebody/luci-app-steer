@@ -37,3 +37,13 @@ describe('пометки об откате', () => {
     expect(coreAtLeast('2.4.9', '2.4.10')).toBe(false)
   })
 })
+
+import { sinceStart } from '../src/sections/Warp'
+describe('журнал warpbox после перезапуска', () => {
+  it('берёт строки только с последнего запуска', () => {
+    const l = (text: string) => ({ at: '', level: 'info' as const, text })
+    const log = [l('warp.1: verification_unavailable: старое'), l('supervise: warp warp запущен (pid 1)'), l('warp.1: старое 2'), l('supervise: warp warp запущен (pid 2)')]
+    expect(sinceStart(log).map((x) => x.text)).toEqual(['supervise: warp warp запущен (pid 2)'])
+    expect(sinceStart([l('a')]).length).toBe(1)
+  })
+})

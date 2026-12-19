@@ -286,8 +286,13 @@ function memberSteps(r: any, transport: string, awgLoaded?: boolean, last?: stri
   return out
 }
 /** Последняя содержательная строка журнала: на ней warpbox и стоит. Предупреждение важнее последней «info». */
+/** Строки журнала после последнего запуска warpbox: что было до перезапуска, к нынешнему состоянию не относится. */
+export function sinceStart(log: LogLine[]): LogLine[] {
+  for (let i = log.length - 1; i >= 0; i--) if (/^supervise: warp \S+ запущен/.test(log[i].text)) return log.slice(i)
+  return log
+}
 function lastWord(t: Trace | null): LogLine | undefined {
-  const log = t?.log ?? []
+  const log = sinceStart(t?.log ?? [])
   const tail = log.slice(-6)
   return [...tail].reverse().find((l) => l.level !== 'info') ?? log[log.length - 1]
 }
@@ -315,7 +320,7 @@ function Steps({ s, trace, transport, awgLoaded }: { s: any; trace: Trace | null
       {proc && <MemberSteps title="Плагин WARP" steps={[proc]} ico={ico} />}
       {raw.map((r) => {
         const row: RepairRow | undefined = (s.repair?.members ?? []).find((x: any) => x.member === r.member)
-        const dev = str(r.device) || str(r.out), own = dev ? [...(trace?.log ?? [])].reverse().find((l) => l.text.includes(`${dev}:`) || l.text.includes(`член ${dev}:`)) : undefined
+        const dev = str(r.device) || str(r.out), own = dev ? [...sinceStart(trace?.log ?? [])].reverse().find((l) => l.text.includes(`${dev}:`) || l.text.includes(`член ${dev}:`)) : undefined
         const steps = memberSteps(r, transport, awgLoaded, row?.last_result, (r.health !== 'healthy' ? own?.text : undefined) ?? cur)
         const rep = repairStep(row, s.repair?.max_attempts)
         if (rep) steps.push(rep)
