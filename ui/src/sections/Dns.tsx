@@ -129,7 +129,7 @@ export default function Dns() {
               </div>
             )
           })}
-          {!servers.length && <div class="sr-muted sr-small">Своих серверов нет — роутер спрашивает DNS провайдера. Добавьте сервер, чтобы шифровать запросы.</div>}
+          {!servers.length && <div class="sr-muted sr-small">Своих серверов нет — роутер спрашивает DNS провайдера.{w && " Добавьте сервер, чтобы шифровать запросы."}</div>}
         </div>
       </Block>
 
