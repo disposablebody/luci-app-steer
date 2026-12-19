@@ -293,7 +293,7 @@ export function adapter(opts) {
         sync:()=>run(['/bin/sync'],null,15).code===0,
         createLink:(src,dst)=>run(['/bin/ln','-T',src,dst]).code===0,
         seed:opts?.seed ?? '/usr/share/steer/seed',
-        runtime:opts?.runtime ?? '/tmp/steer-ui-plugins', jobSeconds:opts?.jobSeconds ?? 600, updateSeconds:opts?.jobSeconds ?? 750,
+        runtime:opts?.runtime ?? '/tmp/steer-ui-plugins', jobSeconds:opts?.jobSeconds ?? 600, updateSeconds:opts?.jobSeconds ?? 750, engineSettleMs:opts?.engineSettleMs ?? 1000,
         searchView:dir=>run(['/usr/bin/env','STEER_PLUGIN_ETC='+dir,'STEER_PLUGIN_RUN='+dir+'/cache',cli,'plugin','search','--json']),
         idn:t=>{ const r=run(['/usr/bin/idn2','--',t]); return r.code===0 ? trim(r.text) : null; },
         rev:()=>target('spec.yaml') ? sha(base+'/spec.yaml') : null,

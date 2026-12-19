@@ -246,12 +246,11 @@ export function parse_domains(list) {
     return {list:slice(out,0,30),error:null};
 };
 
-// ---------- Ключи результатов (_test_vkey, _test_key_base) ----------
+// ---------- Ключи результатов (_test_vkey) ----------
 export function vkey(base,ipid,gv) { return base+(ipid ? '_ipid' : '')+(gv ? '_gv'+gv : ''); };
 export function key_ok(k) {
     return type(k)=='string' && (index(MODES,k)>=0 || !!match(k,/^(youtube|custom_yt)(_ipid)?(_gv[0-9]{1,2})?$/));
 };
-export function key_base(k) { const m=match(k ?? '',/^(youtube|custom_yt)/); return m ? m[1] : k; };
 
 // ---------- Выбор победителя (_test_sort_results, _za_main / _za_youtube) ----------
 // Разница меньше 5 % (но не меньше 2 сайтов) — шум одной пробы.

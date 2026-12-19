@@ -27,7 +27,7 @@ for suite in read apply bootstrap zm_migrate plugins warp xsteer xssub amnezia d
             tar czf "$FIX/fixture.ipk" -C "$FIX" ./control.tar.gz ./data.tar.gz
         fi
         if [[ $suite == update ]]; then
-            cmds=(apk opkg fetch rpcd core-install)
+            cmds=(apk opkg fetch rpcd core-install init)
             ln -s "$repo/tests/ucode/fake-update" "$FIX/fake"
             printf '2.0\n' > "$FIX/debian-binary"
             tar czf "$FIX/data.tar.gz" -T /dev/null

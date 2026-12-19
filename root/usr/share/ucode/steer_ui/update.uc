@@ -114,6 +114,8 @@ export function update_worker(p,target,dir) {
         return fail('package','Скачанный файл не является пакетом '+label+' нужного формата и версии.');
     step('verify','Сверка контрольной суммы '+label+'…');
     const bad=verify_sum(p,core ? core_sums() : [uiDist+'SHA256SUMS'],name,file,via.mirror,label); if (bad) return bad;
+    // Служба, работавшая до обновления, должна работать и после — иначе маршрутизация стоит.
+    const was=core && p.engine('running')===0;
     const failed=install_package(p,mgr,apk,file,label,step); if (failed) return failed;
     // The supervisor publishes the receipt before scheduling rpcd restart.
     if (!core) return {ok:true,message:'Панель SteerUI обновлена. Служба rpcd будет перезапущена.'};
@@ -125,5 +127,13 @@ export function update_worker(p,target,dir) {
     step('verify','Проверка версии ядра steer…');
     const actual=version(core_version(p),'core');
     if (!actual || compare(actual,v)!==0) return {...fail('verify','Ядро steer не подтвердило установленную версию.'+note),...hint};
-    return {ok:true,message:'Ядро steer обновлено.'+note,...hint};
+    let down='';
+    if (was) {
+        step('verify','Проверка службы steer после обновления…');
+        let up=false;
+        for (let i=0;i<5 && !up;i++) { up=p.engine('running')===0; if (!up) sleep(p.engineSettleMs ?? 1000); }
+        if (!up) { p.engine('restart'); up=p.engine('running')===0; }
+        if (!up) down=' Внимание: служба steer не запустилась после обновления — запустите её в настройках и проверьте журнал (logread -e steer).';
+    }
+    return {ok:true,message:'Ядро steer обновлено.'+note+down,...hint};
 };

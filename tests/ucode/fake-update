@@ -1,6 +1,17 @@
 #!/bin/sh
 set -eu
-cmd=${0##*/}; echo "$cmd $*" >> "$FIX/trace"
+cmd=${0##*/}
+# Служба steer: engine-up — работает; engine-dies — падает при установке ядра; engine-revives — встаёт после restart.
+if [ "$cmd" = init ]; then
+    echo "$1" >> "$FIX/engine-log"
+    case "$1" in
+        running) test -f "$FIX/engine-up";;
+        restart) if [ -f "$FIX/engine-revives" ]; then touch "$FIX/engine-up"; fi;;
+        *) exit 92;;
+    esac
+    exit
+fi
+echo "$cmd $*" >> "$FIX/trace"
 echo 'https://private.example:5678/?key=SECRET' >&2
 case "$cmd" in
 fetch)
@@ -63,7 +74,8 @@ apk|opkg)
     if [ -f "$FIX/deps" ] && [ ! -f "$FIX/updated" ]; then echo 'cannot satisfy dependencies' >&2; exit 1; fi
     while [ -e "$FIX/hold-install" ]; do sleep 0.02; done
     case "${file##*/}" in
-        steer-core-*) if [ ! -f "$FIX/keep-old" ]; then cp "$FIX/core-latest" "$FIX/core-installed"; fi;;
+        steer-core-*) if [ ! -f "$FIX/keep-old" ]; then cp "$FIX/core-latest" "$FIX/core-installed"; fi
+            if [ -f "$FIX/engine-dies" ]; then rm -f "$FIX/engine-up"; fi;;
         luci-app-steer*) cp "$FIX/ui-latest" "$FIX/ui-installed";;
         *) exit 94;;
     esac;;

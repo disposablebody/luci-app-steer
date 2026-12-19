@@ -97,6 +97,12 @@ for (let mgr in ['apk','opkg']) {
         index(trace(),mgr+' update\n')>=0 && index(trace(),'steer plugin update --json\n')>=0,trace());
     rm('plugin-failure'); rm('deps');
     s=m.update_status(); assert(s.core.version=='2.10.0' && !s.core.available && s.job.state=='done',s);
+    // Служба работала до обновления: упала и не поднялась — «done» с предупреждением; поднялась после restart — без него.
+    put('engine-up','1'); put('engine-dies','1'); put('core-installed','2.9.9\n'); rm('engine-log');
+    rm('trace'); r=poll(start('core')); assert(r.state=='done' && index(r.message,'не запустилась')>=0 && index(fs.readfile(f+'/engine-log'),'restart')>=0,[r,trace()]);
+    put('engine-up','1'); put('engine-revives','1'); put('core-installed','2.9.9\n');
+    rm('trace'); r=poll(start('core')); assert(r.state=='done' && index(r.message,'не запустилась')<0,[r,trace()]);
+    rm('engine-up'); rm('engine-dies'); rm('engine-revives'); rm('engine-log');
     assert(s.job.plugin_code=='plugin.lib_abi_breaks' && s.job.action=='plugin_migrate',s);
     if (mgr=='opkg') { assert(fs.unlink(p.base+'/steer-ui.lock') && fs.rmdir(p.base)); }
 
