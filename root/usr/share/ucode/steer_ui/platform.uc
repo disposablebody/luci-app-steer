@@ -242,9 +242,11 @@ export function adapter(opts) {
     }
     // Хвост системного журнала: только для диагностики WARP, ключей warpbox в журнал не пишет.
     // Ключ WARP без ядра (как в ZM): один туннель за вызов, чтобы уложиться в 30 с rpcd.
+    // WARP как в ZM: состояние интерфейсов suwarpN, быстро и без сети.
+    const warpZmStatus=()=>run([opts?.warpZmWorker ?? '/usr/libexec/steer-ui-warp-zm','status'],null,10,false,'stdout');
     const warpKey=(out,member)=>run(['/usr/bin/env','WARP_KEY_TIMEOUT=12',opts?.warpKey ?? '/usr/libexec/steer-ui-warp-key',out,''+member],null,28,false,null);
     const logTail=n=>{ const r=run([opts?.logread ?? '/sbin/logread','-l',''+n],null,5,false,'stdout'); return r.code===0 ? r.text : null; };
-    return {base,cli,target,explain,temp,sha,ctl,owner,subGet,post,logTail,warpKey,trustedBase:()=>trusted(base),
+    return {base,cli,target,explain,temp,sha,ctl,owner,subGet,post,logTail,warpKey,warpZmStatus,trustedBase:()=>trusted(base),
         offline:()=>{
             // Exit 2 alone can also mean a bad command. Never bootstrap on a timeout,
             // malformed reply, permission error, or merely a failed init status call.
@@ -356,6 +358,7 @@ export function adapter(opts) {
         packageInstall:argv=>run(argv,null,180),
         ipkControl:file=>run(['/bin/sh','-c','/bin/tar -xOzf "$1" ./control.tar.gz | /bin/tar -xOzf - ./control','steer-ui',file],null,30,false,'stdout'),
         awgWorker:opts?.awgWorker ?? '/usr/libexec/steer-ui-awg-install',
+        warpZmWorker:opts?.warpZmWorker ?? '/usr/libexec/steer-ui-warp-zm',
         command:(argv,seconds,quiet)=>run(argv,null,seconds,false,quiet ? 'discard' : 'stdout'),
         cron:()=>run([opts?.cron ?? '/usr/libexec/steer-ui-sub-cron','install'],null,10).code===0,
         notifyCron:on=>run([opts?.notifyCron ?? '/usr/libexec/steer-ui-notify-cron',on ? 'install' : 'remove'],null,10).code===0,

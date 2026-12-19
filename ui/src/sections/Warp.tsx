@@ -8,6 +8,7 @@ import { Block, Btn, Field, IconBtn, Page, Row, Seg, State, SvcIco, Switch, Grou
 import { Select } from '../ui/Select'
 import { Countries } from '../ui/Countries'
 import { removalNote, removeConnection, rulesUsing } from '../route'
+import { WarpZm } from './WarpZm'
 
 /* Ответ warp-status (docs/warp-owner.md ядра): читаем осторожно — незамеренное приходит null. */
 type Member = {
@@ -60,7 +61,8 @@ export default function Warp() {
   if (!has) return (
     <Page title="WARP" sub="Бесплатный VPN Cloudflare — роутер сам регистрирует устройства и подбирает рабочие точки">
       <AwgNotice awg={awg} />
-      <div class="sr-callout">Нужен плагин ядра <b>warpbox</b>: <span class="sr-mono">steer plugin install warpbox</span>. Ставится в «Настройки».</div>
+      <WarpZm />
+      <div class="sr-callout">WARP силами ядра требует плагина <b>warpbox</b>, блок выше работает без него. Установка: <span class="sr-mono">steer plugin install warpbox</span>. Ставится в «Настройки».</div>
     </Page>
   )
   const create = async (transport: string, count: number) => {
@@ -75,8 +77,9 @@ export default function Warp() {
   return (
     <Page title="WARP" sub="Бесплатный VPN Cloudflare. Роутер сам регистрирует устройства, подбирает быстрые точки и чинит упавшие.">
       <AwgNotice awg={awg} />
+      <WarpZm />
       {!warps.length && (
-        <Block title="Включить WARP">
+        <Block title="WARP силами ядра (warpbox)">
           <p class="sr-small sr-sec" style={{ marginBottom: 12 }}>Появится подключение «warp» — выберите его в нужных правилах на вкладке «Правила и VPN». Выбирая транспорт, вы разрешаете установить неподписанные OpenWrt пакеты AmneziaWG с GitHub, если модуль не загружен.</p>
           <div class="sr-grid sr-grid-3">
             <WarpPreset title="AmneziaWG" text="Быстрый, с обфускацией. Подходит почти всем." mark="WG" color="#88171a" disabled={!enable} onClick={() => create('awg', 2)} />

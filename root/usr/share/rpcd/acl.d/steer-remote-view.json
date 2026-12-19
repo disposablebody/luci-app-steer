@@ -15,6 +15,7 @@
           "recheck_status",
           "recheck_catalog",
           "awg_status",
+          "warp_zm_status",
           "core_status",
           "update_status",
           "xsteer_pending",

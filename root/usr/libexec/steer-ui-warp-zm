@@ -1,0 +1,632 @@
+#!/bin/sh
+# SteerUI: WARP как в Zapret Manager (LuCI) — туннели AmneziaWG через netifd, без плагина warpbox ядра.
+#
+# Логика перенесена из ZapretManager_LuCI.sh (модуль Steer: _st_warp_up, _st_warp_scan, _st_warp_scan1,
+# _st_warp_link, _st_warp_probe, _awg_cf_register, _awg_keys_main и соседние):
+#   Zapret Manager, Copyright 2026 StressOzz, https://github.com/StressOzz/Zapret-Manager
+#   Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+# Изменения SteerUI: свои имена интерфейсов (suwarpN) и каталог (/etc/steer-ui/warp-zm), разведка
+# точек последовательно (без временных интерфейсов), отчёт JSON для панели, зона firewall — общая
+# зона SteerUI для выходов kind: interface.
+#
+#   steer-ui-warp-zm up N [repick]   поднять N туннелей (1–3), подобрать точки входа
+#   steer-ui-warp-zm down            убрать интерфейсы (ключи остаются)
+#   steer-ui-warp-zm forget          убрать интерфейсы и ключи
+#   steer-ui-warp-zm status          состояние туннелей, JSON
+# Ход работы — в stderr, итог — одной строкой JSON в stdout.
+set -u
+export LC_ALL=C
+umask 077
+DIR=${SU_WARP_DIR:-/etc/steer-ui/warp-zm}
+RUN=${SU_WARP_RUN:-/tmp/steer-ui-warp-zm}
+PREFIX=suwarp
+MAXN=3
+
+MIXOMO_AWG_I1="<b 0xce000000010897a297ecc34cd6dd000044d0ec2e2e1ea2991f467ace4222129b5a098823784694b4897b9986ae0b7280135fa85e196d9ad980b150122129ce2a9379531b0fd3e871ca5fdb883c369832f730e272d7b8b74f393f9f0fa43f11e510ecb2219a52984410c204cf875585340c62238e14ad04dff382f2c200e0ee22fe743b9c6b8b043121c5710ec289f471c91ee414fca8b8be8419ae8ce7ffc53837f6ade262891895f3f4cecd31bc93ac5599e18e4f01b472362b8056c3172b513051f8322d1062997ef4a383b01706598d08d48c221d30e74c7ce000cdad36b706b1bf9b0607c32ec4b3203a4ee21ab64df336212b9758280803fcab14933b0e7ee1e04a7becce3e2633f4852585c567894a5f9efe9706a151b615856647e8b7dba69ab357b3982f554549bef9256111b2d67afde0b496f16962d4957ff654232aa9e845b61463908309cfd9de0a6abf5f425f577d7e5f6440652aa8da5f73588e82e9470f3b21b27b28c649506ae1a7f5f15b876f56abc4615f49911549b9bb39dd804fde182bd2dcec0c33bad9b138ca07d4a4a1650a2c2686acea05727e2a78962a840ae428f55627516e73c83dd8893b02358e81b524b4d99fda6df52b3a8d7a5291326e7ac9d773c5b43b8444554ef5aea104a738ed650aa979674bbed38da58ac29d87c29d387d80b526065baeb073ce65f075ccb56e47533aef357dceaa8293a523c5f6f790be90e4731123d3c6152a70576e90b4ab5bc5ead01576c68ab633ff7d36dcde2a0b2c68897e1acfc4d6483aaaeb635dd63c96b2b6a7a2bfe042f6aed82e5363aa850aace12ee3b1a93f30d8ab9537df483152a5527faca21efc9981b304f11fc95336f5b9637b174c5a0659e2b22e159a9fed4b8e93047371175b1d6d9cc8ab745f3b2281537d1c75fb9451871864efa5d184c38c185fd203de206751b92620f7c369e031d2041e152040920ac2c5ab5340bfc9d0561176abf10a147287ea90758575ac6a9f5ac9f390d0d5b23ee12af583383d994e22c0cf42383834bcd3ada1b3825a0664d8f3fb678261d57601ddf94a8a68a7c273a18c08aa99c7ad8c6c42eab67718843597ec9930457359dfdfbce024afc2dcf9348579a57d8d3490b2fa99f278f1c37d87dad9b221acd575192ffae1784f8e60ec7cee4068b6b988f0433d96d6a1b1865f4e155e9fe020279f434f3bf1bd117b717b92f6cd1cc9bea7d45978bcc3f24bda631a36910110a6ec06da35f8966c9279d130347594f13e9e07514fa370754d1424c0a1545c5070ef9fb2acd14233e8a50bfc5978b5bdf8bc1714731f798d21e2004117c61f2989dd44f0cf027b27d4019e81ed4b5c31db347c4a3a4d85048d7093cf16753d7b0d15e078f5c7a5205dc2f87e330a1f716738dce1c6180e9d02869b5546f1c4d2748f8c90d9693cba4e0079297d22fd61402dea32ff0eb69ebd65a5d0b687d87e3a8b2c42b648aa723c7c7daf37abcc4bb85caea2ee8f55bec20e913b3324ab8f5c3304f820d42ad1b9f2ffc1a3af9927136b4419e1e579ab4c2ae3c776d293d397d575df181e6cae0a4ada5d67ecea171cca3288d57c7bbdaee3befe745fb7d634f70386d873b90c4d6c6596bb65af68f9e5121e67ebf0d89d3c909ceedfb32ce9575a7758ff080724e1ab5d5f43074ecb53a479af21ed03d7b6899c36631c0166f9d47e5e1d4528a5d3d3f744029c4b1c190cbfbad06f5f83f7ad0429fa9a2719c56ffe3783460e166de2d8>"
+ST_WARP_POOLS="188.114.96. 188.114.97. 188.114.98. 188.114.99. 162.159.192. 162.159.193. 162.159.195. 8.34.70. 8.34.146. 8.39.214. 8.39.204. 8.6.112. 8.35.211. 8.39.125. 8.47.69."
+ST_WARP_PORTS_EXT="854 859 864 878 880 890 891 894 903 908 928 934 939 942 943 945 946 955 968 987 988 1002 1010 1014 1018 1070 1074 1180 1387 1843 2371 2506 3138 3476 3581 3854 4177 4198 4233 5279 5956 7103 7152 7156 7281 7559 8319 8742 8854 8886"
+AWG_I1_ICLOUD="<r 2><b 0x858000010001000000000669636c6f756403636f6d0000010001c00c000100010000105a00044d583737>"
+AWG_I1_QUIC1="<b 0xc10000000114367096bb0fb3f58f3a3fb8aaacd61d63a1c8a40e14f7374b8a62dccba6431716c3abf6f5afbcfb39bd008000047c32e268567c652e6f4db58bff759bc8c5aaca183b87cb4d22938fe7d8dca22a679a79e4d9ee62e4bbb3a380dd78d4e8e48f26b38a1d42d76b371a5a9a0444827a69d1ab5872a85749f65a4104e931740b4dc1e2dd77733fc7fac4f93011cd622f2bb47e85f71992e2d585f8dc765a7a12ddeb879746a267393ad023d267c4bd79f258703e27345155268bd3cc0506ebd72e2e3c6b5b0f005299cd94b67ddabe30389c4f9b5c2d512dcc298c14f14e9b7f931e1dc397926c31fbb7cebfc668349c218672501031ecce151d4cb03c4c660b6c6fe7754e75446cd7de09a8c81030c5f6fb377203f551864f3d83e27de7b86499736cbbb549b2f37f436db1cae0a4ea39930f0534aacdd1e3534bc87877e2afabe959ced261f228d6362e6fd277c88c312d966c8b9f67e4a92e757773db0b0862fb8108d1d8fa262a40a1b4171961f0704c8ba314da2482ac8ed9bd28d4b50f7432d89fd800c25a50c5e2f5c0710544fef5273401116aa0572366d8e49ad758fcb29e6a92912e644dbe227c247cb3417eabfab2db16796b2fba420de3b1dc94e8361f1f324a331ddaf1e626553138860757fd0bf687566108b77b70fb9f8f8962eca599c4a70ed373666961a8cb506b96756d9e28b94122b20f16b54f118c0e603ce0b831efea614ad836df6cf9affbdd09596412547496967da758cec9080295d853b0861670b71d9abde0d562b1a6de82782a5b0c14d297f27283a895abc889a5f6703f0e6eb95f67b2da45f150d0d8ab805612d570c2d5cb6997ac3a7756226c2f5c8982ffbd480c5004b0660a3c9468945efde90864019a2b519458724b55d766e16b0da25c0557c01f3c11ddeb024b62e303640e17fdd57dedb3aeb4a2c1b7c93059f9c1d7118d77caac1cd0f6556e46cbc991c1bb16970273dea833d01e5090d061a0c6d25af2415cd2878af97f6d0e7f1f936247b394ecb9bd484da6be936dee9b0b92dc90101a1b4295e97a9772f2263eb09431995aa173df4ca2abd687d87706f0f93eaa5e13cbe3b574fa3cfe94502ace25265778da6960d561381769c24e0cbd7aac73c16f95ae74ff7ec38124f7c722b9cb151d4b6841343f29be8f35145e1b27021056820fed77003df8554b4155716c8cf6049ef5e318481460a8ce3be7c7bfac695255be84dc491c19e9dedc449dd3471728cd2a3ee51324ccb3eef121e3e08f8e18f0006ea8957371d9f2f739f0b89e4db11e5c6430ada61572e589519fbad4498b460ce6e4407fc2d8f2dd4293a50a0cb8fcaaf35cd9a8cc097e3603fbfa08d9036f52b3e7fcce11b83ad28a4ac12dba0395a0cc871cefd1a2856fffb3f28d82ce35cf80579974778bab13d9b3578d8c75a2d196087a2cd439aff2bb33f2db24ac175fff4ed91d36a4cdbfaf3f83074f03894ea40f17034629890da3efdbb41141b38368ab532209b69f057ddc559c19bc8ae62bf3fd564c9a35d9a83d14a95834a92bae6d9a29ae5e8ece07910d16433e4c6230c9bd7d68b47de0de9843988af6dc88b5301820443bd4d0537778bf6b4c1dd067fcf14b81015f2a67c7f2a28f9cb7e0684d3cb4b1c24d9b343122a086611b489532f1c3a26779da1706c6759d96d8ab>"
+AWG_I1_HOSTS="www.apple.com www.google.com www.microsoft.com cdn.jsdelivr.net"
+_i1_num() {
+	awk -v a="$1" -v b="$2" -v s="$(head -c 4 /dev/urandom | _i1_hex)" 'BEGIN { x = 0; for (i = 1; i <= length(s); i++) x = x * 16 + index("0123456789abcdef", substr(s, i, 1)) - 1; srand(x); print a + int(rand() * (b - a + 1)) }'
+}
+MIXOMO_WARP_PRIMARY="https://santa-atmo.ru/warp/warp.php"
+AWG_API1="https://api.cloudflareclient.com/v0a4005/reg"
+AWG_API2="https://api.cloudflareclient.com/v0i1909051800/reg"
+ST_WARP_API="https://api.cloudflareclient.com/v0a2158/reg https://api.cloudflareclient.com/v0a1922/reg"
+AWG_RELAY="https://edge-client-api.vercel.app/v0a4005/reg"
+AWG_CF_VER="a-6.11-2223"
+MIXOMO_AWG_JC=16
+MIXOMO_AWG_JMIN=40
+MIXOMO_AWG_JMAX=70
+MIXOMO_AWG_H1=1
+MIXOMO_AWG_H2=2
+MIXOMO_AWG_H3=3
+MIXOMO_AWG_H4=4
+MIXOMO_AWG_S1=0
+MIXOMO_AWG_S2=0
+AWG_I1_SET="quic2 dns stun icloud sip quic"
+ST_RU_COLOS="DME SVX LED KJA REN OVB KZN AER VVO"
+ST_WARP_PORTS="2408 500 1701 4500 987"
+ST_WARP_PORTS_TTL=43200
+ST_WARP_RAND=10
+ST_WARP_HS_WAIT=8
+ST_WARP_BURST=10
+ST_WARP_TORN=3
+ST_WARP_MAX=3
+EXT_PORTS_MAX=20
+
+say() { printf '%s\n' "$*" >&2; }
+js() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\000-\037'; }
+finish_fail() { printf '{"ok":false,"code":"%s","error":"%s"}\n' "$1" "$(js "$2")"; exit 1; }
+
+wif() { echo "$PREFIX$1"; }
+wconf() { echo "$DIR/warp$1.conf"; }
+field() { sed -n "s/^[[:space:]]*$2[[:space:]]*=[[:space:]]*//p" "$1" 2>/dev/null | head -n1; }
+
+need_tools() {
+	command -v awg >/dev/null 2>&1 || finish_fail no_awg "Нет утилиты awg: установите AmneziaWG (раздел «AmneziaWG» в SteerUI)."
+	[ -f /lib/netifd/proto/amneziawg.sh ] || finish_fail no_awg_proto "Нет протокола amneziawg для netifd (пакет amneziawg-tools). Установите AmneziaWG в SteerUI."
+	command -v curl >/dev/null 2>&1 || finish_fail no_curl "Нет curl: он нужен, чтобы проверять туннели. Поставьте пакет curl."
+	command -v jsonfilter >/dev/null 2>&1 || finish_fail no_jsonfilter "Нет jsonfilter."
+}
+
+# ---- ключи (как _awg_keys_get: сначала Cloudflare с ключом роутера, потом внешний генератор) ----
+genkey() {
+	G_PRIV="$(awg genkey 2>/dev/null)"; G_PUB="$(printf '%s' "$G_PRIV" | awg pubkey 2>/dev/null)"
+	[ -n "$G_PRIV" ] && [ -n "$G_PUB" ]
+}
+cf_register() {
+	local reg="$RUN/reg.$$.json" api code pre id tok host lbl dead="" throttled="" ua='okhttp/3.12.1' cv="$AWG_CF_VER"
+	genkey || { say "   нет утилиты awg"; return 1; }
+	for api in "$AWG_API1" "$AWG_API2" $ST_WARP_API "$AWG_RELAY"; do
+		host="${api#https://}"; host="${host%%/*}"
+		[ -n "$throttled" ] && [ "$api" != "$AWG_RELAY" ] && continue
+		case " $dead " in *" $host "*) continue ;; esac
+		lbl="$host"; [ "$api" = "$AWG_RELAY" ] && lbl="реле $host"
+		rm -f "$reg"
+		code=$(curl -s --connect-timeout 6 --max-time 25 -X POST \
+			-H 'Content-Type: application/json' -H "User-Agent: $ua" -H "CF-Client-Version: $cv" -H 'Accept-Encoding: identity' \
+			-d "{\"key\":\"$G_PUB\",\"install_id\":\"\",\"fcm_token\":\"\",\"tos\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\",\"type\":\"Android\",\"model\":\"\",\"locale\":\"en_US\"}" \
+			-o "$reg" -w '%{http_code}' "$api" 2>/dev/null)
+		case "$code" in
+			200|201) ;;
+			''|000) say "   $lbl: нет связи"; dead="$dead $host"; continue ;;
+			429) say "   $lbl: слишком много запросов (HTTP 429) — пробуем только реле"; throttled=1; continue ;;
+			*) say "   $lbl: ответ $code"; continue ;;
+		esac
+		G_PEER=""; G_V4=""; G_V6=""; id=""; tok=""
+		for pre in '@.result' '@'; do
+			G_PEER="$(jsonfilter -i "$reg" -e "$pre.config.peers[0].public_key" 2>/dev/null)"
+			[ -n "$G_PEER" ] || continue
+			G_V4="$(jsonfilter -i "$reg" -e "$pre.config.interface.addresses.v4" 2>/dev/null)"
+			G_V6="$(jsonfilter -i "$reg" -e "$pre.config.interface.addresses.v6" 2>/dev/null)"
+			id="$(jsonfilter -i "$reg" -e "$pre.id" 2>/dev/null)"; tok="$(jsonfilter -i "$reg" -e "$pre.token" 2>/dev/null)"
+			break
+		done
+		rm -f "$reg"
+		if [ -n "$G_PEER" ] && [ -n "$G_V4" ]; then
+			if [ -n "$id" ] && [ -n "$tok" ]; then
+				code=$(curl -s --connect-timeout 6 --max-time 15 -X PATCH \
+					-H 'Content-Type: application/json' -H "User-Agent: $ua" -H "CF-Client-Version: $cv" -H 'Accept-Encoding: identity' -H "Authorization: Bearer $tok" \
+					-d '{"warp_enabled":true}' -o /dev/null -w '%{http_code}' "${api}/$id" 2>/dev/null)
+				case "$code" in
+					2??) ;;
+					*) say "   $lbl: ключ выдан, но WARP не включился (ответ ${code:-нет связи})"; G_PEER=""; G_V4=""; G_V6=""; dead="$dead $host"; continue ;;
+				esac
+			fi
+			say "   ключи выданы ($lbl)"
+			return 0
+		fi
+		say "   $lbl: в ответе нет ключа сервера"
+	done
+	return 1
+}
+keys_main() {
+	local reg="$RUN/reg.$$.json"
+	rm -f "$reg"
+	curl -fsSL --connect-timeout 10 --max-time 30 "$MIXOMO_WARP_PRIMARY" -o "$reg" 2>/dev/null && grep -q '"public_key"' "$reg" || { rm -f "$reg"; return 1; }
+	G_PRIV=$(grep -o '"key"[[:space:]]*:[[:space:]]*"[^"]*"' "$reg" | head -n1 | sed 's/.*:[[:space:]]*"//;s/"$//')
+	G_PEER=$(grep -o '"public_key"[[:space:]]*:[[:space:]]*"[^"]*"' "$reg" | head -n1 | sed 's/.*:[[:space:]]*"//;s/"$//')
+	G_V4=$(grep -o '"v4"[[:space:]]*:[[:space:]]*"[^"]*"' "$reg" | sed -n '2p' | sed 's/.*:[[:space:]]*"//;s/"$//')
+	G_V6=$(grep -o '"v6"[[:space:]]*:[[:space:]]*"[^"]*"' "$reg" | sed -n '2p' | sed 's/.*:[[:space:]]*"//;s/"$//')
+	rm -f "$reg"
+	[ -n "$G_PRIV" ] && [ -n "$G_PEER" ] && [ -n "$G_V4" ]
+}
+key_taken() { # тот же ключ уже у другого туннеля
+	local f
+	for f in "$DIR"/warp*.conf; do
+		[ -f "$f" ] && [ "$f" != "$(wconf "$1")" ] || continue
+		[ "$(field "$f" PrivateKey)" = "$G_PRIV" ] && return 0
+	done
+	return 1
+}
+keys_for() {
+	local n="$1" f
+	f="$(wconf "$n")"
+	[ -s "$f" ] && [ -n "$(field "$f" PrivateKey)" ] && return 0
+	say "WARP $n: получаем ключи — Cloudflare, ключ создаётся на роутере"
+	if ! cf_register; then
+		say "   Cloudflare не выдал ключи — внешний генератор santa-atmo.ru"
+		keys_main && ! key_taken "$n" || { say "   внешний генератор не ответил"; return 1; }
+	fi
+	mkdir -p "$DIR"
+	printf '%s\n' "[Interface]" "PrivateKey = $G_PRIV" "Address = ${G_V4}${G_V6:+, $G_V6}" "[Peer]" "PublicKey = $G_PEER" > "$f.tmp" &&
+		chmod 600 "$f.tmp" && mv -f "$f.tmp" "$f"
+	G_PRIV=""
+	say "WARP $n: ключи получены"
+}
+
+# ---- интерфейс netifd (как _st_warp_iface_write) ----
+iface_write() {
+	local n="$1" i f priv addr peer
+	i="$(wif "$n")"; f="$(wconf "$n")"
+	priv="$(field "$f" PrivateKey)"
+	addr="$(field "$f" Address | tr ',' '\n' | sed 's/[[:space:]]//g' | grep -v ':' | head -n1)"
+	peer="$(field "$f" PublicKey)"
+	case "$addr" in */*) ;; *) addr="$addr/32" ;; esac
+	uci -q delete "network.$i"
+	uci -q delete "network.${i}_peer"
+	uci set "network.$i=interface"
+	uci set "network.$i.proto=amneziawg"
+	uci set "network.$i.private_key=$priv"
+	uci add_list "network.$i.addresses=$addr"
+	uci set "network.$i.mtu=1280"
+	uci set "network.$i.awg_jc=$MIXOMO_AWG_JC"
+	uci set "network.$i.awg_jmin=$MIXOMO_AWG_JMIN"
+	uci set "network.$i.awg_jmax=$MIXOMO_AWG_JMAX"
+	uci set "network.$i.awg_s1=$MIXOMO_AWG_S1"
+	uci set "network.$i.awg_s2=$MIXOMO_AWG_S2"
+	uci set "network.$i.awg_h1=$MIXOMO_AWG_H1"
+	uci set "network.$i.awg_h2=$MIXOMO_AWG_H2"
+	uci set "network.$i.awg_h3=$MIXOMO_AWG_H3"
+	uci set "network.$i.awg_h4=$MIXOMO_AWG_H4"
+	uci set "network.$i.awg_i1=$MIXOMO_AWG_I1"
+	uci set "network.${i}_peer=amneziawg_$i"
+	uci set "network.${i}_peer.description=WARP $n (SteerUI)"
+	uci set "network.${i}_peer.public_key=$peer"
+	uci add_list "network.${i}_peer.allowed_ips=0.0.0.0/0"
+	uci set "network.${i}_peer.route_allowed_ips=0"
+	uci set "network.${i}_peer.persistent_keepalive=25"
+	uci set "network.${i}_peer.endpoint_host=$2"
+	uci set "network.${i}_peer.endpoint_port=$3"
+	priv=""
+}
+
+ready_if() { ifstatus "$1" 2>/dev/null | grep -q '"up": true' && awg show "$1" peers 2>/dev/null | grep -q .; }
+alive_if() {
+	local hs
+	hs=$(awg show "$1" latest-handshakes 2>/dev/null | awk '{print $2; exit}')
+	[ "${hs:-0}" -gt 0 ] 2>/dev/null && [ $(( $(date +%s) - hs )) -lt 180 ]
+}
+is_ru() { case " $ST_RU_COLOS " in *" $1 "*) return 0 ;; esac; [ "${2:-}" = RU ] && return 0; return 1; }
+
+# ---- проверки (как _st_warp_link, _st_warp_probe, _zm_if_web, _st_colo_of, _cf_meta) ----
+link() {
+	local dev="$1" peer="$2" push w=0 hs
+	awg set "$dev" peer "$peer" remove 2>/dev/null
+	awg set "$dev" peer "$peer" endpoint "$3:$4" allowed-ips 0.0.0.0/0 persistent-keepalive 25 2>/dev/null || return 1
+	ping -I "$dev" -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 &
+	push=$!
+	while [ "$w" -lt $((HS_WAIT * TPS)) ]; do
+		hs=$(awg show "$dev" latest-handshakes 2>/dev/null | awk '{print $2; exit}')
+		if [ "${hs:-0}" -gt 0 ] 2>/dev/null; then wait "$push" 2>/dev/null; return 0; fi
+		w=$((w + 1))
+		sleep "$TICK"
+	done
+	kill "$push" 2>/dev/null; wait "$push" 2>/dev/null
+	return 1
+}
+probe() {
+	local out
+	out=$(ping -I "$1" -c "$ST_WARP_BURST" -i 0.2 -W 2 -w 8 1.1.1.1 2>/dev/null)
+	case "$out" in *"packet loss"*) ;; *) out=$(ping -I "$1" -c 5 -W 2 -w 10 1.1.1.1 2>/dev/null) ;; esac
+	case "$out" in *" 100% packet loss"*|'') out=$(ping -I "$1" -c "$ST_WARP_BURST" -i 0.2 -W 2 -w 8 8.8.8.8 2>/dev/null) ;; esac
+	printf '%s\n' "$out" | awk -v t="$ST_WARP_TORN" '
+		/seq=[0-9]/ { s = $0; sub(/.*seq=/, "", s); sub(/[^0-9].*/, "", s); s += 0; if (!got++ || s > hi) hi = s }
+		/packets transmitted/ { tx = $1 + 0 }
+		/packet loss/ { l = $0; sub(/%.*/, "", l); sub(/.*[^0-9]/, "", l); loss = l + 0; have = 1 }
+		/min\/avg/ { v = $0; sub(/.*= */, "", v); split(v, a, "/"); rtt = int(a[2]) }
+		END {
+			if (!have) loss = 100
+			torn = (got > 0 && tx > 0 && tx - 1 - hi >= t) ? 1 : 0
+			printf "%d %d %d\n", loss, (got > 0 && rtt > 0 ? rtt : (got > 0 ? 1 : 99999)), torn
+		}'
+}
+if_web() {
+	local u
+	for u in https://1.1.1.1/cdn-cgi/trace https://www.google.com/generate_204 https://www.cloudflare.com/cdn-cgi/trace; do
+		curl -s -o /dev/null --interface "$1" --connect-timeout 4 --max-time 7 "$u" >/dev/null 2>&1 && return 0
+	done
+	return 1
+}
+colo_of() {
+	local c
+	c=$(curl -sI --interface "$1" --max-time 8 -H 'Host: www.cloudflare.com' http://104.16.132.229/ 2>/dev/null |
+		sed -n 's/^[Cc][Ff]-[Rr][Aa][Yy]: *[0-9a-f]*-\([A-Z][A-Z][A-Z]\).*/\1/p' | head -n1)
+	[ -n "$c" ] || c=$(curl -s --interface "$1" --connect-timeout 5 --max-time 8 https://1.1.1.1/cdn-cgi/trace 2>/dev/null |
+		sed -n 's/^colo=//p' | head -n1)
+	[ -n "$c" ] && echo "$c"
+}
+cf_meta() {
+	local j c s k t
+	j=$(curl -s --interface "$1" --connect-timeout 4 --max-time 8 -H 'Referer: https://speed.cloudflare.com' https://speed.cloudflare.com/meta 2>/dev/null)
+	case "$j" in *'"colo"'*) ;; *) return 1 ;; esac
+	c="$(jsonfilter -s "$j" -e '@.colo.iata' 2>/dev/null)"
+	[ -n "$c" ] || c="$(jsonfilter -s "$j" -e '@.colo' 2>/dev/null | grep -E '^[A-Z]{3}$')"
+	[ -n "$c" ] || return 1
+	s="$(jsonfilter -s "$j" -e '@.country' 2>/dev/null)"
+	k="$(jsonfilter -s "$j" -e '@.colo.cca2' 2>/dev/null)"
+	t="$(jsonfilter -s "$j" -e '@.colo.city' 2>/dev/null | tr -d '"\\\t\r\n ')"
+	echo "$c ${s:--} ${k:--} ${t:--}"
+}
+
+# ---- маски первого пакета (как _awg_i1) ----
+_i1_hex() { if command -v hexdump >/dev/null 2>&1; then hexdump -ve '1/1 "%02x"'; else od -An -v -tx1 | tr -d ' \n'; fi; }
+_i1_str() { tr -dc 'a-z0-9' < /dev/urandom 2>/dev/null | head -c "$1"; }
+_i1_host() { set -- $AWG_I1_HOSTS; eval "echo \"\${$(_i1_num 1 $#)}\""; }
+_i1_dns() {
+	local h="${1:-$(_i1_host)}" q="" l p
+	for l in $(echo "$h" | tr '.' ' '); do q="$q$(printf '%02x' "${#l}")$(printf '%s' "$l" | _i1_hex)"; done
+	p="$(_i1_num 60 180)"
+	printf '<r 2><b 0x01000001000000000001%s0000010001000029100000000000%04x000c%04x><r %d>' "$q" $((p + 4)) "$p" "$p"
+}
+_i1_stun() {
+	local s
+	s=$(( $(_i1_num 4 8) * 4 ))
+	printf '<b 0x0001%04x2112a442><r 12><b 0x8022%04x%s>' $((s + 4)) "$s" "$(_i1_str "$s" | _i1_hex)"
+}
+_i1_sip() {
+	local h="${1:-$(_i1_host)}"
+	printf '<b 0x%s>' "$(printf '%s\r\n' \
+		"OPTIONS sip:$h SIP/2.0" \
+		"Via: SIP/2.0/UDP 192.168.$(_i1_num 0 255).$(_i1_num 2 254):5060;branch=z9hG4bK$(_i1_str 10)" \
+		"From: <sip:$(_i1_str 8)@$h>;tag=$(_i1_num 100000 999999)" \
+		"To: <sip:$h>" \
+		"Call-ID: $(_i1_str 16)@$h" \
+		"CSeq: $(_i1_num 1000 9999) OPTIONS" \
+		"Max-Forwards: 70" \
+		"User-Agent: PJSIP/2.13" \
+		"Content-Length: 0" \
+		"" | _i1_hex)"
+}
+awg_i1() {
+	case "$1" in
+		quic) echo "$MIXOMO_AWG_I1" ;;
+		quic2) echo "$AWG_I1_QUIC1" ;;
+		icloud) echo "$AWG_I1_ICLOUD" ;;
+		dns) _i1_dns ;;
+		stun) _i1_stun ;;
+		sip) _i1_sip ;;
+	esac
+}
+set_i1() {
+	local f="$RUN/i1.$1" rc
+	uci -q set "network.$1.awg_i1=$2"
+	awg set "$1" i1 "$2" >/dev/null 2>&1 && return 0
+	awg showconf "$1" > "$f" 2>/dev/null || { rm -f "$f"; return 1; }
+	awk -v m="$2" '/^\[Interface\]/ { print; print "I1 = " m; next } /^I1[ \t]*=/ { next } { print }' "$f" > "$f.n"
+	awg setconf "$1" "$f.n" >/dev/null 2>&1; rc=$?
+	rm -f "$f" "$f.n"
+	return $rc
+}
+
+# ---- разведка (как _st_warp_ports, _st_warp_scan1, _st_warp_scan, _st_warp_from_pool) ----
+port_order() {
+	local n=$(( ${1#$PREFIX} - 1 ))
+	[ "$n" -ge 0 ] 2>/dev/null || n=0
+	echo $2 | awk -v n="$n" '{ c = NF; if (!c) exit; s = n % c; o = ""; for (i = 0; i < c; i++) o = o (i ? " " : "") $((s + i) % c + 1); print o }'
+}
+find_ports() {
+	local dev="$1" peer="$2" ip="$3" f="$DIR/warp.ports" ok="" p list="$ST_WARP_PORTS" t
+	if [ -s "$f" ]; then
+		t="$(date -r "$f" +%s 2>/dev/null || echo 0)"
+		if [ $(( $(date +%s) - t )) -lt "$ST_WARP_PORTS_TTL" ]; then cat "$f"; return 0; fi
+		rm -f "$f"
+	fi
+	if [ "${4:-}" = ext ]; then list="$(echo $ST_WARP_PORTS_EXT | tr ' ' '\n' | head -n "$EXT_PORTS_MAX" | tr '\n' ' ')"; HS_WAIT=3; fi
+	for p in $list; do
+		link "$dev" "$peer" "$ip" "$p" && ok="${ok:+$ok }$p"
+		[ "$(echo "$ok" | wc -w)" -ge "$ST_WARP_MAX" ] && break
+	done
+	HS_WAIT=$ST_WARP_HS_WAIT
+	[ -n "$ok" ] || return 1
+	echo "$ok" > "$f"
+	echo "$ok"
+}
+scan1() {
+	local dev="$1" peer="$2" busy=" $3 " busyip=" $4 " pool="$5" quick="${6:-}" r="$RUN/scan.$1" cand ip ports port loss rtt torn colo seen city meta pick f cls ccc
+	local tried=0 lim=3 alt altleft=2 p0 p
+	HS_WAIT=$ST_WARP_HS_WAIT
+	[ -n "$quick" ] && { lim=1; HS_WAIT=4; }
+	: > "$r"; : > "$r.same"; : > "$r.nc"; : > "$r.ru"; : > "$r.notls"; : > "$r.torn"
+	cand=$(awk -v p="$ST_WARP_POOLS" -v n="$ST_WARP_RAND" -v q="$quick" -v seed="$(head -c 4 /dev/urandom | _i1_hex)" 'BEGIN {
+		x = 0; for (i = 1; i <= length(seed); i++) x = x * 16 + index("0123456789abcdef", substr(seed, i, 1)) - 1; srand(x)
+		c = split(p, a, " ")
+		if (q != "") { for (i = 1; i <= 4; i++) print a[i] "1"; for (i = 0; i < 2; i++) print a[int(rand() * c) + 1] int(rand() * 253) + 2; exit }
+		for (i = 1; i <= c; i++) print a[i] "1"; for (i = 0; i < n; i++) print a[int(rand() * c) + 1] int(rand() * 253) + 2 }')
+	ports=""
+	for ip in $cand; do
+		[ -n "$ports" ] && break
+		[ "$tried" -ge "$lim" ] && break
+		tried=$((tried + 1))
+		ports="$(find_ports "$dev" "$peer" "$ip")"
+	done
+	if [ -z "$ports" ] && [ -z "$quick" ]; then
+		say "   основные порты ($ST_WARP_PORTS) молчат — проверяем $EXT_PORTS_MAX запасных портов WARP, это до минуты"
+		ports="$(find_ports "$dev" "$peer" "$(echo "$cand" | head -n1)" ext)"
+		[ -n "$ports" ] && say "   открыты запасные порты: $ports"
+	fi
+	[ -n "$ports" ] || { say "   ни один порт не ответил рукопожатием — ни основные ($ST_WARP_PORTS), ни запасные"; return 1; }
+	ports="$(port_order "$dev" "$ports")"
+	p0="${ports%% *}"
+	local seen_n=0
+	for ip in $cand; do
+		case "$busyip" in *" $ip "*) continue ;; esac
+		# Перебор здесь последовательный (в ZM — параллельный): с хорошей точкой на руках дальше 8 адресов не ищем.
+		seen_n=$((seen_n + 1))
+		[ "$seen_n" -gt 8 ] && [ -s "$r" ] && break
+		port="$p0"
+		if ! link "$dev" "$peer" "$ip" "$port"; then
+			alt=""
+			if [ "$altleft" -gt 0 ]; then
+				altleft=$((altleft - 1))
+				for p in ${ports#"$p0"}; do
+					link "$dev" "$peer" "$ip" "$p" && { alt="$p"; break; }
+				done
+			fi
+			[ -n "$alt" ] || { say "   $ip:$port — рукопожатия нет"; continue; }
+			say "   $ip:$port — рукопожатия нет, через порт $alt есть"
+			port="$alt"
+		fi
+		set -- $(probe "$dev"); loss="$1"; rtt="$2"; torn="$3"
+		[ "$loss" -ge 100 ] 2>/dev/null && { say "   $ip:$port — туннель молчит"; continue; }
+		if [ "$torn" = 1 ]; then
+			echo "$loss $rtt $ip $port ?" >> "$r.torn"
+			say "   $ip:$port — трафик пошёл и оборвался: так DPI рвёт туннель"
+			[ "$(grep -c . "$r.torn")" -ge 6 ] && ! [ -s "$r" ] && ! [ -s "$r.same" ] && ! [ -s "$r.ru" ] && break
+			continue
+		fi
+		seen=""; city=""; ccc=""
+		if meta="$(cf_meta "$dev")"; then
+			set -- $meta; colo="$1"; seen="$2"; ccc="$3"; city="$4"
+			[ "$seen" = - ] && seen=""; [ "$city" = - ] && city=""
+		else
+			colo="$(colo_of "$dev")"
+			if [ -z "$colo" ]; then
+				if ping -I "$dev" -c 2 -W 2 1.1.1.1 >/dev/null 2>&1; then
+					echo "$loss $rtt $ip $port ?" >> "$r.nc"
+					say "   $ip:$port — пинг идёт ($rtt мс), но веб-запросы через туннель не проходят"
+				else
+					echo "$loss $rtt $ip $port ?" >> "$r.torn"
+					say "   $ip:$port — пинг прошёл, а на первом веб-запросе туннель оборвался: так DPI рвёт туннель"
+					[ "$(grep -c . "$r.torn")" -ge 6 ] && ! [ -s "$r" ] && ! [ -s "$r.same" ] && ! [ -s "$r.ru" ] && break
+				fi
+				continue
+			fi
+			if ! if_web "$dev"; then
+				echo "$loss $rtt $ip $port $colo" >> "$r.notls"; say "   $ip:$port — колония $colo, но HTTPS через туннель не проходит"; continue
+			fi
+		fi
+		say "   $ip:$port — потери $loss%, $rtt мс, колония $colo${city:+ ($city)}${seen:+, сайты видят $seen}"
+		if is_ru "$colo" "$ccc"; then echo "$loss $rtt $ip $port $colo" >> "$r.ru"; continue; fi
+		case "$busy" in *" $colo "*) echo "$loss $rtt $ip $port $colo" >> "$r.same"; continue ;; esac
+		echo "$loss $rtt $ip $port $colo" >> "$r"
+		[ "$(grep -c . "$r")" -ge 3 ] && break
+	done
+	if [ -n "$pool" ]; then
+		for f in "$r" "$r.same" "$r.notls" "$r.nc"; do
+			[ -s "$f" ] || continue
+			case "$f" in *.notls) cls=2 ;; *.nc) cls=3 ;; *) cls=0 ;; esac
+			awk -v c="$cls" '{ printf "%d %s %s %s\n", c * 100000000 + $1 * 100000 + $2, $3, $4, $5 }' "$f"
+		done | sort -n | awk '{ print $2, $3, $4, $1 }' > "$pool"
+	fi
+	[ -s "$r.ru" ] && ! [ -s "$r" ] && ! [ -s "$r.same" ] &&
+		say "   ответили только российские узлы ($(awk '{ print $5 }' "$r.ru" | sort -u | tr '\n' ' ' | sed 's/ $//')) — их не берём: заблокированное через них не открывается"
+	for f in "$r" "$r.same" "$r.notls" "$r.nc"; do
+		[ -s "$f" ] || continue
+		case "$f" in *.notls) cls=2 ;; *.nc) cls=3 ;; *) cls=0 ;; esac
+		pick=$(awk -v c="$cls" '{ k = c * 100000000 + $1 * 100000 + $2; printf "%d\t%s %s %s %d\n", k, $3, $4, $5, k }' "$f" |
+			sort -n | head -n1 | cut -f2)
+		case "$f" in
+			*.same) say "   другой колонии нет — та же, но через другой адрес" ;;
+			*.notls) say "   ни через одну точку не проходит HTTPS" ;;
+			*.nc) say "   ни через одну точку не проходят веб-запросы, только пинг" ;;
+		esac
+		echo "$pick"
+		return 0
+	done
+	[ -s "$r.torn" ] && say "   через все ответившие точки ($(grep -c . "$r.torn")) DPI обрывает туннель — нужна другая маска"
+	return 1
+}
+scan() {
+	local dev="$1" peer="$2" busy="$3" busyip="$4" pool="$5" orig name mask got fall=""
+	if got="$(scan1 "$dev" "$peer" "$busy" "$busyip" "$pool")"; then
+		set -- $got
+		[ "${4:-0}" -lt 100000000 ] 2>/dev/null && { echo "$got"; return 0; }
+		fall="$got"
+		[ -n "$pool" ] && cp -f "$pool" "$pool.fall" 2>/dev/null
+	fi
+	orig="$(uci -q get "network.$dev.awg_i1")"
+	[ -n "$orig" ] || { [ -n "$fall" ] && echo "$fall"; [ -n "$fall" ]; return; }
+	if [ -n "$fall" ]; then
+		say "   хорошей зарубежной точки нет — пробуем другие маски первого пакета (I1), запасная точка остаётся"
+	else
+		say "   меняем маску первого пакета (I1) и пробуем ещё раз"
+	fi
+	for name in $AWG_I1_SET; do
+		mask="$(awg_i1 "$name")"
+		[ -n "$mask" ] && [ "$mask" != "$orig" ] || continue
+		set_i1 "$dev" "$mask" || { say "   модуль AmneziaWG не даёт сменить маску на лету"; break; }
+		say "   маска $name:"
+		if got="$(scan1 "$dev" "$peer" "$busy" "$busyip" "$pool" quick)" && set -- $got && [ "${4:-0}" -lt 100000000 ] 2>/dev/null; then
+			printf '%s\n' "$mask" > "$RUN/warp.mask"
+			say "   маска $name проходит — она останется у туннеля"
+			[ -n "$pool" ] && rm -f "$pool.fall"
+			echo "$got"
+			return 0
+		fi
+	done
+	set_i1 "$dev" "$orig" >/dev/null 2>&1
+	if [ -n "$fall" ]; then
+		[ -n "$pool" ] && [ -s "$pool.fall" ] && mv -f "$pool.fall" "$pool"
+		set -- $fall
+		case "$(( ${4:-0} / 100000000 ))" in
+			2) say "   маски не помогли — беру точку, где HTTPS не проходит" ;;
+			*) say "   маски не помогли — оставляю точку, где идёт хотя бы пинг" ;;
+		esac
+		echo "$fall"
+		return 0
+	fi
+	return 1
+}
+from_pool() {
+	local dev="$1" peer="$2" busy=" $3 " busyip=" $4 " f="$5" ip port colo k pass good isbusy
+	[ -s "$f" ] || return 1
+	[ -s "$RUN/warp.mask" ] && set_i1 "$dev" "$(cat "$RUN/warp.mask")" >/dev/null 2>&1
+	HS_WAIT=$ST_WARP_HS_WAIT
+	for pass in 1 2 3 4; do
+		while read -r ip port colo k <&3; do
+			[ -n "$ip" ] || continue
+			case "$busyip" in *" $ip "*) continue ;; esac
+			good=0; [ "$k" -lt 100000000 ] 2>/dev/null && good=1
+			isbusy=0; case "$busy" in *" $colo "*) isbusy=1 ;; esac
+			case "$pass$good$isbusy" in 110|211|300|401) ;; *) continue ;; esac
+			link "$dev" "$peer" "$ip" "$port" || { say "   $ip:$port — с этими ключами рукопожатия нет"; continue; }
+			set -- $(probe "$dev")
+			[ "$3" = 1 ] && { say "   $ip:$port — трафик пошёл и оборвался"; continue; }
+			if [ "$good" = 1 ] && ! if_web "$dev"; then
+				say "   $ip:$port — HTTPS через туннель не проходит"; continue
+			fi
+			echo "$ip $port $colo $k"
+			return 0
+		done 3< "$f"
+	done
+	return 1
+}
+
+# ---- действия ----
+ifaces_all() { uci -q show network | sed -n "s/^network\.\($PREFIX[0-9]\)=interface\$/\1/p"; }
+
+cmd_up() {
+	local N="${1:-2}" repick="${2:-}" n i peer got busy="" busyip="" ready="" w need=0 pool="$RUN/warp.pool" c
+	case "$N" in [1-3]) ;; *) finish_fail bad_args "Число туннелей — от 1 до $MAXN." ;; esac
+	need_tools
+	mkdir -p "$DIR" "$RUN"
+	[ "$repick" = repick ] && rm -f "$DIR/warp.ports"
+	rm -f "$pool" "$RUN/warp.mask"
+	# Лишние туннели от прошлого запуска с большим числом.
+	for i in $(ifaces_all); do
+		[ "${i#$PREFIX}" -le "$N" ] 2>/dev/null && continue
+		ifdown "$i" >/dev/null 2>&1; uci -q delete "network.$i"; uci -q delete "network.${i}_peer"; need=1
+	done
+	n=1
+	while [ "$n" -le "$N" ]; do
+		if keys_for "$n"; then
+			ready="$ready $n"
+			i="$(wif "$n")"
+			if [ "$(uci -q get "network.$i.proto")" != amneziawg ]; then
+				iface_write "$n" 162.159.192.1 2408
+				need=1
+			fi
+		else
+			[ "$n" = 1 ] && finish_fail no_keys "Не удалось получить ключи WARP: ни Cloudflare, ни реле, ни santa-atmo.ru не ответили."
+			say "WARP $n: не удалось получить ключи — туннелей будет меньше"
+		fi
+		n=$((n + 1))
+	done
+	[ "$need" = 1 ] && { uci commit network; ubus call network reload >/dev/null 2>&1; }
+	for n in $ready; do ubus call "network.interface.$(wif "$n")" up >/dev/null 2>&1; done
+	for n in $ready; do
+		i="$(wif "$n")"; w=0
+		while [ "$w" -lt 20 ] && ! ready_if "$i"; do w=$((w + 1)); sleep 1; done
+	done
+	: > "$RUN/up.tmp"
+	for n in $ready; do
+		i="$(wif "$n")"
+		peer="$(field "$(wconf "$n")" PublicKey)"
+		ready_if "$i" || { say "WARP $n: устройство $i не поднялось (проверьте модуль AmneziaWG)"; continue; }
+		got=""
+		if [ "$repick" != repick ] && alive_if "$i" && c="$(colo_of "$i")" && ! is_ru "$c"; then
+			got="$(uci -q get "network.${i}_peer.endpoint_host") $(uci -q get "network.${i}_peer.endpoint_port") $c -"
+			say "WARP $n работает: колония $c"
+		elif [ -s "$pool" ] && got="$(from_pool "$i" "$peer" "$busy" "$busyip" "$pool")"; then
+			set -- $got
+			say "WARP $n работает: $1:$2, колония $3 — точка из общей разведки"
+		else
+			say "WARP $n: разведка точек входа"
+			if got="$(scan "$i" "$peer" "$busy" "$busyip" "$pool")"; then
+				set -- $got
+				say "WARP $n работает: $1:$2, колония $3"
+			else
+				say "WARP $n не поднялся"
+				continue
+			fi
+		fi
+		set -- $got
+		if is_ru "$3"; then
+			say "WARP $n: точка $1:$2 ведёт в российский узел $3 — такой туннель не используем"
+			continue
+		fi
+		# Маска, подобранная разведкой (в подоболочке), — в настройки туннеля.
+		[ -s "$RUN/warp.mask" ] && uci set "network.$i.awg_i1=$(cat "$RUN/warp.mask")"
+		busy="$busy $3"; busyip="$busyip $1"
+		echo "$n $i $1 $2 $3" >> "$RUN/up.tmp"
+		uci set "network.${i}_peer.endpoint_host=$1"
+		uci set "network.${i}_peer.endpoint_port=$2"
+	done
+	uci commit network
+	mv -f "$RUN/up.tmp" "$DIR/up"
+	for n in $ready; do
+		i="$(wif "$n")"
+		grep -q " $i " "$DIR/up" || ifdown "$i" >/dev/null 2>&1
+	done
+	[ -s "$DIR/up" ] || finish_fail none_up "Туннель WARP не поднялся ни через одну зарубежную точку входа. Подробности — в журнале выше."
+	printf '{"ok":true,"tunnels":['
+	awk 'BEGIN{ORS=""} { printf "%s{\"n\":%d,\"device\":\"%s\",\"endpoint\":\"%s:%s\",\"colo\":\"%s\"}", (NR>1?",":""), $1, $2, $3, $4, $5 }' "$DIR/up"
+	printf ']}\n'
+}
+
+cmd_down() {
+	local i forget="${1:-}"
+	for i in $(ifaces_all); do
+		ifdown "$i" >/dev/null 2>&1
+		uci -q delete "network.$i"; uci -q delete "network.${i}_peer"
+	done
+	uci commit network
+	ubus call network reload >/dev/null 2>&1
+	rm -f "$DIR/up"
+	[ "$forget" = forget ] && rm -f "$DIR"/warp*.conf "$DIR/warp.ports"
+	printf '{"ok":true}\n'
+}
+
+cmd_status() {
+	local i n ep hs now age rx tx colo first=1
+	now=$(date +%s)
+	printf '{"ok":true,"keys":%d,"tunnels":[' "$(ls "$DIR"/warp[0-9].conf 2>/dev/null | wc -l)"
+	for i in $(ifaces_all); do
+		n="${i#$PREFIX}"
+		ep="$(uci -q get "network.${i}_peer.endpoint_host"):$(uci -q get "network.${i}_peer.endpoint_port")"
+		set -- $(awg show "$i" dump 2>/dev/null | awk 'NR==2 { print $5, $6, $7 }')
+		hs="${1:-0}"; rx="${2:-0}"; tx="${3:-0}"
+		age=null; [ "$hs" -gt 0 ] 2>/dev/null && age=$((now - hs))
+		colo="$(awk -v i="$i" '$2 == i { print $5; exit }' "$DIR/up" 2>/dev/null)"
+		[ "$first" = 1 ] || printf ','; first=0
+		printf '{"n":%d,"device":"%s","endpoint":"%s","colo":"%s","up":%s,"handshake_age_s":%s,"rx_bytes":%s,"tx_bytes":%s}' \
+			"$n" "$i" "$(js "$ep")" "$(js "$colo")" "$( [ -d "/sys/class/net/$i" ] && echo true || echo false)" "$age" "${rx:-0}" "${tx:-0}"
+	done
+	printf ']}\n'
+}
+
+mkdir -p "$RUN"
+HS_WAIT=$ST_WARP_HS_WAIT
+# busybox без дробного sleep: ждём рукопожатие по секунде, иначе по четверти.
+if sleep 0.01 2>/dev/null; then TICK=0.25; TPS=4; else TICK=1; TPS=1; fi
+case "${1:-}" in
+	up) shift; cmd_up "$@" ;;
+	down) cmd_down ;;
+	forget) cmd_down forget ;;
+	status) cmd_status ;;
+	*) finish_fail bad_args "Команды: up N [repick], down, forget, status." ;;
+esac

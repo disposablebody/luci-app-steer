@@ -161,7 +161,7 @@ function launch(p,op,id,argv,restart) {
     try {
         if (lease?.lock('xn') && fs.writefile(dir+'/request',sprintf('%J',{op,id})) && fs.writefile(p.runtime+'/next',job)==36 && fs.rename(p.runtime+'/next',p.runtime+'/active')) {
             if (op=='awg_install' || op=='core_install' || op=='update_run') push(argv,dir);
-            const seconds=op=='update_run' ? p.updateSeconds : p.jobSeconds;
+            const seconds=op=='update_run' ? p.updateSeconds : op=='warp_zm' ? p.jobSeconds*2 : p.jobSeconds; // разведка WARP последовательная, до ~15 минут
             ok=system(['/bin/sh','-c',supervise,'steer-ui',dir,''+seconds,restart ?? '',...argv])===0;
         }
     } catch (_) { ok=false; }
@@ -194,6 +194,10 @@ export function manage_plugins(p,cmd,args) {
 // Called by write() under the same lock as start_job. The active lease blocks apply.
 export function start_awg_job(p) {
     return job_lock(p,()=>job_conflict(p,'awg_install','amneziawg') ?? launch(p,'awg_install','amneziawg',[p.awgWorker]));
+};
+// WARP как в ZM LuCI: поднять или убрать туннели suwarpN. Аргументы — только из белого списка api.uc.
+export function start_warp_zm_job(p,args) {
+    return job_lock(p,()=>job_conflict(p,'warp_zm','warp-zm') ?? launch(p,'warp_zm','warp-zm',[p.warpZmWorker,...args]));
 };
 export function launch_core_job(p) { return launch(p,'core_install','steer-core',[p.coreWorker]); };
 export function launch_update_job(p,target) {

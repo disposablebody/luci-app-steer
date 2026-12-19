@@ -305,6 +305,11 @@ export const bridge: Bridge = {
   },
   awg_status: async () => ({ ok: true, loaded: true, available: true, installed: { kmod: true, tools: true, luci: true }, board: { version: '25.12.6', arch: 'x86_64', target: 'x86/64' }, url_host: 'github.com' }),
   awg_install: async () => ({ ok: true, unchanged: true }),
+  warp_zm_status: async () => ({ ok: true, keys: 2, job: null, tunnels: [
+    { n: 1, device: 'suwarp1', endpoint: '188.114.97.1:4500', colo: 'AMS', up: true, handshake_age_s: 12, rx_bytes: 48234112, tx_bytes: 3120443 },
+    { n: 2, device: 'suwarp2', endpoint: '162.159.192.7:2408', colo: 'FRA', up: true, handshake_age_s: 41, rx_bytes: 9123000, tx_bytes: 802311 },
+  ] }),
+  warp_zm: async () => ({ ok: true, job: '00000000-0000-4000-8000-00000000zm01' }),
   write_access: async () => ({ access: true }),
   remote_status: async () => ({ ok: true, ...remote }),
   remote_journal: async () => ({ ok: true, rows: remoteStage === 'devices' ? [

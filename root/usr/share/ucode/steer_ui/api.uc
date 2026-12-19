@@ -6,7 +6,7 @@ import {apply,locked,error} from 'steer_ui.apply';
 import {transaction,put} from 'steer_ui.files';
 import {subs,sub_set,refresh} from 'steer_ui.subs';
 import {catalog,fetch_lists} from 'steer_ui.catalog';
-import {start_job,plugin_job,manage_plugins} from 'steer_ui.plugin_jobs';
+import {start_job,plugin_job,manage_plugins,start_warp_zm_job,last_job} from 'steer_ui.plugin_jobs';
 import {plugin_status} from 'steer_ui.plugin_catalog';
 import {node_settings} from 'steer_ui.node_settings';
 import {core_status,core_install} from 'steer_ui.core';
@@ -125,6 +125,18 @@ function warp_trace(p,out) {
         helper:o ? {up:o.up ?? null,pid:o.plugin?.state?.pid ?? null,why:o.plugin?.state?.why ?? null,devices:o.devices ?? [],alive:o.group?.alive ?? null,
             selected:o.group?.selected ?? null,group_why:o.group?.why ?? null} : null,
         plugin:plug ? {state:plug.state,why:plug.why ?? null,version:plug.version ?? null} : null}};
+}
+// WARP как в ZM LuCI: туннели AmneziaWG через netifd (suwarpN), без плагина warpbox.
+function warp_zm_status(p) {
+    const r=p.warpZmStatus?.(), v=r?.code===0 ? decode(r.text) : null;
+    if (!v?.ok) return fail('warp_zm','Не удалось прочитать состояние туннелей WARP (ZM).');
+    return {ok:true,keys:v.keys ?? 0,tunnels:v.tunnels ?? [],job:last_job(p,'warp_zm')};
+}
+function warp_zm_args(a) {
+    if (type(a)!='object') return null;
+    if (a.cmd=='down' || a.cmd=='forget') return [a.cmd];
+    if (a.cmd!='up' || type(a.count)!='int' || a.count<1 || a.count>3) return null;
+    return a.repick===true ? ['up',''+a.count,'repick'] : ['up',''+a.count];
 }
 function warp(p,cmd,args) {
     if (cmd=='trace') return type(args)=='object' && id(args.out) ? warp_trace(p,args.out) : bad();
@@ -245,6 +257,8 @@ export function api(p) {
         remote_status:()=>remote_status(p),remote_journal:a=>remote_journal(p,a),remote_set:a=>remote_set(p,a),
         remote_pair:a=>remote_pair(p,a),remote_confirm:a=>remote_confirm(p,a),remote_cancel:a=>remote_cancel(p,a),remote_revoke:a=>remote_revoke(p,a),home_url:()=>home_url(p),push_set:a=>push_set(p,a),
         catalog:()=>catalog(p),plugin_get:a=>settings(p,a.id),apply:a=>apply(p,a),
+        warp_zm_status:()=>warp_zm_status(p),
+        warp_zm:a=>{ const w=warp_zm_args(a); return !w ? bad() : !p.trustedBase() ? error('readonly') : locked(p,()=>panel_mode(p,source(p))[0]=='write' ? start_warp_zm_job(p,w) : error('readonly'),true); },
         warp:a=>a.cmd=='action' || a.cmd=='key' ? write(()=>warp(p,a.cmd,a.args ?? {})) : warp(p,a.cmd,a.args ?? {}),
         subs:()=>{ const s=source(p); return s.spec ? subs(p,s.spec) : fail('no_source',s.spec_error); },
         sub_set:a=>write(spec=>sub_set(p,spec,a)), sub_refresh:a=>write((spec,rev)=>refresh(p,spec,a ?? {},rev)),

@@ -78,3 +78,18 @@ k=m.warp({cmd:'key',args:{out:'cf',member:2}}); assert(!k.ok && k.reply.api===nu
 for (let a in [{out:'cf'},{out:'cf',member:0},{out:'cf',member:17},{out:'cf',member:'1'},{out:'../x',member:1}])
     assert(m.warp({cmd:'key',args:a}).code=='invalid_args',a);
 print('WARP key like ZM: one member per call, keys hidden, failures reported: OK\n');
+// WARP как в ZM LuCI: туннели suwarpN без warpbox. Аргументы — белый список, работа — задание с итогом JSON.
+p.warpZmStatus=()=>({code:0,text:'{"ok":true,"keys":2,"tunnels":[{"n":1,"device":"suwarp1","endpoint":"188.114.97.1:4500","colo":"AMS","up":true}]}\n'});
+let zs=m.warp_zm_status(); assert(zs.ok && zs.keys==2 && zs.tunnels[0].device=='suwarp1' && zs.job===null,zs);
+p.warpZmStatus=()=>({code:1,text:''}); assert(m.warp_zm_status().code=='warp_zm');
+for (let a in [{cmd:'up'},{cmd:'up',count:0},{cmd:'up',count:4},{cmd:'up',count:'2'},{cmd:'rm'},{cmd:'up;reboot',count:1},null])
+    assert(m.warp_zm(a).code=='invalid_args',a);
+const zw=base+'/warp-zm-worker';
+fs.writefile(zw,'#!/bin/sh\necho "$*" > "$0.args"\necho "WARP 1: разведка точек входа" >&2\necho \'{"ok":true,"tunnels":[]}\'\n'); fs.chmod(zw,0755);
+p.warpZmWorker=zw;
+function zpoll(job) { for (let i=0;i<200;i++) { const s=m.plugin_job({job}); if (s.state!='running') return s; sleep(25); } die('warp_zm job timed out'); }
+let zj=m.warp_zm({cmd:'up',count:2,repick:true}); assert(zj.ok && length(zj.job)==36,zj);
+let zr=zpoll(zj.job); assert(zr.ok && zr.state=='done',zr); assert(trim(fs.readfile(zw+'.args'))=='up 2 repick');
+fs.writefile(zw,'#!/bin/sh\necho \'{"ok":false,"code":"none_up","error":"Туннель WARP не поднялся"}\'\nexit 1\n');
+zj=m.warp_zm({cmd:'down'}); zr=zpoll(zj.job); assert(zr.state=='failed' && index(sprintf('%J',zr),'не поднялся')>=0,zr);
+print('WARP like ZM LuCI: status, argument whitelist, job with JSON result: OK\n');
