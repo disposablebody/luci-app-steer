@@ -440,7 +440,11 @@ button.sr-svc:disabled { cursor: default; }
 .sr-svc .sr-svc-name { font-weight: 500; font-size: 14px; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .sr-tick { flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--an-glass-border-strong, var(--an-text-muted)); display: grid; place-items: center; color: #fff; }
 .sr-svc.on .sr-tick { background: var(--an-accent); border-color: var(--an-accent); }
-.sr-chip-label { all: unset; cursor: pointer; }
+.sr-chip-label { all: unset; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Длинное название обрезается само, а кнопка «Убрать» и значок остаются видны: раньше обрезался весь
+   чип по max-width, и крестик у «Геоблокировки» и «H.O.D.C.A» уезжал за край — список было не убрать. */
+.sr-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sr-chip > button:not(.sr-chip-label), .sr-chip > .sr-ico, .sr-chip > svg { flex: none; }
 .sr-chip-label:hover { text-decoration: underline; text-underline-offset: 2px; }
 .sr-svc-qual { font-weight: 400; color: var(--an-text-muted); }
 /* Каталог — три колонки (как плитки на главной); на узком — две и одна */

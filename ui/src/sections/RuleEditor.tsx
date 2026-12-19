@@ -649,7 +649,7 @@ function What({ rule, index }: { rule: Obj; index: number }) {
               const blocked = !!ok && !(svc && ok(svc))
               return <span class={'sr-chip' + (blocked ? ' sr-chip-bad' : '')} key={t} title={blocked ? 'Подписка не пропускает этот адрес' : undefined}>
                 <SvcIco sm color={l.color} mark={l.mark} />
-                {svc ? <button type="button" class="sr-chip-label" title="Состав списка" onClick={() => setInfo(svc)}>{l.label}</button> : l.label}
+                {svc ? <button type="button" class="sr-chip-label" title={`Состав списка «${l.label}»`} onClick={() => setInfo(svc)}>{l.label}</button> : <span class="sr-chip-text" title={l.label}>{l.label}</span>}
                 {blocked && <span class="sr-small"> · нода не пропустит</span>}
                 {w && <button type="button" aria-label={`Убрать ${l.label}`} onClick={() => remove(t)}><Icon name="x" size={12} /></button>}
               </span>
