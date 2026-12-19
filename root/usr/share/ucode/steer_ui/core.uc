@@ -1,13 +1,13 @@
 'use strict';
 import * as fs from 'fs';
-import {decode,fail,local_text} from 'steer_ui.platform';
+import {decode,fail,local_text,release_field} from 'steer_ui.platform';
 import {private_dir,trusted_dir} from 'steer_ui.plugin_catalog';
 import {active_job,job_lock,last_job,launch_core_job,plugin_job} from 'steer_ui.plugin_jobs';
 import {coexist} from 'steer_ui.read';
 
 const mirrors=['https://raw.githubusercontent.com/splify2/steer/dist/','https://gitlab.com/xyzmean/steer/-/raw/dist/'];
 export function arch(p) {
-    return match(fs.readfile(p.releaseFile,8192) ?? '',/(^|\n)DISTRIB_ARCH=['"]?([A-Za-z0-9_-]{1,96})['"]?(\r?\n|$)/)?.[2];
+    return release_field(p,'DISTRIB_ARCH');
 };
 export function has_core(p) { return fs.stat(p.cli)?.type=='file' && fs.access(p.cli,'x'); };
 export function core_version(p) {

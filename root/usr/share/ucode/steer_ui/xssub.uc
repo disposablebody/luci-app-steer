@@ -2,7 +2,7 @@
 // Steer subscription (contract v1, rev. 2): https://<panel>/sub/<id>/<secret>.
 // The link is a secret: it never leaves this file except as "…" plus 4 chars.
 import * as fs from 'fs';
-import {decode,fail,local_text,core_version,version_cmp} from 'steer_ui.platform';
+import {decode,fail,local_text,core_version,release_field,version_cmp} from 'steer_ui.platform';
 import {private_file} from 'steer_ui.drafts';
 import {put,replace_file} from 'steer_ui.files';
 import {xs_import} from 'steer_ui.xsteer';
@@ -31,7 +31,7 @@ function install(p) {
     return v;
 }
 function client(p) {
-    const rel=match(local_text('/etc/openwrt_release',4096) ?? '',/DISTRIB_RELEASE='([0-9A-Za-z.+-]{1,32})'/)?.[1] ?? 'unknown';
+    const rel=substr(release_field(p,'DISTRIB_RELEASE') ?? 'unknown',0,32);
     const core=core_version(p);
     return 'steer/'+(type(core)=='string' && match(core,/^[0-9A-Za-z.+-]{1,32}$/) ? core : '0')+' openwrt/'+rel;
 }

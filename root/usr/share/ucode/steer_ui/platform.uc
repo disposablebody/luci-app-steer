@@ -19,6 +19,15 @@ export function version_cmp(a,b) {
     }
     return 0;
 };
+// Поле /etc/openwrt_release (DISTRIB_ARCH, DISTRIB_RELEASE…): значение в кавычках или без, только безопасные знаки.
+export function release_field(p,name) {
+    const text=fs.readfile(p?.releaseFile ?? '/etc/openwrt_release',8192) ?? '';
+    for (let line in split(text,'\n')) {
+        const m=match(trim(line),/^([A-Z_]+)=['"]?([A-Za-z0-9._+-]{1,96})['"]?$/);
+        if (m && m[1]===name) return m[2];
+    }
+    return null;
+};
 export function since(v,minor) {
     const m=type(v)=='string' && match(v,/^([0-9]+)\.([0-9]+)\.[0-9]+([-+].*)?$/);
     return m && (int(m[1],10)>2 || (int(m[1],10)==2 && int(m[2],10)>=minor));

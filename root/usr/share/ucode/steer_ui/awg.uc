@@ -1,6 +1,6 @@
 'use strict';
 import * as fs from 'fs';
-import {decode,fail,local_text,version_cmp} from 'steer_ui.platform';
+import {decode,fail,local_text,release_field,version_cmp} from 'steer_ui.platform';
 import {private_dir,trusted_dir} from 'steer_ui.plugin_catalog';
 import {last_job,start_awg_job} from 'steer_ui.plugin_jobs';
 
@@ -17,8 +17,8 @@ function component(v) {
     return type(v)=='string' && length(v)>0 && length(v)<=96 && index(v,chr(0))<0 && !match(v,/[^A-Za-z0-9_-]/);
 }
 function architecture(p,apk,manager) {
-    const m=match(fs.readfile(p.releaseFile,8192) ?? '',/(^|\n)DISTRIB_ARCH=['"]?([A-Za-z0-9_-]+)['"]?(\n|$)/);
-    if (m) return m[2];
+    const a=release_field(p,'DISTRIB_ARCH');
+    if (a) return a;
     if (!manager) return null;
     const r=p.command([manager,apk ? '--print-arch' : 'print-architecture']);
     if (r.code!==0) return null;

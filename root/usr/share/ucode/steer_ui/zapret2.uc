@@ -8,7 +8,7 @@
 // перезапускает его; здесь боевой zapret2 не трогается: каждая стратегия идёт в отдельном экземпляре
 // nfqws2 со своей очередью, а в очередь попадают только соединения проверки с выделенных портов роутера.
 import * as fs from 'fs';
-import {decode,fail,local_text,version_cmp} from 'steer_ui.platform';
+import {decode,fail,local_text,release_field,version_cmp} from 'steer_ui.platform';
 import {private_dir} from 'steer_ui.plugin_catalog';
 import {arch,install_package,pm_tail} from 'steer_ui.core';
 
@@ -1128,7 +1128,7 @@ function run_auto(p,z,o,js) {
 }
 
 // ---------- Установка (_z2_core_install) ----------
-function release(p) { return match(fs.readfile(p.releaseFile,8192) ?? '',/(^|\n)DISTRIB_RELEASE=['"]?([A-Za-z0-9._-]{1,64})['"]?(\r?\n|$)/)?.[2]; }
+function release(p) { return release_field(p,'DISTRIB_RELEASE'); }
 function unzip_bin(z) { for (let b in z.unzip) if (fs.access(b,'x')) return b; return null; }
 function run_install(p,z,o,js) {
     const step=(phase,message)=>js.set({phase},message);
