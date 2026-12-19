@@ -5,6 +5,11 @@ export function put(path,data) {
     const fp=fs.open(path,'we',384); if (!fp) return false;
     const ok=fp.write(data)===length(data); return fp.close() && ok;
 };
+// Запись через временный файл рядом: читатель видит старый или новый файл целиком. Неудача не оставляет tmp.
+export function replace_file(tmp,path,data) {
+    if (put(tmp,data) && fs.rename(tmp,path)) return true;
+    fs.unlink(tmp); return false;
+};
 // All scratch files live on the destination filesystem. Hold a hard link to each
 // old inode until a definitive apply reply. Missing old file means unlink on undo.
 export function transaction(p) {

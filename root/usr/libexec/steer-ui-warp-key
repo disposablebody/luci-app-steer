@@ -46,7 +46,7 @@ field() { jsonfilter -i "$1" -e "$2" 2>/dev/null | head -n1; }
 # Сколько туннелей у выхода: из warp-status, иначе по файлам, иначе 1.
 members() {
 	n=$(steer ctl warp-status "$OUT" 2>/dev/null | jsonfilter -e '@.members[*].member' 2>/dev/null | tail -n1)
-	[ -n "$n" ] || n=$(ls "$DIR" 2>/dev/null | sed -n "s/^$OUT-\([0-9]\{1,2\}\)\.\(reg\|conf\|reg\.pending\)\$/\1/p" | sort -n | tail -n1)
+	[ -n "$n" ] || n=$(ls "$DIR" 2>/dev/null | sed -nE "s/^$OUT-([0-9]{1,2})\.(reg|conf|reg\.pending)\$/\1/p" | sort -n | tail -n1)
 	echo "${n:-1}"
 }
 

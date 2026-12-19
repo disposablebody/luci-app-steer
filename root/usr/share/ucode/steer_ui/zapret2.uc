@@ -217,7 +217,7 @@ export function parse_custom(text) {
         const line=trim(raw); if (line=='') continue;
         if (substr(line,0,1)=='#') {
             const name=trim(substr(line,1));
-            if (name=='' || length(name)>80 || match(name,/[[:cntrl:]'"\\$`|]/)) return {list:null,error:'Имя стратегии после # — до 40 знаков, без кавычек, $, ` и |.'};
+            if (name=='' || length(name)>80 || match(name,/[[:cntrl:]'"\\$`|]/)) return {list:null,error:'Имя стратегии после # — до 80 знаков, без кавычек, $, ` и |.'};
             for (let c in out) if (c.name==name) return {list:null,error:'Имя «'+name+'» повторяется.'};
             cur={name,lines:[]}; push(out,cur); continue;
         }
@@ -749,13 +749,22 @@ function restore_legacy(z,o) {
     fs.unlink(path); fs.unlink(path+'.json');
     return true;
 }
+// Остатки прерванного теста (таблица nft, nfqws2) перехватывают трафик, поэтому их убирает и чтение
+// состояния. Под блокировкой задания: иначе тест, начавшийся между проверкой и чисткой, лишился бы таблицы.
 export function recover(p) {
     const z=paths(p);
     if (busy(p,z)) return false;
+    const lk=fs.lstat(z.run) ? fs.open(z.run+'/lock','a',384) : null;
+    if (lk && !lk.lock('xn')) { lk.close(); return false; }
     const o=ops(p,z);
     let did=false;
-    if (leftovers(z)) { cleanup(z,o); did=true; }
-    if (fs.stat(z.state+'/zapret2.backup')) did=restore_legacy(z,o) || did;
+    try {
+        if (!fs.stat(z.run+'/starting')) {
+            if (leftovers(z)) { cleanup(z,o); did=true; }
+            if (fs.stat(z.state+'/zapret2.backup')) did=restore_legacy(z,o) || did;
+        }
+    } catch (_) {}
+    lk?.close();
     return did;
 };
 

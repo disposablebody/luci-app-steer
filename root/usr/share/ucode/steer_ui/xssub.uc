@@ -4,7 +4,7 @@
 import * as fs from 'fs';
 import {decode,fail,local_text,core_version} from 'steer_ui.platform';
 import {private_file} from 'steer_ui.drafts';
-import {put} from 'steer_ui.files';
+import {put,replace_file} from 'steer_ui.files';
 import {xs_import} from 'steer_ui.xsteer';
 
 const linkRe=/^https:\/\/([a-zA-Z0-9][a-zA-Z0-9.-]{0,252}|\[[a-fA-F0-9:]{2,39}\])(:[0-9]{1,5})?\/sub\/[A-Za-z0-9_-]{1,64}\/[A-Za-z0-9_-]{16,128}$/;
@@ -107,9 +107,8 @@ function load(p,rel) {
     return type(row)=='object' && sub_link(row.url) ? {path,row} : {path,err:io()};
 }
 function save(path,row) {
-    const tmp=path+'.new';
-    fs.unlink(tmp);
-    return put(tmp,sprintf('%J',row)) && fs.rename(tmp,path);
+    fs.unlink(path+'.new');
+    return replace_file(path+'.new',path,sprintf('%J',row));
 }
 function view(row,profile) {
     return {ok:true,tail:substr(row.url,-4),checked:row.checked ?? 0,retry_at:row.retry_at ?? 0,

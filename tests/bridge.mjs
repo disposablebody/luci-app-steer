@@ -10,6 +10,11 @@ const literal=(text,start)=>{ let i=text.indexOf('{',start), d=0; for (let j=i;;
 const entry=read('root/usr/share/rpcd/ucode/steer-ui.uc'), recheck=read('root/usr/share/ucode/steer_ui/recheck.uc');
 const signatures={...literal(recheck,recheck.indexOf('export const signatures=')),...literal(entry,entry.indexOf('...recheck_signatures,')-1)};
 const mutations=new Function('return '+entry.match(/mutation=index\((\[[^\]]+\])/)[1])();
+// warp: commands that api.uc runs through write() must also need the write right in rpcd.
+const apiSrc=read('root/usr/share/ucode/steer_ui/api.uc');
+const writeCmds=[...apiSrc.match(/warp:a=>([^?]+)\?/)[1].matchAll(/a\.cmd=='(\w+)'/g)].map(m=>m[1]);
+const aclCmds=[...entry.match(/name=='warp' && \(([^)]*)\)/)[1].matchAll(/a\.cmd=='(\w+)'/g)].map(m=>m[1]);
+assert(writeCmds.length && writeCmds.every(c=>aclCmds.includes(c)),`warp write commands ${writeCmds} vs rpcd ${aclCmds}`);
 const acl=JSON.parse(read('root/usr/share/rpcd/acl.d/luci-app-steer.json'))['luci-app-steer'];
 const aclRead=new Set(acl.read.ubus['steer-ui']), aclWrite=new Set(acl.write.ubus['steer-ui']);
 

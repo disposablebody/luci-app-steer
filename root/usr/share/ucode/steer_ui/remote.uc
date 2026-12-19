@@ -7,7 +7,7 @@
 // journal.jsonl пишет демон (и помощник — вызовы), модуль только читает.
 import * as fs from 'fs';
 import {fail,decode,local_text} from 'steer_ui.platform';
-import {put} from 'steer_ui.files';
+import {replace_file} from 'steer_ui.files';
 
 export const ROLES=['view','full'];
 const MAX_DEVICES=32, MAX_PAIRINGS=4, PAIR_SECONDS=600, MAX_DAYS=3650;
@@ -44,9 +44,7 @@ function save(p,v) {
     if (!fs.lstat(dir) && !fs.mkdir(dir,448)) return false;
     // Просроченные привязки уходят при каждой записи: их код больше не открывает канал.
     v.pairings=filter(v.pairings,x=>x.expires>time());
-    const tmp=dir+'/.devices.json.tmp';
-    if (!put(tmp,sprintf('%J\n',v))) return false;
-    return !!fs.rename(tmp,dir+'/devices.json');
+    return replace_file(dir+'/.devices.json.tmp',dir+'/devices.json',sprintf('%J\n',v));
 }
 // На OpenWrt /var/run — ссылка на /tmp/run, а local_text не читает через ссылки: без разрешения
 // каталога панель не видела состояния службы и писала «Нет связи с нодой» при живой сессии.
@@ -201,9 +199,7 @@ export function push_load(p) {
 function push_save(p,v) {
     const dir=p.remoteDir;
     if (!fs.lstat(dir) && !fs.mkdir(dir,448)) return false;
-    const tmp=dir+'/.push.json.tmp';
-    if (!put(tmp,sprintf('%J\n',v))) return false;
-    return !!fs.rename(tmp,push_file(p));
+    return replace_file(dir+'/.push.json.tmp',push_file(p),sprintf('%J\n',v));
 }
 function push_endpoint(v) {
     if (type(v)!='string' || length(v)>1024 || match(v,/[[:space:][:cntrl:]"\\]/)) return false;

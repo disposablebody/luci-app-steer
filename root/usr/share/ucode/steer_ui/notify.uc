@@ -2,9 +2,8 @@
 // Push-уведомления привязанным устройствам: раз в 5 минут (cron) роутер смотрит на ядро, выходы и
 // обновления и при перемене шлёт событие ретранслятору входа (/api/push). В событии только вид и
 // число — без имён выходов, адресов и версий; подпись роутера телефон берёт из своей записи.
-import * as fs from 'fs';
 import {decode,local_text} from 'steer_ui.platform';
-import {put} from 'steer_ui.files';
+import {replace_file} from 'steer_ui.files';
 import {push_targets,push_drop,push_url} from 'steer_ui.remote';
 import {update_status} from 'steer_ui.update';
 
@@ -13,8 +12,7 @@ const UPDATE_EVERY=6*3600, DOWN_TICKS=2;
 function state_file(p) { return p.remoteDir+'/notify.json'; }
 function load_state(p) { const v=decode(local_text(state_file(p),65536)); return type(v)=='object' ? v : {}; }
 function save_state(p,v) {
-    const tmp=p.remoteDir+'/.notify.json.tmp';
-    return put(tmp,sprintf('%J\n',v)) && !!fs.rename(tmp,state_file(p));
+    return replace_file(p.remoteDir+'/.notify.json.tmp',state_file(p),sprintf('%J\n',v));
 }
 
 // Что сейчас: ядро (null — не установлено или выключено), выходы без связи.
