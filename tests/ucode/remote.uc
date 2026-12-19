@@ -152,6 +152,9 @@ assert(x.call('d1','full',req('session','access',{scope:'ubus',object:'file',fun
 const old=x.sessions.d1.sid; delete granted[old];
 assert(x.call('d1','full',req('steer-ui','live')).result[0]===0 && x.sessions.d1.sid!=old);
 assert(x.call('d1','full',{method:'list'}).error.code==-32600);
+// Сессия, созданная до обновления ACL, не знает новых методов: отказ проверяется на новой.
+const stale=x.sessions.d1.sid; delete granted[stale]['steer-ui.push_set']; granted[stale]['steer-ui.state']=true;
+assert(x.call('d1','full',req('steer-ui','push_set',{})).result[0]===0 && x.sessions.d1.sid!=stale);
 // Построчный протокол демона.
 assert(x.line('{"seq":7,"dev":"d2","role":"view","req":'+sprintf('%J',req('steer-ui','live'))+'}')=='7 '+sprintf('%J',{jsonrpc:'2.0',id:1,result:[0,{ok:true,sid:x.sessions.d2.sid}]})+'\n');
 assert(x.line('nonsense')===null && x.line('{"op":"drop","dev":"d2"}')===null && !x.sessions.d2);

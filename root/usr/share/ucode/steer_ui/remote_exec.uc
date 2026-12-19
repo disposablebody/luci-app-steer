@@ -88,9 +88,11 @@ export function dispatcher(conn,opts) {
             if (!s) return null;
             const r=conn.call('session','access',{ubus_rpc_session:s.sid,scope:'ubus',object:obj,function:fn});
             if (r?.access===true) return s;
-            if (r?.access===false) return false;
-            // Сессия истекла в rpcd: создаём заново один раз.
-            delete sessions[dev];
+            // Отказ старой сессии проверяем на новой: после обновления пакета в ACL бывают новые
+            // методы, а сессия, созданная до него, о них не знает.
+            if (r?.access===false && attempt>0) return false;
+            // Сессия истекла в rpcd или устарела: создаём заново один раз.
+            drop(dev);
         }
         return null;
     }
