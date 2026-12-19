@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {decode,fail,local_text} from 'steer_ui.platform';
-import {arch,has_core,core_version,core_fetch,gh_fetch,core_release,latest,cached_release,valid_package,install_package} from 'steer_ui.core';
+import {arch,has_core,core_version,core_fetch,gh_fetch,core_release,latest,cached_release,valid_package,install_package,verify_sum,core_sums} from 'steer_ui.core';
 import {job_lock,job_conflict,last_job,launch_update_job,plugin_job,migration_hint} from 'steer_ui.plugin_jobs';
 import {trusted_dir} from 'steer_ui.plugin_catalog';
 import {coexist} from 'steer_ui.read';
@@ -116,11 +116,13 @@ export function update_worker(p,target,dir) {
     if (!available(cur,v)) return fail('no_update','Более новой версии '+label+' нет.');
     const name=core ? 'steer-core-'+v+'-1_'+a+(apk ? '.apk' : '.ipk') :
         (apk ? uiName+'-'+v+'.apk' : uiName+'_'+v+'_all.ipk');
-    const file=dir+'/'+name, status=core ? core_fetch(p,name,file,false) : gh_fetch(p,uiDist+name,file,false);
+    const via={}, file=dir+'/'+name, status=core ? core_fetch(p,name,file,false,via) : gh_fetch(p,uiDist+name,file,false,via);
     if (status==404) return fail('unavailable','Готовый пакет '+label+' не найден.');
     if (status!=200) return fail('download','Не удалось скачать '+label+'. Проверьте сеть и свободное место.');
     if (!(core ? valid_package(p,file,apk) : valid_ui_package(p,file,apk,v)))
         return fail('package','Скачанный файл не является пакетом '+label+' нужного формата и версии.');
+    step('verify','Сверка контрольной суммы '+label+'…');
+    const bad=verify_sum(p,core ? core_sums() : [uiDist+'SHA256SUMS'],name,file,via.mirror,label); if (bad) return bad;
     const failed=install_package(p,mgr,apk,file,label,step); if (failed) return failed;
     // The supervisor publishes the receipt before scheduling rpcd restart.
     if (!core) return {ok:true,message:'Панель SteerUI обновлена. Служба rpcd будет перезапущена.'};

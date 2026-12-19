@@ -106,6 +106,13 @@ for (let mgr in ['apk','opkg']) {
         rm('trace'); put('wrong-version','1'); r=poll(start('ui')); rm('wrong-version'); assert(r.code=='package',r);
     }
     rm('trace'); put('reject','1'); r=poll(start('ui')); rm('reject'); assert(r.code=='install',[r,trace()]);
+    // Сверка с SHA256SUMS: чужая сумма — отказ; пакет из зеркала без списка — отказ; список не через зеркало.
+    put('sums','0000000000000000000000000000000000000000000000000000000000000000  '+(mgr=='apk' ? 'luci-app-steer-0.1.0-r10.apk' : 'luci-app-steer_0.1.0-r10_all.ipk')+'\n');
+    rm('trace'); r=poll(start('ui')); assert(r.code=='checksum' && index(trace(),command)<0,[r,trace()]);
+    rm('sums'); put('ui-via-mirror','1'); rm('trace'); r=poll(start('ui'));
+    assert(r.code=='checksum' && index(trace(),'https://mirror.test/https://raw.githubusercontent.com/splify2/releases/steerui-dist/luci-app-steer')>=0 &&
+        index(trace(),'https://mirror.test/https://raw.githubusercontent.com/splify2/releases/steerui-dist/SHA256SUMS')<0 && index(trace(),command)<0,[r,trace()]);
+    rm('ui-via-mirror'); put('sums','good');
     rm('trace'); rm('restarted');
     const ui=start('ui'); r=poll(ui);
     const uiname=mgr=='apk' ? 'luci-app-steer-0.1.0-r10.apk' : 'luci-app-steer_0.1.0-r10_all.ipk', uifile=p.runtime+'/'+ui+'/'+uiname;
@@ -115,6 +122,7 @@ for (let mgr in ['apk','opkg']) {
     wait_restart(ui);
     assert(fs.readfile(f+'/restarted')==ui+'\n');
     s=m.update_status(); assert(s.ui.version=='0.1.0-r10' && !s.ui.available && s.job.id==ui,s);
+    assert(index(trace(),'steerui-dist/SHA256SUMS')>=0,trace()); rm('sums');
     rm('trace'); r=poll(start('ui')); assert(r.code=='no_update' && index(trace(),command)<0,r);
 }
 

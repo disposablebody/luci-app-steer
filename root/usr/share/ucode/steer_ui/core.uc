@@ -17,13 +17,15 @@ export function core_version(p) {
 };
 // Зеркала GitHub (как в Zapret Manager): когда ни GitHub, ни GitLab не ответили. Подтверждённый 404
 // зеркалами не перепроверяется; пакет потом сверяется с версией и форматом.
-export function gh_fetch(p,url,file,version) {
+// via (необязательно): via.mirror=true, если файл пришёл через стороннее зеркало — такой пакет
+// ставится только после сверки с SHA256SUMS из первоисточника (verify_sum).
+export function gh_fetch(p,url,file,version,via) {
     const status=p.coreFetch(url,file,version);
     if (status!=0) return status;
-    for (let m in (p.ghMirrors ?? [])) if (p.coreFetch(m+url,file,version)==200) return 200;
+    for (let m in (p.ghMirrors ?? [])) if (p.coreFetch(m+url,file,version)==200) { if (via) via.mirror=true; return 200; }
     return 0;
 };
-export function core_fetch(p,name,file,version) {
+export function core_fetch(p,name,file,version,via) {
     let missing=true;
     for (let base in mirrors) {
         const status=p.coreFetch(base+name,file,version);
@@ -31,8 +33,31 @@ export function core_fetch(p,name,file,version) {
         if (status!=404) missing=false;
     }
     if (missing) return 404;
-    for (let m in (p.ghMirrors ?? [])) if (p.coreFetch(m+mirrors[0]+name,file,version)==200) return 200;
+    for (let m in (p.ghMirrors ?? [])) if (p.coreFetch(m+mirrors[0]+name,file,version)==200) { if (via) via.mirror=true; return 200; }
     return 0;
+};
+export const core_sums=()=>map(mirrors,m=>m+'SHA256SUMS');
+/* Сверка пакета с SHA256SUMS выпуска. Список берётся только из первоисточников (GitHub, GitLab), не через
+   зеркала: зеркало видит адрес и могло бы подменить и пакет, и список. Нет списка — пакет из первоисточника
+   ставится (его защищает TLS), пришедший через зеркало — нет. Есть список — строка для файла обязательна. */
+export function verify_sum(p,sums,name,file,mirrored,label) {
+    let text=null;
+    for (let url in sums) {
+        const tmp=file+'.sums';
+        if (p.coreFetch(url,tmp,true)==200) text=local_text(tmp,4096);
+        fs.unlink(tmp);
+        if (text!=null) break;
+    }
+    if (text==null)
+        return mirrored ? fail('checksum',label+' скачан через стороннее зеркало GitHub, а сверить его не с чем: '+
+            'список SHA256SUMS с GitHub и GitLab недоступен. Пакет не установлен; повторите, когда GitHub или GitLab откроются.') : null;
+    let want=null;
+    for (let line in split(replace(text,/\r/g,''),'\n')) {
+        const m=match(line,/^([0-9a-f]{64}) [ *](.+)$/);
+        if (m && m[2]===name) { want=m[1]; break; }
+    }
+    if (!want) return mirrored ? fail('checksum','В SHA256SUMS выпуска нет '+name+': пакет из зеркала не установлен.') : null;
+    return p.sha(file)==='sha256:'+want ? null : fail('checksum','Контрольная сумма '+label+' не совпала с SHA256SUMS выпуска: пакет повреждён или подменён, он не установлен.');
 };
 export function core_release(p,tmp) {
     const status=core_fetch(p,'VERSION',tmp,true), raw=local_text(tmp,128);
@@ -107,10 +132,11 @@ export function install_worker(p,dir) {
     step('download','Скачивание steer-core…');
     const v=core_release(p,dir+'/VERSION'); if (!v.ok) return v;
     const name='steer-core-'+v.version+'-1_'+a+(apk ? '.apk' : '.ipk'), file=dir+'/'+name;
-    const status=core_fetch(p,name,file,false);
+    const via={}, status=core_fetch(p,name,file,false,via);
     if (status==404) return fail('unavailable','Для архитектуры '+a+' готового пакета нет.');
     if (status!=200) return fail('download','Не удалось скачать steer-core. Проверьте сеть и свободное место.');
     if (!valid_package(p,file,apk)) return fail('package','Скачанный файл не является пакетом steer-core нужного формата.');
+    const bad=verify_sum(p,core_sums(),name,file,via.mirror,'steer-core'); if (bad) return bad;
     const failed=install_package(p,mgr,apk,file,'steer-core',step); if (failed) return failed;
     let note='';
     for (let path in [p.base,p.coreLib]) {

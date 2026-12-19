@@ -5,20 +5,32 @@ echo 'https://private.example:5678/?key=SECRET' >&2
 case "$cmd" in
 fetch)
     test "$1" = -O
-    case "$3" in
-        https://raw.githubusercontent.com/splify2/releases/steerui-dist/*) target=ui;;
+    url=$3
+    # ui-via-mirror: прямой GitHub не отдаёт пакет панели, зеркало mirror.test отдаёт.
+    case "$url" in https://mirror.test/*) test -f "$FIX/ui-via-mirror"; url=${url#https://mirror.test/};; esac
+    case "$url" in
+        https://raw.githubusercontent.com/splify2/releases/steerui-dist/*) target=ui
+            case "$3" in https://raw.githubusercontent.com/*/luci-app-steer*) test ! -f "$FIX/ui-via-mirror";; esac;;
         https://raw.githubusercontent.com/splify2/steer/dist/*)
             test ! -f "$FIX/mirror"; target=core;;
         https://gitlab.com/xyzmean/steer/-/raw/dist/*) target=core;;
         *) exit 91;;
     esac
     test ! -f "$FIX/offline"
-    case "${3##*/}" in
+    case "${url##*/}" in
         VERSION) cat "$FIX/$target-latest" > "$2";;
+        SHA256SUMS)
+            # Список сумм — только из первоисточника, никогда через зеркало.
+            case "$3" in https://mirror.test/*) exit 97;; esac
+            test -f "$FIX/sums" && test "$target" = ui
+            if [ "$(cat "$FIX/sums")" = good ]; then
+                printf '%s  luci-app-steer-0.1.0-r10.apk\n' "$(printf 'ADB.fake' | sha256sum | cut -d' ' -f1)" > "$2"
+                printf '%s *luci-app-steer_0.1.0-r10_all.ipk\n' "$(sha256sum < "$FIX/valid.ipk" | cut -d' ' -f1)" >> "$2"
+            else cat "$FIX/sums" > "$2"; fi;;
         steer-core-2.10.0-1_x86_64.apk|steer-core-2.10.0-1_x86_64.ipk|luci-app-steer-0.1.0-r10.apk|luci-app-steer_0.1.0-r10_all.ipk)
             if [ -f "$FIX/missing" ]; then echo 'HTTP error 404' >&2; exit 8; fi
             if [ -f "$FIX/html" ]; then echo '<html>' > "$2"; exit 0; fi
-            case "$3" in
+            case "$url" in
                 *.apk) printf 'ADB.fake' > "$2";;
                 *.ipk)
                     variant=valid

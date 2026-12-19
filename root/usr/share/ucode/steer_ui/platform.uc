@@ -144,7 +144,7 @@ export function adapter(opts) {
     // GitHub из России часто недоступен или душится. Как в Zapret Manager (ZMS_MIRRORS): если прямой
     // запрос к github.com / raw.githubusercontent.com не удался, тот же адрес качается через зеркала
     // по очереди. Зеркало видит адрес и может подменить файл: списки и манифест проверяются по формату
-    // (catalog.uc), пакеты ядра и панели — по SHA-256 из выпуска.
+    // (catalog.uc), пакеты ядра и панели из зеркала — по SHA256SUMS из первоисточника (core.verify_sum).
     const GH=/^https:\/\/(github\.com|raw\.githubusercontent\.com|objects\.githubusercontent\.com|codeload\.github\.com)\//;
     const ghMirrors=opts?.ghMirrors ?? ['https://gh-proxy.org/','https://ghfast.top/','https://gh.llkk.cc/','https://ghproxy.net/'];
     // Сработавший путь (''=напрямую или зеркало) идёт первым до конца вызова: душёный GitHub иначе
