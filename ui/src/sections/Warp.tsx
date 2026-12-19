@@ -120,7 +120,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
     void tick(); return () => { stop = true; clearTimeout(t) }
   }, [name, nonce])
   useEffect(() => {
-    if (!job || ['done', 'failed', 'partial', 'interrupted', 'rolled_back', 'rollback_failed', 'expired', 'skipped', 'registering'].includes(job.state)) return
+    if (!job || ['done', 'failed', 'partial', 'interrupted', 'rolled_back', 'rollback_failed', 'expired', 'skipped', 'registering', 'zm_done'].includes(job.state) || job.id === 'zm') return
     const t = window.setTimeout(async () => {
       try {
         const r = await rpc.warp('job', { out: name, request_id: job.id }); const rep = r.reply ?? {}
@@ -141,6 +141,29 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
     try { await rpc.warp('action', { out: name, request_id: id, config_rev: s.config_rev, member, action, ...extra }) }
     catch (e) { const t = e instanceof Error ? e.message : String(e); setJob({ id, label, state: 'failed', text: /cancel_timeout/.test(t) ? 'плагин не успел остановить свой подбор — нажмите ещё раз через несколько секунд' : /busy/.test(t) ? 'уже выполняется другое ваше действие — дождитесь его окончания' : t }) }
   }
+  /* Временная мера до 2.7.8: ключ как в Zapret Manager, без ядра — santa-atmo.ru, иначе реле wgcli.vercel.app,
+     напрямую через WAN. По туннелю за вызов: rpcd ждёт не дольше 30 с. */
+  const zmKeys = async () => {
+    const all = members.length ? members.map((m) => m.member) : Array.from({ length: count }, (_, i) => i + 1)
+    let list = members.length ? members.filter((m) => !m.ip).map((m) => m.member) : all
+    if (!list.length) {
+      if (!confirm('У всех туннелей уже есть ключ. Заменить ключи всем туннелям ключами как в ZM?')) return
+      list = all
+    } else if (!confirm(`Получить ключ как в Zapret Manager для туннел${list.length > 1 ? 'ей' : 'я'} ${list.join(', ')}? Ключ берётся у santa-atmo.ru или через реле wgcli.vercel.app напрямую через WAN, без проверки рукопожатия.`)) return
+    const label = 'Ключи как в ZM', lines: string[] = []
+    let good = 0
+    for (const n of list) {
+      setJob({ id: 'zm', label, state: 'running', text: `туннель ${n}${lines.length ? ` · ${lines.join('; ')}` : ''}` })
+      try {
+        const r = await rpc.warp('key', { out: name, member: n })
+        const rep = r.reply ?? {}
+        if (rep.api) { good++; lines.push(`туннель ${n}: ${rep.api}, адрес ${rep.v4}`) }
+        else lines.push(`туннель ${n}: ${str(rep.text).split('\n').filter(Boolean).pop() || 'ключ не получен'}`)
+      } catch (e) { lines.push(`туннель ${n}: ${e instanceof Error ? e.message : String(e)}`) }
+    }
+    setJob({ id: 'zm', label, state: good === list.length ? 'zm_done' : good ? 'partial' : 'failed', text: lines.join('; ') })
+    setNonce((x) => x + 1)
+  }
   const set = (k: string, v: unknown) => edit((d) => { const x = d.outputs![name]; if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) delete x[k]; else x[k] = v as never })
   const count = Number(o.count ?? 1)
   const transport = str(o.transport) || 'awg'
@@ -159,9 +182,10 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
     <>
       <Block title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>{outTitle(name, o)}<State tone={phase[0] as never} text={phase[1]} /></span>}
         note={users.length ? `Используют правила: ${users.map((r) => str(r.name)).join(', ')}` : 'Пока ни одно правило не ведёт в WARP — выберите его в правиле.'}
-        actions={w && s?.config_rev ? <>
-          {allowed.has('repick') && <Btn sm icon="refresh" onClick={() => void act('all', 'repick', { strategy: 'improve' })}>Найти точки быстрее</Btn>}
-          {allowed.has('restart') && <Btn sm onClick={() => void act('all', 'restart')}>Переподключить все</Btn>}
+        actions={w ? <>
+          {transport !== 'masque' && (!registered || !s?.config_rev) && <Btn sm onClick={() => void zmKeys()} disabled={!!job && ['queued', 'running'].includes(job.state)}>Ключи как в ZM</Btn>}
+          {s?.config_rev && allowed.has('repick') && <Btn sm icon="refresh" onClick={() => void act('all', 'repick', { strategy: 'improve' })}>Найти точки быстрее</Btn>}
+          {s?.config_rev && allowed.has('restart') && <Btn sm onClick={() => void act('all', 'restart')}>Переподключить все</Btn>}
         </> : null}>
         {err && <div class="sr-callout bad" style={{ marginBottom: 10 }}>{/not_found/.test(err)
           ? 'WARP ещё не запущен на роутере: плагин не знает этого подключения. Так бывает, пока не загружен модуль AmneziaWG (для транспорта AWG) или настройки не применены. Загрузите модуль выше и примените настройки.'
@@ -170,7 +194,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
         {job && (
           <div class={`sr-callout${['failed', 'rollback_failed', 'interrupted'].includes(job.state) ? ' bad' : ''}`} style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 10 }}>
             {['queued', 'running'].includes(job.state) && <span class="sr-spin" />}
-            <span><b>{job.label}</b> — {({ queued: 'в очереди', running: 'выполняется', done: 'готово', partial: 'частично', failed: 'ошибка', rolled_back: 'не вышло, вернул прежнюю точку', rollback_failed: 'не вышло, туннель выключен', interrupted: 'прервано', unchanged: 'лучше не нашлось', skipped: 'пропущено', registering: 'регистрация запущена, итог — в журнале ниже' } as Record<string, string>)[job.state] ?? job.state}{job.text ? `: ${job.text}` : ''}</span>
+            <span><b>{job.label}</b> — {({ queued: 'в очереди', running: 'выполняется', done: 'готово', partial: 'частично', failed: 'ошибка', rolled_back: 'не вышло, вернул прежнюю точку', rollback_failed: 'не вышло, туннель выключен', interrupted: 'прервано', unchanged: 'лучше не нашлось', skipped: 'пропущено', zm_done: 'ключи записаны, warpbox подхватит их в течение 2 минут', registering: 'регистрация запущена, итог — в журнале ниже' } as Record<string, string>)[job.state] ?? job.state}{job.text ? `: ${job.text}` : ''}</span>
             <span style={{ marginLeft: 'auto' }}><IconBtn icon="x" label="Скрыть" onClick={() => setJob(null)} /></span>
           </div>
         )}

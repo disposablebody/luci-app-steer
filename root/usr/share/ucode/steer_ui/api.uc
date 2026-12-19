@@ -128,6 +128,14 @@ function warp_trace(p,out) {
 }
 function warp(p,cmd,args) {
     if (cmd=='trace') return type(args)=='object' && id(args.out) ? warp_trace(p,args.out) : bad();
+    if (cmd=='key') {
+        if (type(args)!='object' || !id(args.out) || type(args.member)!='int' || args.member<1 || args.member>16) return bad();
+        const r=p.warpKey?.(args.out,args.member);
+        if (!r) return bad();
+        const text=replace(trim(r.text ?? ''),/[A-Za-z0-9+\/]{40,}={0,2}/g,'…');
+        const m=match(text,/ключ записан \(([a-z.-]+), адрес ([0-9.]+)\)/);
+        return {ok:r.code===0 && !!m,reply:{text:substr(text,0,2000),api:m?.[1] ?? null,v4:m?.[2] ?? null}};
+    }
     if (index(['caps','status','action','job'],cmd)<0 || type(args)!='object') return bad();
     let words=[],input=null;
     if (cmd!='caps') { if (!id(args.out)) return bad(); push(words,args.out); }
@@ -237,7 +245,7 @@ export function api(p) {
         remote_status:()=>remote_status(p),remote_journal:a=>remote_journal(p,a),remote_set:a=>remote_set(p,a),
         remote_pair:a=>remote_pair(p,a),remote_confirm:a=>remote_confirm(p,a),remote_cancel:a=>remote_cancel(p,a),remote_revoke:a=>remote_revoke(p,a),home_url:()=>home_url(p),push_set:a=>push_set(p,a),
         catalog:()=>catalog(p),plugin_get:a=>settings(p,a.id),apply:a=>apply(p,a),
-        warp:a=>a.cmd=='action' ? write(()=>warp(p,a.cmd,a.args ?? {})) : warp(p,a.cmd,a.args ?? {}),
+        warp:a=>a.cmd=='action' || a.cmd=='key' ? write(()=>warp(p,a.cmd,a.args ?? {})) : warp(p,a.cmd,a.args ?? {}),
         subs:()=>{ const s=source(p); return s.spec ? subs(p,s.spec) : fail('no_source',s.spec_error); },
         sub_set:a=>write(spec=>sub_set(p,spec,a)), sub_refresh:a=>write((spec,rev)=>refresh(p,spec,a ?? {},rev)),
         fetch_lists:()=>write(spec=>fetch_lists(p,spec)),plugin_set:a=>write(()=>set_plugin(p,a)),

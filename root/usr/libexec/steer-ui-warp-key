@@ -1,0 +1,137 @@
+#!/bin/sh
+# SteerUI: кнопка «Ключи как в ZM». Временная мера до steer 2.7.8: ключ WARP для туннелей warpbox, как в Zapret Manager, без ядра.
+# Берёт готовый ключ у santa-atmo.ru, а если не вышло — регистрирует свой ключ через реле
+# wgcli.vercel.app. Идёт напрямую через WAN: без лимита роутера, без проверки пути и рукопожатия.
+# Результат кладёт в /etc/steer/warp/<выход>-<N>.reg; warpbox подхватывает его сам в течение пары минут.
+#
+#   sh warp-key.sh            — все туннели выхода warp, у которых ещё нет ключа
+#   sh warp-key.sh warp 2     — только туннель 2 выхода warp
+#   sh warp-key.sh -f warp    — заменить ключи всем туннелям выхода warp
+set -u
+DIR=${WARP_DIR:-/etc/steer/warp}
+FORCE=0
+[ "${1:-}" = "-f" ] && { FORCE=1; shift; }
+OUT=${1:-warp}
+ONLY=${2:-}
+SANTA=https://santa-atmo.ru/warp/warp.php
+RELAY=https://wgcli.vercel.app/api/reg
+T=${WARP_KEY_TIMEOUT:-30}
+case "$T" in ''|*[!0-9]*) T=30 ;; esac
+TMP=$(mktemp -d /tmp/warp-key.XXXXXX) || exit 1
+trap 'rm -rf "$TMP"' EXIT INT TERM
+umask 077
+
+say() { printf '%s\n' "$*"; }
+fail() { say "Ошибка: $*" >&2; exit 1; }
+
+case "$OUT" in *[!A-Za-z0-9_-]*|'') fail "имя выхода: только буквы, цифры, - и _" ;; esac
+command -v jsonfilter >/dev/null || fail "нет jsonfilter"
+[ -d "$DIR" ] || fail "нет $DIR: warpbox ещё ни разу не запускался"
+
+get() { # get URL FILE [POSTDATA]
+	if command -v curl >/dev/null; then
+		if [ -n "${3:-}" ]; then
+			curl -fsS --max-time "$T" -X POST -H 'Content-Type: application/json' -d "$3" "$1" -o "$2"
+		else
+			curl -fsS --max-time "$T" "$1" -o "$2"
+		fi
+	elif [ -n "${3:-}" ]; then
+		uclient-fetch -q -T "$T" --post-data="$3" --header='Content-Type: application/json' -O "$2" "$1"
+	else
+		uclient-fetch -q -T "$T" -O "$2" "$1"
+	fi
+}
+field() { jsonfilter -i "$1" -e "$2" 2>/dev/null | head -n1; }
+
+# Сколько туннелей у выхода: из warp-status, иначе по файлам, иначе 1.
+members() {
+	n=$(steer ctl warp-status "$OUT" 2>/dev/null | jsonfilter -e '@.members[*].member' 2>/dev/null | tail -n1)
+	[ -n "$n" ] || n=$(ls "$DIR" 2>/dev/null | sed -n "s/^$OUT-\([0-9]\{1,2\}\)\.\(reg\|conf\|reg\.pending\)\$/\1/p" | sort -n | tail -n1)
+	echo "${n:-1}"
+}
+
+genkey() {
+	for g in awg wg; do
+		command -v "$g" >/dev/null || continue
+		PRIV=$("$g" genkey) && PUB=$(printf '%s\n' "$PRIV" | "$g" pubkey) && return 0
+	done
+	return 1
+}
+
+from_santa() {
+	get "$SANTA" "$TMP/r.json" 2>/dev/null || return 1
+	[ "$(field "$TMP/r.json" '@.result.warp_enabled')" = true ] || return 1
+	PRIV=$(field "$TMP/r.json" '@.result.key'); PUB=
+	PEER=$(field "$TMP/r.json" '@.result.config.peers[0].public_key')
+	V4=$(field "$TMP/r.json" '@.result.config.interface.addresses.v4')
+	V6=$(field "$TMP/r.json" '@.result.config.interface.addresses.v6')
+	ID=; TOKEN=; API=santa-atmo.ru
+}
+
+from_relay() {
+	genkey || { say "  нет awg/wg для своего ключа — реле пропускаю"; return 1; }
+	tos=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+	get "$RELAY" "$TMP/r.json" "{\"key\":\"$PUB\",\"install_id\":\"\",\"fcm_token\":\"\",\"model\":\"PC\",\"locale\":\"en_US\",\"tos\":\"$tos\",\"type\":\"Android\"}" 2>/dev/null || return 1
+	p=@.result; [ -n "$(field "$TMP/r.json" '@.result.config.peers[0].public_key')" ] || p=@
+	PEER=$(field "$TMP/r.json" "$p.config.peers[0].public_key")
+	V4=$(field "$TMP/r.json" "$p.config.interface.addresses.v4")
+	V6=$(field "$TMP/r.json" "$p.config.interface.addresses.v6")
+	ID=$(field "$TMP/r.json" "$p.id"); TOKEN=$(field "$TMP/r.json" "$p.token"); API=wgcli.vercel.app
+}
+
+valid() { # base64 ключа X25519 — 44 знака; адрес без маски
+	case "$PRIV$PEER" in *[!A-Za-z0-9+/=]*) return 1 ;; esac
+	[ ${#PRIV} -eq 44 ] && [ ${#PEER} -eq 44 ] || return 1
+	case "$V4" in ''|*[!0-9./]*) return 1 ;; esac
+	V4=${V4%/*}; V6=${V6%/*}
+	[ ${#ID} -lt 64 ] && [ ${#TOKEN} -lt 128 ] && [ ${#V6} -lt 64 ]
+}
+
+# Ключ уже стоит у другого туннеля этого роутера: warpbox такой не примет.
+taken() {
+	for o in "$DIR"/*.reg; do
+		[ -f "$o" ] && [ "$o" != "$DIR/$OUT-$1.reg" ] || continue
+		grep -qxF "priv=$PRIV" "$o" && { say "  этот ключ уже у $(basename "$o" .reg)"; return 0; }
+	done
+	return 1
+}
+
+write() { # write FILE
+	t="$1.tmp.$$"
+	printf 'id=%s\ntoken=%s\npriv=%s\npub=%s\npeer_pub=%s\nv4=%s\nv6=%s\nclient_id=\napi=%s\nvia=direct\nverified=1\nuncertain=\nstep=\nmq_priv=\nmq_peer=\nmq_ep4=\nmq_ep6=\n' \
+		"$ID" "$TOKEN" "$PRIV" "$PUB" "$PEER" "$V4" "$V6" "$API" > "$t" && chmod 600 "$t" && mv -f "$t" "$1" && sync
+}
+
+N=$(members)
+if [ -n "$ONLY" ]; then
+	case "$ONLY" in *[!0-9]*|'') fail "номер туннеля — число" ;; esac
+	LIST=$ONLY
+else
+	LIST=$(seq 1 "$N")
+fi
+
+done_any=0
+for n in $LIST; do
+	f="$DIR/$OUT-$n.reg"
+	if [ "$FORCE" = 0 ] && [ -z "$ONLY" ] && grep -qx 'verified=1' "$f" 2>/dev/null; then
+		say "Туннель $n: ключ уже есть, пропускаю (заменить: -f)"
+		continue
+	fi
+	say "Туннель $n: беру ключ у santa-atmo.ru..."
+	if from_santa && valid && ! taken "$n"; then :
+	else
+		say "  santa-atmo.ru не дал ключ, пробую реле wgcli.vercel.app..."
+		from_relay && valid || { say "Туннель $n: ключ не получен ни одним способом"; continue; }
+	fi
+	rm -f "$f.pending" "$DIR/$OUT-$n.rotate.pending"
+	write "$f" || fail "не удалось записать $f"
+	say "Туннель $n: ключ записан ($API, адрес $V4)"
+	done_any=1
+done
+PRIV=; TOKEN=
+
+[ "$done_any" = 1 ] || exit 0
+say ""
+say "Готово. warpbox подхватит ключи сам в течение 2 минут. Чтобы сразу:"
+say "  /etc/init.d/steer restart"
+say "Проверить:  steer ctl warp-status $OUT"

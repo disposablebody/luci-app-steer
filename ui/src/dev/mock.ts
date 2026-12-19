@@ -394,6 +394,7 @@ export const bridge: Bridge = {
     const cmd = a?.cmd
     if (cmd === 'caps') return { ok: true, reply: { actions: ['scan', 'apply_candidate', 'unpin', 'repick', 'restart', 'rotate', 'repair_reset'], transports: ['awg', 'masque'], repair_modes: ['legacy', 'off', 'scheduled'], ...(v25 ? { registration_policy: { builtin_bootstrap: true, fallback: 'local_key_only' }, bootstrap_profile: 'builtin' } : {}) } }
     if (cmd === 'action') { warpJob = { id: String((a?.args as Record<string, unknown>)?.request_id), polls: 0 }; return { ok: true, reply: { state: 'queued' } } }
+    if (cmd === 'key') { const n = Number(((a?.args as Record<string, unknown>)?.member as number) ?? 1); return { ok: true, reply: { text: `Туннель ${n}: ключ записан (santa-atmo.ru, адрес 172.16.0.${n + 1})`, api: 'santa-atmo.ru', v4: `172.16.0.${n + 1}` } } }
     if (cmd === 'trace') return { ok: true, reply: { logread: true, helper: { up: true, pid: 2154, why: null, alive: ['warp.1', 'warp.2'] }, plugin: { state: 'enabled', why: null, version: '2.7.7' }, log: [
       { at: '19.12 09:19:18', level: 'info', text: 'warp.3: регистрация через edge-client-api.vercel.app — ключ получен' },
       { at: '19.12 09:19:20', level: 'warn', text: 'разведка по одной, точка 188.114.97.192:2408 — молчит' },

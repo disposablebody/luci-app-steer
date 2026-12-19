@@ -17,6 +17,7 @@ usr/libexec/steer-ui-remote-exec
 usr/libexec/steer-ui-sub-cron
 usr/libexec/steer-ui-sub-refresh
 usr/libexec/steer-ui-update
+usr/libexec/steer-ui-warp-key
 usr/libexec/steer-ui-zapret2
 usr/libexec/steer-ui-zapret2-check
 usr/libexec/steer-ui-zapret2-cron

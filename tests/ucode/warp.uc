@@ -68,3 +68,13 @@ for (let value in [{mode:'scheduled'},{mode:'off',delay_s:300},{mode:'legacy',ma
     assert(repair(value).code=='patch',value);
 assert(m.state().spec.outputs.cf.unknown===123);
 print('WARP 2.5: caps, status, repair, action, settings, rollback, live and DNS: OK\n');
+// «Ключи как в ZM»: один туннель за вызов, ключи из вывода не уходят, ошибка — ok:false.
+let keyArgs=null, keyOut='Туннель 2: беру ключ у santa-atmo.ru...\nТуннель 2: ключ записан (santa-atmo.ru, адрес 172.16.0.2) QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=\n';
+p.warpKey=(out,member)=>{ keyArgs=[out,member]; return {code:0,text:keyOut}; };
+let k=m.warp({cmd:'key',args:{out:'cf',member:2}});
+assert(k.ok && k.reply.api=='santa-atmo.ru' && k.reply.v4=='172.16.0.2' && index(k.reply.text,'QUFB')<0 && keyArgs[0]=='cf' && keyArgs[1]===2,k);
+keyOut='Туннель 2: ключ не получен ни одним способом\n';
+k=m.warp({cmd:'key',args:{out:'cf',member:2}}); assert(!k.ok && k.reply.api===null,k);
+for (let a in [{out:'cf'},{out:'cf',member:0},{out:'cf',member:17},{out:'cf',member:'1'},{out:'../x',member:1}])
+    assert(m.warp({cmd:'key',args:a}).code=='invalid_args',a);
+print('WARP key like ZM: one member per call, keys hidden, failures reported: OK\n');
