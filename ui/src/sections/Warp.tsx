@@ -120,12 +120,13 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
     void tick(); return () => { stop = true; clearTimeout(t) }
   }, [name, nonce])
   useEffect(() => {
-    if (!job || ['done', 'failed', 'partial', 'interrupted', 'rolled_back', 'rollback_failed', 'expired'].includes(job.state)) return
+    if (!job || ['done', 'failed', 'partial', 'interrupted', 'rolled_back', 'rollback_failed', 'expired', 'skipped', 'registering'].includes(job.state)) return
     const t = window.setTimeout(async () => {
       try {
         const r = await rpc.warp('job', { out: name, request_id: job.id }); const rep = r.reply ?? {}
         const bad = (rep.results ?? []).filter((x: Obj) => x.error).map((x: Obj) => `туннель ${x.member}: ${regReason(str((x.error as Obj)?.message) || str((x.error as Obj)?.code))}`)
-        setJob({ ...job, state: str(rep.state) || 'queued', text: bad.join('; ') || undefined })
+        const started = (rep.results ?? []).some((x: Obj) => x.state === 'registration_started')
+        setJob({ ...job, state: started && !bad.length ? 'registering' : str(rep.state) || 'queued', text: bad.join('; ') || undefined })
         if (rep.state && rep.state !== 'queued' && rep.state !== 'running') setNonce((n) => n + 1)
       } catch (e) { setJob({ ...job, state: 'failed', text: e instanceof Error ? e.message : String(e) }) }
     }, 1500)
@@ -148,7 +149,9 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
   /* Пока ни один туннель не зарегистрирован, ядро 2.7.7 отклоняет подбор точки, переподключение и даже
      «Новые ключи» (no_active_config, job_expired): регистрация идёт только при старте warpbox. */
   const registered = members.some((m) => !!m.ip)
-  const allowed = new Set((caps?.actions ?? Object.keys(ACTION)).filter((a) => registered || a === 'repair_reset'))
+  /* С 2.7.8 «Новые ключи» у незарегистрированного туннеля запускают регистрацию сразу. */
+  const v278 = coreAtLeast(st.state?.core.version, '2.7.8')
+  const allowed = new Set((caps?.actions ?? Object.keys(ACTION)).filter((a) => registered || a === 'repair_reset' || (v278 && a === 'rotate')))
   const users = rulesUsing(st.draft, name)
   const conns = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x) && str(x.kind) !== 'warp')
 
@@ -167,7 +170,7 @@ function WarpOut({ name, o, caps, awgLoaded }: { name: string; o: Obj; caps: Cap
         {job && (
           <div class={`sr-callout${['failed', 'rollback_failed', 'interrupted'].includes(job.state) ? ' bad' : ''}`} style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 10 }}>
             {['queued', 'running'].includes(job.state) && <span class="sr-spin" />}
-            <span><b>{job.label}</b> — {({ queued: 'в очереди', running: 'выполняется', done: 'готово', partial: 'частично', failed: 'ошибка', rolled_back: 'не вышло, вернул прежнюю точку', rollback_failed: 'не вышло, туннель выключен', interrupted: 'прервано', unchanged: 'лучше не нашлось' } as Record<string, string>)[job.state] ?? job.state}{job.text ? `: ${job.text}` : ''}</span>
+            <span><b>{job.label}</b> — {({ queued: 'в очереди', running: 'выполняется', done: 'готово', partial: 'частично', failed: 'ошибка', rolled_back: 'не вышло, вернул прежнюю точку', rollback_failed: 'не вышло, туннель выключен', interrupted: 'прервано', unchanged: 'лучше не нашлось', skipped: 'пропущено', registering: 'регистрация запущена, итог — в журнале ниже' } as Record<string, string>)[job.state] ?? job.state}{job.text ? `: ${job.text}` : ''}</span>
             <span style={{ marginLeft: 'auto' }}><IconBtn icon="x" label="Скрыть" onClick={() => setJob(null)} /></span>
           </div>
         )}
@@ -236,9 +239,11 @@ const EVENT: Record<string, string> = {
   no_candidate: 'точки отвечают, но все отсеяны фильтром стран',
   interrupted: 'задание прервано: служба steer перезапускалась', rollback_failed: 'не удалось вернуть прежнюю точку', no_active_config: 'у туннеля ещё нет рабочей настройки: сначала должна пройти регистрация в Cloudflare',
   unchanged: 'лучшей точки не нашлось', changed: 'точка сменена', cancelled_by_apply: 'отменено применением настроек', repair_reset: 'попытки ремонта сброшены',
-  registration_failed: 'регистрация не удалась', register_outcome_unknown: 'регистрация: ответ Cloudflare потерян, следующая попытка — с новым ключом', enrollment_failed: 'Cloudflare не включил устройство',
+  registration_failed: 'регистрация не удалась', registration_started: 'регистрация запущена вручную', register_outcome_unknown: 'регистрация: ответ Cloudflare потерян, следующая попытка — с новым ключом', enrollment_failed: 'Cloudflare не включил устройство',
   no_candidate_country: 'точки отвечают, но все отсеяны фильтром стран', geo_rejected: 'сайты видят страну из «Кроме стран»', geo_unknown: 'страна выхода ещё не проверена',
   key_rejected: 'Cloudflare не принимает ключ туннеля',
+  underlay_unavailable: 'выбранное подключение не открывает Cloudflare', wan_unavailable: 'нет связи с Cloudflare',
+  verification_unavailable: 'ключ получен, но точки WARP не ответили на рукопожатие', key_not_accepted: 'точки WARP не приняли выданный ключ',
   rate_limited: 'лимит регистраций исчерпан (роутер делает не больше 12 в сутки и не чаще раза в 2 минуты, или Cloudflare ответил 429), попробует позже', io_error: 'ошибка записи на роутере', job_deadline: 'задание не уложилось во время',
 }
 /** Причина ядра «код: что пробовалось» → понятный текст и подробности (адреса и ответы, без ключей). */
@@ -260,7 +265,7 @@ function memberSteps(r: any, transport: string, awgLoaded?: boolean, last?: stri
   const out: { tone: Tone; what: string; why?: string }[] = []
   if (transport !== 'masque') out.push(awgLoaded === false ? { tone: 'bad', what: 'Модуль AmneziaWG не загружен', why: 'Без него туннель не поднять. Установите модуль кнопкой выше.' }
     : { tone: awgLoaded ? 'ok' : 'idle', what: awgLoaded ? 'Модуль AmneziaWG загружен' : 'Модуль AmneziaWG: проверяю' })
-  const regBad = /regist|enroll|rate_limited|outcome/.test(reason)
+  const regBad = /regist|enroll|rate_limited|outcome|underlay|wan_unavailable|verification|key_not_accepted/.test(reason)
   const via = r?.registration?.via === 'bootstrap' ? '. Ключ получен через загрузочный туннель' : ''
   out.push(ep.ip ? { tone: 'ok', what: 'Устройство зарегистрировано в Cloudflare', why: `Точка входа ${ep.ip}${ep.port ? ':' + ep.port : ''}${via}` }
     : regBad ? { tone: 'bad', what: 'Регистрация в Cloudflare не прошла', why: regReason(reason) }
