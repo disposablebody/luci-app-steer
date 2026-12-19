@@ -45,8 +45,9 @@ export function catalog_domains(p,path,seconds) {
     });
     return length(domains) ? join('\n',domains)+'\n' : null;
 };
-export function fetch_lists(p,spec) {
-    const tx=transaction(p), failed=[], used={}, deadline=time()+25;
+// budget — секунды на всё; из панели — 55 (вызов ждёт до 65 с), из расписания — больше.
+export function fetch_lists(p,spec,budget) {
+    const tx=transaction(p), failed=[], used={}, deadline=time()+(budget ?? 55);
     for (let key in keys(spec.lists ?? {})) {
         const l=spec.lists[key];
         for (let field in ['srs','domains_file','prefixes_file','url'])

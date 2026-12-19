@@ -134,7 +134,7 @@ return view.extend({
 		Object.keys(methodArgs).forEach(function(method) {
 			var keys = methodArgs[method];
 			var migration = method === 'zm_migrate_apply' || method === 'zm_migrate_undo' || method === 'takeover_apply' || method === 'takeover_reset';
-			var longCall = migration || method.indexOf('amnezia_') === 0 || method.indexOf('xsteer_') === 0 || ['zm_migrate_preview', 'sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install', 'zapret2_apply', 'zapret2_game', 'zapret2_discord', 'apply'].indexOf(method) >= 0;
+			var longCall = migration || method.indexOf('amnezia_') === 0 || method.indexOf('xsteer_') === 0 || ['zm_migrate_preview', 'sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install', 'zapret2_apply', 'zapret2_game', 'zapret2_discord', 'apply', 'fetch_lists'].indexOf(method) >= 0;
 			var call = rpc.declare({ object: 'steer-ui', method: method, params: keys, reject: true, nobatch: longCall });
 			bridge[method] = function(args) {
 				var values = keys.map(function(key) { return args && args[key]; });

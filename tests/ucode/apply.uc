@@ -56,5 +56,14 @@ for (let enabled in [true,false]) {
     assert(r.ok && r.warn===(enabled ? 'mesh-интерфейс tailscale0 вне зоны' : null),r);
 }
 assert(syncs==3);
+{
+    const keep=p.seedList; let asked=null;
+    p.seedList=(rel,tmp)=>{ asked=rel; return fs.writefile(tmp,'SRSseed')==7; };
+    const sr=m.apply({rev:p.rev(),patch:[],files:[{path:'lists/core/seed.srs',url:'https://fail.test/seed.srs'}]});
+    assert(sr.ok && asked=='lists/core/seed.srs' && fs.readfile(base+'/lists/core/seed.srs')=='SRSseed',sr);
+    p.seedList=()=>false;
+    assert(m.apply({rev:p.rev(),patch:[],files:[{path:'lists/core/none.srs',url:'https://fail.test/none.srs'}]}).code=='download');
+    p.seedList=keep;
+}
 save(base+'/lost-apply','true'); r=call({rev:p.rev(),patch:[],files:[{path:'awg/key',text:big}]}); assert(r.code=='unknown' && fs.stat(base+'/.steer-ui-pending') && m.state().mode=='readonly_unverified',r);
 print('RPC apply: patch, conflict, readonly, lock, unchanged check failure, rollback, retained unknown outcome, file policy and limits: OK\n');

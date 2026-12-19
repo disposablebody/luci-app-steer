@@ -240,7 +240,9 @@ export function apply(p,a,prepare) {
                     if (!fetched || rejected) die('download');
                     if (f.path in refs) { record(db,f.path,f.url,fetched); dirty=true; }
                 }
-                else if (!p.download(f.url,r.tmp,deadline-time())) die('download');
+                // Списки каталога лежат в пакете (/usr/share/steer-ui/lists): первое применение не ждёт
+                // GitHub и работает без него. Свежие версии потом приносит обновление каталога.
+                else if (!(index(f.path,'lists/')===0 && p.seedList?.(f.path,r.tmp)) && !p.download(f.url,r.tmp,deadline-time())) die('download');
                 paths[f.path]=paths['./'+f.path]=paths[r.dst]=r.tmp;
             }
             if (dirty) {

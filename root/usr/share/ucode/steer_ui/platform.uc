@@ -127,8 +127,7 @@ export function adapter(opts) {
     const executable=bin=>fs.stat(bin)?.type=='file' && fs.access(bin,'x');
     const fetchBin=()=>executable(fetch) ? fetch : executable(wget) ? wget : null;
     const downloader=()=>executable(curl) ? curl : fetchBin();
-    function download(url,tmp,seconds) {
-        if (!https(url) || type(seconds)!='int' || seconds<1) return false;
+    function fetch_once(url,tmp,seconds) {
         const bin=downloader();
         if (!bin) return false;
         const argv=bin==curl
@@ -140,6 +139,29 @@ export function adapter(opts) {
         const st=fs.lstat(tmp);
         if (r.code===0 && st?.type=='file' && st.size>0 && st.size<=8*MiB) return true;
         fs.unlink(tmp);
+        return false;
+    }
+    // GitHub из России часто недоступен или душится. Как в Zapret Manager (ZMS_MIRRORS): если прямой
+    // запрос к github.com / raw.githubusercontent.com не удался, тот же адрес качается через зеркала
+    // по очереди. Зеркало видит адрес и может подменить файл: списки и манифест проверяются по формату
+    // (catalog.uc), пакеты ядра и панели — по SHA-256 из выпуска.
+    const GH=/^https:\/\/(github\.com|raw\.githubusercontent\.com|objects\.githubusercontent\.com|codeload\.github\.com)\//;
+    const ghMirrors=opts?.ghMirrors ?? ['https://gh-proxy.org/','https://ghfast.top/','https://gh.llkk.cc/','https://ghproxy.net/'];
+    // Сработавший путь (''=напрямую или зеркало) идёт первым до конца вызова: душёный GitHub иначе
+    // съедал бы срок каждого файла заново. Первая попытка получает половину срока.
+    let ghLast=null;
+    function download(url,tmp,seconds) {
+        if (!https(url) || type(seconds)!='int' || seconds<1) return false;
+        if (!length(ghMirrors) || !match(url,GH)) return fetch_once(url,tmp,seconds);
+        let ways=['',...ghMirrors];
+        if (ghLast!==null) ways=[ghLast,...filter(ways,w=>w!==ghLast)];
+        const t0=time();
+        for (let i=0; i<length(ways); i++) {
+            const left=seconds-(time()-t0);
+            if (left<2) break;
+            const rest=length(ways)-i;
+            if (fetch_once(ways[i]+url,tmp,i==0 ? max(5,int(left/2)) : max(3,int(left/rest)))) { ghLast=ways[i]; return true; }
+        }
         return false;
     }
     function head(url) {
@@ -345,6 +367,12 @@ export function adapter(opts) {
             return safe_rel(rel) ? decode(local_text(dir+'/'+rel)) : null;
         },
         packaged:()=>decode(local_text('/usr/share/steer-ui/catalog.json')),
+        seedList:(rel,tmp)=>{
+            const src=(opts?.seedLists ?? '/usr/share/steer-ui/lists')+'/'+substr(rel,6);
+            if (!safe_rel(rel) || fs.lstat(src)?.type!='file') return false;
+            const data=fs.readfile(src);
+            return length(data)>0 && length(data)<=8*MiB && fs.writefile(tmp,data)===length(data);
+        },
         leases:()=>fs.readfile('/tmp/dhcp.leases',131072), ethers:()=>fs.readfile('/etc/ethers',131072)
     };
 };

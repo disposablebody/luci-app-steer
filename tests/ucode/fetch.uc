@@ -18,4 +18,24 @@ assert(p.download(root+'ok',file,3) && fs.readfile(file)=='wget');
 probe('missing',404);
 fs.unlink(opts.wget);
 assert(!p.hasDownloader() && !p.download(root+'ok',file,3)); probe('ok',0);
+// GitHub напрямую не отвечает — зеркала по очереди, сработавшее идёт первым дальше.
+{
+    const curl=dir+'/curl-gh', log=dir+'/gh.log';
+    fs.writefile(curl,'#!/bin/sh\nfor a; do u=$a; done\nfor a; do [ "$p" = -o ] && f=$a; p=$a; done\necho "$u" >>"'+log+'"\ncase "$u" in https://ghfast.top/*) printf SRSmirror >"$f";; https://example.org/*) printf direct >"$f";; *) exit 7;; esac\n');
+    fs.chmod(curl,0o755);
+    const g=adapter({curl,ghMirrors:['https://gh-proxy.org/','https://ghfast.top/']});
+    const u='https://raw.githubusercontent.com/splify2/splify2-lists/main/a.srs';
+    assert(g.download(u,file,12) && fs.readfile(file)=='SRSmirror');
+    assert(fs.readfile(log)==u+'\nhttps://gh-proxy.org/'+u+'\nhttps://ghfast.top/'+u+'\n',fs.readfile(log));
+    fs.unlink(log); assert(g.download(u,file,12) && fs.readfile(log)=='https://ghfast.top/'+u+'\n','сработавшее зеркало — первым');
+    fs.unlink(log); assert(g.download('https://example.org/x',file,5) && fs.readfile(log)=='https://example.org/x\n','не GitHub — без зеркал');
+    fs.unlink(log); assert(!g.download('https://fail.example/x',file,5) && fs.readfile(log)=='https://fail.example/x\n');
+}
+{
+    const seed=dir+'/seed-lists'; fs.mkdir(seed); fs.mkdir(seed+'/core');
+    fs.writefile(seed+'/core/a.srs','SRSseed'); fs.writefile(seed+'/core/empty.srs','');
+    const s=adapter({seedLists:seed});
+    assert(s.seedList('lists/core/a.srs',file) && fs.readfile(file)=='SRSseed','список из пакета');
+    assert(!s.seedList('lists/core/empty.srs',file) && !s.seedList('lists/core/none.srs',file) && !s.seedList('lists/../core/a.srs',file));
+}
 print('HTTPS downloads and private spider probes without curl: OK\n');

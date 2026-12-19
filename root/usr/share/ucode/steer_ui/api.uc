@@ -157,7 +157,7 @@ export function scheduled(p) {
         if (mode(p,s)[0]!='write') return error('readonly');
         const r=subs ? refresh(p,s.spec,null,s.rev) : {ok:true,changed:0};
         if (lists) {
-            const l=fetch_lists(p,subs ? (source(p).spec ?? s.spec) : s.spec);
+            const l=fetch_lists(p,subs ? (source(p).spec ?? s.spec) : s.spec,300);
             put(p.base+LISTS_AUTO,sprintf('%J\n',{at:time(),ok:!!l.ok && !length(l.failed ?? [])}));
         }
         return r;
