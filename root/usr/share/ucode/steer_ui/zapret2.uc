@@ -1332,6 +1332,48 @@ function game_put(p,z,o,v,fake,xt) {
     else if (!private_dir(p,z.state) || !write(sp,sprintf('%J',st))) return fail('io','Игровой режим включён, но не удалось сохранить прежние порты для выключения.');
     return {ok:true,game:v=='off' ? null : {variant:v,fake,xtreme:xt}};
 }
+// Голос Discord (UDP), как discord_udp у ZM: STUN и протокол Discord на портах голосовых серверов.
+// Игровой режим эти диапазоны специально обходит, поэтому голос — отдельный профиль.
+const D_SEC='steerui_discord_udp', D_PORTS='19294-19344,50000-50100', D_FAKE='quic_initial_steamcommunity_com.bin';
+export function discord_on(m) { return length(filter(m.strategies,s=>s.name==D_SEC && s.on))>0; };
+function discord_put(p,z,o,on) {
+    const l=load(p,z); if (!l) return fail('uci','Не удалось прочитать конфиг zapret2.');
+    const c=l.c, m=l.m, main=m.main['.name'] ?? 'main', sp=z.state+'/zapret2-discord.json', before=fs.readfile(z.conf);
+    let st=json_file(sp,4096); if (type(st)!='object') st={};
+    if (!on) {
+        if (!length(filter(m.strategies,s=>s.name==D_SEC))) { fs.unlink(sp); return {ok:true,discord:false}; }
+        c.delete('zapret2',D_SEC);
+        // Убираем только те диапазоны, которые добавили сами.
+        const added=type(st.added)=='array' ? st.added : [];
+        const left=filter(split(m.main.nfqws_ports_udp ?? '',','),x=>x!='' && index(added,x)<0);
+        if (length(added)) { if (length(left)) c.set('zapret2',main,'nfqws_ports_udp',join(',',left)); else c.delete('zapret2',main,'nfqws_ports_udp'); }
+    } else {
+        if (!fetch_fake(z,o,D_FAKE)) return fail('download','Не удалось скачать '+D_FAKE+' ни из Flowseal, ни из zapret. Проверьте доступ роутера к GitHub.');
+        const b=fake_blob(D_FAKE);
+        if (!m.blobs[b]) { c.set('zapret2',b,'blob'); c.set('zapret2',b,'path',z.fake+'/'+D_FAKE); }
+        c.set('zapret2',b,'enabled','1');
+        c.delete('zapret2',D_SEC);
+        c.set('zapret2',D_SEC,'strategy');
+        c.set('zapret2',D_SEC,'enabled','1');
+        c.set('zapret2',D_SEC,'port',D_PORTS);
+        c.set('zapret2',D_SEC,'filter_l3',['ipv4']);
+        c.set('zapret2',D_SEC,'protocol',['udp']);
+        c.set('zapret2',D_SEC,'filter_l7',['stun','discord']);
+        c.set('zapret2',D_SEC,'script','--lua-desync=fake:blob='+b+':repeats=6');
+        const cur=filter(split(m.main.nfqws_ports_udp ?? '443',','),x=>x!='');
+        const added=filter(split(D_PORTS,','),x=>index(cur,x)<0);
+        c.set('zapret2',main,'nfqws_ports_udp',join(',',[...cur,...added]));
+        st={added:uniq([...(type(st.added)=='array' ? st.added : []),...added])};
+    }
+    if (!c.commit('zapret2')) { if (before!=null) put_conf(z,before); return fail('uci','Не удалось записать конфиг zapret2.'); }
+    if (!restart(z,o)) {
+        if (before!=null) { put_conf(z,before); restart(z,o); }
+        return fail('start','zapret2 не запустился с профилем голоса Discord, вернули прежнюю настройку.');
+    }
+    if (!on) fs.unlink(sp);
+    else if (!private_dir(p,z.state) || !write(sp,sprintf('%J',st))) return fail('io','Голос Discord включён, но не удалось сохранить прежние порты для выключения.');
+    return {ok:true,discord:on};
+}
 export function z2_status(p) {
     const z=paths(p), o=ops(p,z);
     recover(p);
@@ -1355,6 +1397,7 @@ export function z2_status(p) {
                 on:c.source=='config' && !!length(filter(l.m.strategies,x=>x.name==c.name && x.on)),
                 ...(length(missing_blobs(z,l.m,c)) ? {missing:missing_blobs(z,l.m,c)[0]} : {})}));
             out.gvideo_on=length(filter(l.m.strategies,x=>x.name=='steerui_gvideo' && x.on)) ? true : false;
+            out.discord=discord_on(l.m);
             out.game={...(game_of(l.m) ?? {variant:null}),fakes:G_FAKES,missing:filter(G_FAKES,f=>!have_fake(z,f)),foreign:foreign_games(l.m)};
             out.catalog=length(cat);
         }
@@ -1469,6 +1512,17 @@ export function z2_game(p,a) {
     if (!lk?.lock('xn') || busy_starting(z)) { lk?.close(); return fail('busy','Сначала дождитесь конца теста.'); }
     let r;
     try { r=game_put(p,z,o,a.variant,fake,a.xtreme===true); } catch (_) { r=fail('internal','Не удалось изменить игровой режим.'); }
+    lk.close(); return r;
+};
+export function z2_discord(p,a) {
+    const z=paths(p), o=ops(p,z);
+    if (type(a?.on)!='bool') return bad();
+    const n=need_sections(p,z); if (n) return n;
+    if (!private_dir(p,z.run)) return fail('io','Недоступен каталог задания.');
+    const lk=fs.open(z.run+'/lock','a',384);
+    if (!lk?.lock('xn') || busy_starting(z)) { lk?.close(); return fail('busy','Сначала дождитесь конца теста.'); }
+    let r;
+    try { r=discord_put(p,z,o,a.on); } catch (_) { r=fail('internal','Не удалось изменить профиль голоса Discord.'); }
     lk.close(); return r;
 };
 export function cron_line(time_) {

@@ -82,6 +82,7 @@
           "zapret2_install",
           "zapret2_clear",
           "zapret2_game",
+          "zapret2_discord",
           "remote_set",
           "remote_pair",
           "remote_confirm",

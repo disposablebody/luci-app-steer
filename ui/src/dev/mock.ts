@@ -350,6 +350,7 @@ export const bridge: Bridge = {
     Object.assign(z2.auto, { time: a?.time, mode: a?.mode, youtube: a?.youtube, nochange: a?.nochange }); return { ok: true }
   },
   zapret2_install: async () => { z2.installPolls = 0; z2.started = Math.floor(Date.now() / 1000); z2.progress = { running: true, kind: 'install', started: z2.started, state: 'running', log: ['Ищем последний выпуск zapret2…'] }; return { ok: true } },
+  zapret2_discord: async (a) => { (z2 as Record<string, unknown>).discord = !!a?.on; return { ok: true, discord: !!a?.on } },
   zapret2_game: async (a) => { z2.game = a?.variant === 'off' ? { variant: null } : { variant: String(a?.variant), fake: String(a?.fake || 'stun.bin'), xtreme: !!a?.xtreme }; return { ok: true } },
   zapret2_clear: async (a) => { if (a?.key) delete z2.results[String(a.key)]; else { z2.results = {}; z2.auto.log = []; z2.auto.last_main = null; z2.auto.last_youtube = null }; return { ok: true } },
 

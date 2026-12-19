@@ -648,6 +648,20 @@ ga=gc();
 assert(!ga.steerui_game_udp && !ga.steerui_game_tcp && ga.main.nfqws_ports_tcp==null && ga.main.nfqws_ports_udp==null && ga.games_udp.enabled=='1');
 assert(m.zapret2_status().game.variant===null && !fs.stat(f+'/state/zapret2-game.json'));
 assert(m.zapret2_game({variant:'off'}).ok);
+// ---------- Голос Discord (UDP) ----------
+// Свой профиль на портах голосовых серверов с STUN/discord; добавленные диапазоны снимаются при выключении.
+for (let a in [{},{on:'1'},{on:1}]) assert(m.zapret2_discord(a).code=='invalid_args',a);
+assert(m.zapret2_status().discord===false);
+downloads[z2.paths(p).fs_raw+'bin/quic_initial_steamcommunity_com.bin']='ST';
+calls=[]; r=m.zapret2_discord({on:true}); assert(r.ok && r.discord===true && index(calls,'restart')>=0,r);
+let gd=gc();
+assert(gd.steerui_discord_udp.port=='19294-19344,50000-50100' && join(',',gd.steerui_discord_udp.protocol)=='udp' && join(',',gd.steerui_discord_udp.filter_l7)=='stun,discord',gd.steerui_discord_udp);
+assert(gd.steerui_discord_udp.script=='--lua-desync=fake:blob=blob_quic_initial_steamcommunity_com:repeats=6' && gd.blob_quic_initial_steamcommunity_com.enabled=='1');
+assert(gd.main.nfqws_ports_udp=='443,19294-19344,50000-50100',gd.main.nfqws_ports_udp);
+assert(m.zapret2_status().discord===true);
+r=m.zapret2_discord({on:false}); gd=gc();
+assert(r.ok && r.discord===false && !gd.steerui_discord_udp && gd.main.nfqws_ports_udp=='443' && !fs.stat(f+'/state/zapret2-discord.json'),gd.main);
+assert(m.zapret2_discord({on:false}).ok && m.zapret2_status().discord===false);
 gw=uci.cursor(f+'/config',f+'/run/tg'); gw.delete('zapret2','games_udp'); assert(gw.commit('zapret2'));
 
 // ---------- Занятость и очистка ----------

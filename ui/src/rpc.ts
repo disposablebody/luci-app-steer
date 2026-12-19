@@ -206,6 +206,7 @@ export const rpc = {
   z2Install: () => call<{}>('zapret2_install'),
   z2Clear: (key?: Z2Key) => call<{}>('zapret2_clear', key ? { key } : {}),
   z2Game: (a: { variant: Z2GameVariant | 'off'; fake?: string; xtreme?: boolean }) => call<{}>('zapret2_game', a),
+  z2Discord: (on: boolean) => call<{ discord: boolean }>('zapret2_discord', { on }),
   z2Access: () => call<{ access: boolean }>('write_access', { method: 'zapret2_test' }),
   /* Удалённый доступ через ноду xsteer (бэкенд steer_ui.remote): только из домашней сети. */
   remoteStatus: () => call<RemoteStatus>('remote_status'),
@@ -314,6 +315,7 @@ export interface Z2Status {
   groups: Record<Z2Group, Z2Member[]>; catalog: number; progress: Z2Progress | null; results: Record<Z2Key, Z2Summary>
   tester?: { nfqws: boolean; nft: boolean }; gvideo?: { id: string; why?: string }[]; gvideo_on?: boolean | null
   game?: Z2Game
+  discord?: boolean
   auto: { time: string; mode: Z2AutoMode; youtube: boolean; nochange: boolean; log: Z2LogEntry[]; last_main: Z2LogEntry | null; last_youtube: Z2LogEntry | null }
   domains: string[]; custom_domains?: string[]; custom: string
 }

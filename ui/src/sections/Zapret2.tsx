@@ -147,6 +147,7 @@ function Installed({ st, allow, refresh }: { st: Z2Status; allow: boolean; refre
     </Block>
     <Test st={st} allow={allow} refresh={refresh} />
     <Results st={st} allow={allow} refresh={refresh} />
+    {st.discord !== undefined && <DiscordVoice st={st} allow={allow} refresh={refresh} />}
     {st.game && <Games st={st} allow={allow} refresh={refresh} />}
     <Auto st={st} allow={allow} refresh={refresh} />
   </>
@@ -390,6 +391,21 @@ function Games({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh: 
       {ok && <p class="sr-state ok" role="status">{ok}</p>}
       {err && <p class="sr-state bad" role="alert">{err}</p>}
     </div>
+  </Block>
+}
+
+// Голос Discord идёт по UDP на своих портах — общий обход сайтов его не касается.
+function DiscordVoice({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const toggle = async (on: boolean) => {
+    setBusy(true); setErr('')
+    try { await rpc.z2Discord(on); await refresh() } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
+  }
+  return <Block title="Голос Discord" note="Подмена первых UDP-пакетов на портах голосовых серверов Discord (STUN и протокол Discord), как профиль discord_udp в Zapret Manager. Сайт и чат Discord идут через общий обход, а голос — только этим профилем. Тест его не проверяет: проверьте звонком.">
+    <Row label="Обход для голосовых каналов" hint={busy ? 'Перезапускаю zapret2…' : 'Порты 19294–19344 и 50000–50100. Fake-файл скачается при первом включении'}>
+      <Switch label="Обход для голосовых каналов Discord" on={!!st.discord} disabled={!allow || busy || st.busy} onChange={(v) => void toggle(v)} />
+    </Row>
+    {err && <p class="sr-state bad" role="alert">{err}</p>}
   </Block>
 }
 
