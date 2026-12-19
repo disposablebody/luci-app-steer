@@ -627,8 +627,13 @@ function What({ rule, index }: { rule: Obj; index: number }) {
   const saved = useRef<string[]>([])
   const setMode = (v: string) => {
     if (v === 'all' && !all) { saved.current = to; edit((d) => { d.rules![index].to = ['all'] }) }
-    if (v === 'some' && all) edit((d) => { d.rules![index].to = saved.current.filter((t) => t !== 'all') })
+    // Выбор в памяти страницы пропадает при перезагрузке, а списки в спеке остаются: тогда возвращаем
+    // те, что не нужны ни одному правилу. Раньше правило возвращалось пустым, и свои сайты терялись.
+    if (v === 'some' && all) edit((d) => { d.rules![index].to = saved.current.length ? saved.current.filter((t) => t !== 'all') : orphanLists(d) })
   }
+  const orphans = spec ? orphanLists(spec) : []
+  const adopt = (t: string) => edit((d) => { const r = d.rules![index]; r.to = [...arr(r.to).filter((x) => x !== 'all'), t] })
+  const drop = (t: string) => edit((d) => { delete d.lists?.[t] })
   const picked = to.filter((t) => t !== 'all')
 
   return (
@@ -656,6 +661,15 @@ function What({ rule, index }: { rule: Obj; index: number }) {
             })}
             {!picked.length && <span class="sr-muted sr-small">Пока ничего — отметьте сервисы ниже или добавьте свои сайты.</span>}
           </div>
+          {w && orphans.length > 0 && <div class="sr-callout sr-small" role="note" style={{ margin: '0 0 14px' }}>
+            <div style={{ marginBottom: 8 }}>Эти списки есть на роутере, но не входят ни в одно правило, поэтому не работают:</div>
+            <div class="sr-chips">{orphans.map((t) => {
+              const l = listLabel(t, spec, catalog)
+              return <span class="sr-chip" key={t}><SvcIco sm color={l.color} mark={l.mark} /><span class="sr-chip-text" title={l.label}>{l.label}</span>
+                <button type="button" class="sr-chip-label" onClick={() => adopt(t)}>В правило</button>
+                <button type="button" aria-label={`Удалить список ${l.label}`} title="Удалить список" onClick={() => drop(t)}><Icon name="x" size={12} /></button></span>
+            })}</div>
+          </div>}
 
           <div class="sr-search" style={{ marginBottom: 10 }}><Icon name="search" size={16} /><input value={q} placeholder={`Фильтр по названию — ${svcs.length} в каталоге`} onInput={(e) => setQ((e.target as HTMLInputElement).value)} /></div>
           <div class="sr-cat-bar" style={{ marginBottom: 12 }}>
@@ -849,6 +863,13 @@ export function portsOf(t: string): { list: string[]; error: string } {
   }
   if (spans.filter(([a, b]) => a !== b).length > 16) return { list, error: 'Не больше 16 диапазонов' }
   return { list, error: '' }
+}
+
+/** Списки, на которые не ссылается ни одно правило и ничто другое в спеке (DNS, выходы). */
+export function orphanLists(d: Spec): string[] {
+  const used = new Set((d.rules ?? []).flatMap((r) => arr(r.to)))
+  const rest = JSON.stringify({ ...d, lists: undefined, rules: undefined })
+  return Object.keys(d.lists ?? {}).filter((k) => !used.has(k) && !rest.includes(JSON.stringify(k)))
 }
 
 /** Списки каталога (cat_*), на которые больше не ссылается ни одно правило, убираются из спеки. */
