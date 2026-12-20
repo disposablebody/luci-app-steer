@@ -114,7 +114,7 @@ p.ctl=(cmd,args,input)=>{
     return result;
 };
 helper.out='another'; assert(rebuild().code=='helper'); helper.out=out;
-helper.helper='obfs'; assert(rebuild().code=='helper'); helper.helper='xsteer';
+helper.helper='other'; assert(rebuild().code=='helper'); helper.helper='xsteer';
 save(base+'/reject-apply','1'); assert(rebuild().code=='apply' && fs.readfile(spec)==before); fs.unlink(base+'/reject-apply');
 const expected=json(before); expected.outputs.home.conf='./xsteer/home.conf';
 r=rebuild(); assert(r.ok && !r.warn && sprintf('%J',json(fs.readfile(spec)))===sprintf('%J',expected),r);

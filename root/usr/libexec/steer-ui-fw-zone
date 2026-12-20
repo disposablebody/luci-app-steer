@@ -68,7 +68,7 @@ sync)
     mesh=$(ucode "$members" "$tmp" spec 2>/dev/null) || fail 'не удалось прочитать dns.mesh_clients'
     # Never infer ownership from netifd, the hotplug event, or an interface prefix.
     # direct/block have no device; a group can only repeat a member's device.
-    # Subtract netifd devices by exact name, including interface outputs with obfs.
+    # Subtract netifd devices by exact name.
     outputs() { steer outputs --spec /etc/steer/spec.yaml --devices "$@"; }
     outputs >"$tmp/all" || fail 'не удалось прочитать устройства выходов'
     outputs --kind interface >"$tmp/netifd" || fail 'не удалось прочитать устройства interface'

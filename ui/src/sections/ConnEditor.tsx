@@ -150,7 +150,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
     if (!confirm(`Удалить подключение «${outTitle(name, o)}»?${note}`)) return
     edit((d) => { removeConnection(d, name) }); onBack()
   }
-  const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags', 'ipv6', 'prefix', 'tolerance', 'interval', 'silence', 'insecure', 'url', 'idle_timeout', 'default', 'weights', 'obfs', 'stream', 'stream_port'])
+  const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'title', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags', 'ipv6', 'prefix', 'tolerance', 'interval', 'silence', 'insecure', 'url', 'idle_timeout', 'default', 'weights', 'stream', 'stream_port'])
   if (kind === 'awg') known.add('userspace')
   if (kind === 'xsteer') for (const k of xsKeys) known.add(k)
   const extra = Object.keys(o).filter((k) => !known.has(k))
@@ -194,7 +194,6 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
                   )}
                 </>
               )}
-              {kind === 'interface' && <Obfs name={name} o={o} />}
               {kind === 'group' && <Group name={name} o={o} others={others.map(([n]) => n)} />}
               {(kind === 'warp' || kind === 'tgws') && <p class="sr-small sr-sec">Такого подключения в steer 2.8 нет: удалите его{kind === 'warp' ? ' или переведите правила на WARP-туннели (вкладка WARP)' : ''}.</p>}
               {kind === 'xsteer' && <XsFields name={name} o={o} />}
@@ -467,28 +466,3 @@ function Pool({ name, o }: { name: string; o: Obj }) {
   </>
 }
 
-/* WireGuard поверх поддельного TCP: у интерфейса, нужен плагин obfs. Включается, когда оба адреса верные. */
-const hostPort = (v: string) => /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]):\d{1,5}$/i.test(v.trim())
-function Obfs({ name, o }: { name: string; o: Obj }) {
-  const st = useStore(), w = canWrite()
-  const ob = (o.obfs && typeof o.obfs === 'object' ? o.obfs : null) as Obj | null
-  const has = !!st.state?.plugins?.obfs
-  const [server, setServer] = useState(str(ob?.server)), [listen, setListen] = useState(str(ob?.listen) || '127.0.0.1:51820')
-  const ok = hostPort(server) && hostPort(listen)
-  const write = (sv: string, ls: string) => edit((d) => { d.outputs![name].obfs = { ...(ob ?? {}), server: sv.trim(), listen: ls.trim() } })
-  if (!has && !ob) return <Row label="Обфускация" hint="WireGuard поверх поддельного TCP. Нужен плагин «Обфускация» — Настройки → Плагины"><span class="sr-muted sr-small">нет плагина</span></Row>
-  return <>
-    <Row label="Обфускация" hint="WireGuard поверх поддельного TCP — если провайдер режет UDP. На VPS нужен steer obfs-server">
-      <Switch label="Обфускация" disabled={!w || (!ob && !ok)} on={!!ob} onChange={(v) => v ? write(server, listen) : edit((d) => { delete d.outputs![name].obfs })} />
-    </Row>
-    <div class="sr-form-2">
-      <Field label="Сервер обфускации" hint="Адрес:порт на VPS цифрами">
-        <input class="sr-mono" disabled={!w} value={server} placeholder="203.0.113.10:4567" onInput={(e) => { const v = e.currentTarget.value; setServer(v); if (ob && hostPort(v) && hostPort(listen)) write(v, listen) }} />
-      </Field>
-      <Field label="Локальный адрес" hint="Должен совпадать с Endpoint пира WireGuard">
-        <input class="sr-mono" disabled={!w} value={listen} onInput={(e) => { const v = e.currentTarget.value; setListen(v); if (ob && hostPort(server) && hostPort(v)) write(server, v) }} />
-      </Field>
-    </div>
-    {((server && !hostPort(server)) || (listen && !hostPort(listen))) && <p class="sr-small sr-callout bad">Нужен адрес:порт цифрами, например 203.0.113.10:4567</p>}
-  </>
-}

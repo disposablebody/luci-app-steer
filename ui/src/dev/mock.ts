@@ -344,7 +344,7 @@ export const bridge: Bridge = {
     core:{ version:coreInstalled ? coreVersion : null, running:coreInstalled && !firstApply, enabled:coreInstalled }, plugins:{}, plugins_available:[], kinds:coreInstalled ? ['direct','block','interface','group'] : [],
   } : ({ ok: true, mode: 'write', reasons: [], rev: `sha256:${rev}`, spec: JSON.parse(JSON.stringify(spec)), core: { version: coreVersion, running: true, enabled: true },
     plugins: { ...plugins },
-    plugins_available: ['vless', 'awg', 'hysteria2', 'proxy', 'xsteer', 'obfs', 'net1'].map((id) => ({ id, version: '2.3.0', source: 'seed', needs_network: id === 'awg', installed: id in plugins })), kinds: [...(plugins.recheck ? ['recheck'] : []), 'direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'warp', 'tgws', 'xsteer'] }),
+    plugins_available: ['vless', 'awg', 'hysteria2', 'proxy', 'xsteer', 'net1'].map((id) => ({ id, version: '2.3.0', source: 'seed', needs_network: id === 'awg', installed: id in plugins })), kinds: [...(plugins.recheck ? ['recheck'] : []), 'direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'warp', 'tgws', 'xsteer'] }),
   live: async () => fresh && firstApply ? {ok:false, code:'status', message:'Служба steer не запущена.'} : live(),
   catalog: async () => catalog,
   diag: async () => ({ ok: true, warn: 1, fail: 1, checks: [

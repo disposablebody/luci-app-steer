@@ -17,7 +17,6 @@ const PLUGINS: { id: string; name: string; text: string; color: string; mark: st
   { id: 'hysteria2', name: 'Hysteria2', text: 'Протокол по QUIC', color: '#8b5cf6', mark: 'HY' },
   { id: 'proxy', name: 'Прокси', text: 'Trojan, Shadowsocks, VMess, SOCKS, HTTP', color: '#0ea5e9', mark: 'PX' },
   { id: 'xsteer', name: 'xsteer', text: 'Подключение по приглашению или файлу профиля', color: '#334155', mark: 'XS' },
-  { id: 'obfs', name: 'Обфускация', text: 'WireGuard поверх поддельного TCP', color: '#64748b', mark: 'OB' },
   { id: 'net1', name: 'Сетевая библиотека', text: 'net1: общая часть протоколов VLESS, Hysteria2, Прокси, xsteer, WARP', color: '#64748b', mark: 'N1' },
 ]
 const TONE: Record<string, 'bad' | 'warn' | 'ok' | 'idle'> = { fail: 'bad', warn: 'warn', note: 'idle', ok: 'ok' }
