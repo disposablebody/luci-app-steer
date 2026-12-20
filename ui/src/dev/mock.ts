@@ -275,6 +275,8 @@ const remote = {
 const remoteToken = 'Wl8kR2pQ7xN4vB1sT9yH3g'
 const remoteSecret = 'AWSxAMw1hhBNYZp2u1-PV5dXq9H8bA4vXcQ1lZK0yGmP0t9oEaWx3vNcLkJ7pS2rU6eT4iO9yQ3wF8hD5gK1bZ0'
 
+let afMinutes = 15
+const hnow = Math.floor(Date.now() / 1000)
 export const bridge: Bridge = {
   core_status: async () => ({ ok: true, installed: coreInstalled, ...(coreInstalled ? {version: coreVersion} : {}), arch: 'x86_64', mgr: 'apk', latest: '2.4.1', ...(coreJob ? {job: {...coreJob}} : {}) }),
   update_status: async () => ({ ok: true, core: { installed: coreInstalled, version: coreVersion, latest: '2.4.2', available: coreInstalled && !updDone.core },
@@ -308,8 +310,17 @@ export const bridge: Bridge = {
   warp_zm_status: async () => ({ ok: true, keys: 2, job: null, tunnels: [
     { n: 1, device: 'suwarp1', endpoint: '188.114.97.1:4500', colo: 'AMS', up: true, handshake_age_s: 12, rx_bytes: 48234112, tx_bytes: 3120443 },
     { n: 2, device: 'suwarp2', endpoint: '162.159.192.7:2408', colo: 'FRA', up: true, handshake_age_s: 41, rx_bytes: 9123000, tx_bytes: 802311 },
+  ], autofix: { minutes: afMinutes, log: [
+    { at: Math.floor(Date.now() / 1000) - 7200, text: 'suwarp2: нет ответа 3 проверки подряд — новый адрес 162.159.192.7:2408' },
+    { at: Math.floor(Date.now() / 1000) - 600, text: 'suwarp2: снова работает' },
+  ] } }),
+  spec_history: async () => ({ ok: true, items: [
+    { id: `${hnow - 3600}-0`, at: hnow - 3600, outputs: 3, rules: 5 },
+    { id: `${hnow - 86400}-0`, at: hnow - 86400, outputs: 2, rules: 4 },
+    { id: `${hnow - 86400 * 3}-0`, at: hnow - 86400 * 3, outputs: 2, rules: 2 },
   ] }),
-  warp_zm: async () => ({ ok: true, job: '00000000-0000-4000-8000-00000000zm01' }),
+  spec_history_get: async () => ({ ok: true, spec: structuredClone(spec) }),
+  warp_zm: async (a) => { if (a?.cmd === 'autofix') { afMinutes = Number(a.minutes) || 0; return { ok: true } } return { ok: true, job: '00000000-0000-4000-8000-00000000zm01' } },
   write_access: async () => ({ access: true }),
   remote_status: async () => ({ ok: true, ...remote }),
   remote_journal: async () => ({ ok: true, rows: remoteStage === 'devices' ? [

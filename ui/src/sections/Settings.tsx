@@ -328,10 +328,12 @@ function History() {
       {err && <p class="sr-small sr-callout bad">{err}</p>}
       {items === null ? <Spin /> : <div class="sr-list">
         {items.map((h) => (
-          <div class="sr-row" key={h.id}>
-            <span>{new Date(h.at * 1000).toLocaleString('ru-RU')}</span>
-            <span class="sr-small sr-muted">{h.outputs} {plural(h.outputs, 'подключение', 'подключения', 'подключений')} · {h.rules} {plural(h.rules, 'правило', 'правила', 'правил')}</span>
-            {w && <Btn sm disabled={!!busy || !st.draft} onClick={() => void take(h.id, h.at)} style={{ marginLeft: 'auto' }}>{busy === h.id ? 'Загружаю…' : 'В черновик'}</Btn>}
+          <div class="sr-row" key={h.id} style={{ gap: 12 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div>{new Date(h.at * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
+              <div class="sr-small sr-muted">{h.outputs}{'\u00a0'}{plural(h.outputs, 'подключение', 'подключения', 'подключений')} · {h.rules}{'\u00a0'}{plural(h.rules, 'правило', 'правила', 'правил')}</div>
+            </div>
+            {w && <Btn sm disabled={!!busy || !st.draft} onClick={() => void take(h.id, h.at)} style={{ flexShrink: 0 }}>{busy === h.id ? 'Загружаю…' : 'В черновик'}</Btn>}
           </div>
         ))}
       </div>}
