@@ -1,6 +1,6 @@
 /* Подставной роутер для превью: контракт docs/rpc-v2.md на данных в памяти. Только для разработки. */
 import catalogJson from '../../../assets/catalog/index.json'
-import type { Bridge, CoreStatus, Json, PatchOp, RecheckStandalone, RecheckOutput, Spec } from '../rpc'
+import type { Bridge, CoreStatus, Json, PatchOp, Spec } from '../rpc'
 
 const spec: Spec = {
   version: 2,
@@ -61,23 +61,6 @@ const updDone: Record<string, boolean> = {}
 let updLast: typeof updJob
 let firstApply = fresh
 const freshSpec: Spec = { version: 2 }
-const rcMode = new URLSearchParams(location.search).get('recheck') ?? 'plugin'
-if (rcMode === 'unconnected' || rcMode === 'plugin') plugins.recheck = '0.2.1'
-if (rcMode === 'plugin') spec.outputs!.adaptive = { kind: 'recheck', on_fail: 'direct' }
-const forgotten = new Set<string>()
-function rcOutputs(): Record<string, RecheckOutput> {
-  return Object.fromEntries(Object.entries(spec.outputs ?? {}).filter(([,o]) => o.kind === 'recheck').map(([name,o],i) => [name, {
-    up: true, ready: true, pid: 2320+i, epoch: 3, interface: typeof o.interface === 'string' ? o.interface : 'eth1', queue: 4300+i*2, watch_queue: 4301+i*2,
-    counters: {prefix_packets: 15374, watch_packets: 4820, verdicts: 20194, probes: 18},
-    sites: forgotten.has(name) ? [] : [{target:'video.example.net',proto:'TCP',addresses:['192.0.2.10'],recipe:'Разрез',state:'confirmed',until:t0+1800000},{target:'rr1---sn-test.media.example.net',proto:'QUIC',addresses:['192.0.2.11'],recipe:'Ложный QUIC',state:'trial',until:t0+86400,stage:'handshake_only',recipe_id:107,recipe_name:'Ложный QUIC default ×2',saved_probe:{recipe_id:107,recipe_name:'Ложный QUIC default ×2',reason_text:'Нет ресурса для проверки передачи',http_status:0,body_bytes:0}}],
-    events: [{at:t0,target:'video.example.net',kind:'confirmed',text:'Обход подтверждён'}], saved_at: forgotten.has(name) ? 0 : t0,
-    presets: o['preset-hours'] === 0 ? {phase:'disabled',running:false,sites:null,youtube:null,quic:null} : {phase:'idle',running:false,
-      sites:{name:'fake-md5+split',ok:11,total:12,direct:5,dead:1,hosts:18,no_bypass:false,at:Math.floor(t0/1000)-3600},
-      cdn:{name:'fake-md5+split',ok:2,total:3,direct:32,dead:1,hosts:36,no_bypass:false,freeze_checked:true,at:Math.floor(t0/1000)-3600},
-      youtube:{name:'yv08-hostfake-ts',ok:28,total:30,direct:0,dead:2,hosts:32,no_bypass:false,at:Math.floor(t0/1000)-3600},
-      quic:{sites:{name:'direct',ok:0,total:0,direct:17,dead:1,hosts:18,no_bypass:true,at:Math.floor(t0/1000)-3500}, youtube:{name:null,ok:0,total:0,direct:0,dead:32,hosts:32,no_bypass:false,at:Math.floor(t0/1000)-3500}}},
-  }]))
-}
 let pjob = { id: '', plugin: '', verb: '', polls: 0 }
 let warpJob = { id: '', polls: 0 }
 const hosts = [
@@ -108,7 +91,7 @@ const live = () => {
     ok: true, at: Math.floor(Date.now() / 1000),
     status: {
       features: ['output_tags', 'group_tags', 'group_pin', 'exclude', 'node_only_name', 'node_names'],
-      outputs: withGroups({ ...Object.fromEntries(Object.entries(rcOutputs()).map(([name,r]) => [name,{kind:'recheck',up:r.up,queue:r.queue,watch_queue:r.watch_queue,exits:[],plugin:{id:'recheck',version:plugins.recheck,state:{pid:r.pid,ready:r.ready,epoch:r.epoch,interface:r.interface}}}])), nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443', exits: [{ node: 'nl-ams-3', ip: '203.0.113.41', cc: 'NL' }, { node: 'nl-ams-5', ip: '203.0.113.58', cc: 'NL' }] }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820', exit_ip: '198.51.100.7', exit_cc: 'DE' }, home: v27 ? { up: true, awg: { live: true, impl: 'userspace' } } : { up: false, failed: true, endpoint: 'home.example.org:51820' }, warp: { up: true, rtt_ms: 44, group: { pick: 'latency', selected: 'warp.1' } }, 'warp.1': { up: true, exit_ip: '104.28.40.17', exit_cc: 'NL' }, 'warp.2': { up: true }, telegram: { up: true, rtt_ms: 61 } }),
+      outputs: withGroups({ nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443', exits: [{ node: 'nl-ams-3', ip: '203.0.113.41', cc: 'NL' }, { node: 'nl-ams-5', ip: '203.0.113.58', cc: 'NL' }] }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820', exit_ip: '198.51.100.7', exit_cc: 'DE' }, home: v27 ? { up: true, awg: { live: true, impl: 'userspace' } } : { up: false, failed: true, endpoint: 'home.example.org:51820' }, warp: { up: true, rtt_ms: 44, group: { pick: 'latency', selected: 'warp.1' } }, 'warp.1': { up: true, exit_ip: '104.28.40.17', exit_cc: 'NL' }, 'warp.2': { up: true }, telegram: { up: true, rtt_ms: 61 } }),
       channels: [
         { name: 'nl_dom', out: 'nl', bytes: ctr('nu', 4.1e8, 9e5, k), down_bytes: ctr('nd', 6.2e10, 3e7, k), channels: ['Видео и соцсети'] },
         { name: 'wg0_dev', out: 'wg0', bytes: ctr('wu', 2.2e8, 1e5, k), down_bytes: ctr('wd', 3.9e9, 2e6, k), channels: ['Телевизор в зале'] },
@@ -134,20 +117,8 @@ function applyPatch(root: Json, ops: PatchOp[]) {
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const rc: RecheckStandalone = {
-  mode: 'standalone',
-  installed: true, running: true, enabled: true, version: '0.1.0-r2', wan: 'wan', wan_dev: 'eth1', lan_devs: 'br-lan', interfaces: ['lan','wan','wan6'],
-  table: true, conflict: false, strict: false, persist: false, watch_active: true, catalog_priors: false, catalog_label: '', resource_count: 2,
-  cache_limit: 0, family_limit: 0, predict_limit: 0, queue: 4350, watch_queue: 4351, queued: 15374, watched: 4820, saved: t0,
-  sites: ['video.example.net','media.example.org','chat.example.net','static.example.org'].map((host,i) => ({ host, ips: [`192.0.2.${10+i}`],
-    transport: i === 1 ? 'QUIC' : 'TCP', mods: [[0], [4,6], [1], []][i], confirmed: i < 2, until: t0 + 1800000 })),
-  events: [{time:'12:05:14',kind:'confirmed',host:'video.example.net',ip:'192.0.2.10'}, {time:'12:05:13',kind:'probe-start',host:'video.example.net',ip:'192.0.2.10'},
-    {time:'12:05:12',kind:'direct-failed',host:'video.example.net',ip:'192.0.2.10'}],
-}
-const rcAbsent = () => rcMode === 'absent'
-const rcUnsupported = {ok:false,code:'unsupported',message:'В режиме плагина используйте спеку.'}
-const rcMissing = { ok: false, code: 'not_installed', message: 'ReCheck не установлен. Он ставится плагином steer' }
 let subEvery = 86400
+
 
 /* Zapret2: ?z2=absent — не установлен, ?z2=legacy — сборка с одной строкой NFQWS2_OPT, ?z2=run — тест идёт.
  * Тест идёт по шагу на каждый опрос, журнал — строками Zapret Manager. */
@@ -370,25 +341,7 @@ export const bridge: Bridge = {
   zapret2_game: async (a) => { z2.game = a?.variant === 'off' ? { variant: null } : { variant: String(a?.variant), fake: String(a?.fake || 'stun.bin'), xtreme: !!a?.xtreme }; return { ok: true } },
   zapret2_clear: async (a) => { if (a?.key) delete z2.results[String(a.key)]; else { z2.results = {}; z2.auto.log = []; z2.auto.last_main = null; z2.auto.last_youtube = null }; return { ok: true } },
 
-  recheck_status: async () => rcAbsent() ? rcMissing : plugins.recheck ? { ok:true, mode:'plugin', outputs:rcOutputs() } : { ok: true, ...rc, queued: rc.queued += rc.running ? 7 : 0, watched: rc.watched += rc.running ? 2 : 0 },
-  recheck_set: async (a = {}) => {
-    if (rcAbsent()) return rcMissing
-    if (plugins.recheck) return rcUnsupported
-    const { resources, ...patch } = a
-    if (Array.isArray(resources)) rc.resource_count = resources.length
-    Object.assign(rc, patch); rc.table = rc.running = rc.enabled
-    return { ok: true }
-  },
-  recheck_forget: async (a) => {
-    if (rcAbsent()) return rcMissing
-    if (plugins.recheck && typeof a?.output === 'string' && spec.outputs?.[a.output]?.kind === 'recheck') forgotten.add(a.output)
-    else if (!plugins.recheck && !a?.output) { rc.sites = []; rc.saved = 0 }
-    else return {ok:false,code:'invalid_args'}
-    return {ok:true}
-  },
-  recheck_catalog: async (a) => rcAbsent() ? rcMissing : plugins.recheck ? rcUnsupported : { ok: true, scope: a?.scope, provider_hint: a?.label === 'Демо',
-    families: a?.scope === 'UDP' ? ['quic-fake'] : ['split', 'disorder'], first_base_recipe: 1, first_base_source: a?.label === 'Демо' ? 'provider' : 'global', revision: 'd2bdf67fec93b57bd726c77da4d6bb64c654ffca' },
-  state: async () => zmPending ? { ok: true, mode: 'migrate_zm', reasons: [], rev: null, spec: null, core: { version: '2.4.8', running: true, enabled: true }, plugins: {}, plugins_available: [], kinds: [] } : fresh ? {
+   state: async () => zmPending ? { ok: true, mode: 'migrate_zm', reasons: [], rev: null, spec: null, core: { version: '2.4.8', running: true, enabled: true }, plugins: {}, plugins_available: [], kinds: [] } : fresh ? {
     ok:true, mode:coreInstalled ? 'write' : 'no_core', reasons:coreInstalled ? [] : ['Клиент Steer не установлен.'],
     rev:coreInstalled ? (firstApply ? 'absent' : `sha256:${rev}`) : null, spec:coreInstalled ? structuredClone(freshSpec) : null,
     core:{ version:coreInstalled ? coreVersion : null, running:coreInstalled && !firstApply, enabled:coreInstalled }, plugins:{}, plugins_available:[], kinds:coreInstalled ? ['direct','block','interface','group'] : [],

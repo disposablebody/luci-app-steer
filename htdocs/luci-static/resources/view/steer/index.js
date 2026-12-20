@@ -10,8 +10,6 @@ var methodArgs = {
 	xsteer_sub_import: ['out', 'url', 'draft'], xsteer_sub_status: ['out', 'refresh'], xsteer_sub_reenroll: ['out', 'rev'],
 	takeover_scan: [], takeover_apply: ['confirm'], takeover_reset: ['confirm'],
 	zm_migrate_scan: [], zm_migrate_preview: [], zm_migrate_apply: ['plan', 'confirm'], zm_migrate_undo: ['backup', 'confirm'],
-	recheck_status: [], recheck_catalog: ['scope', 'label'], recheck_forget: ['output'],
-	recheck_set: ['enabled', 'wan', 'strict', 'persist', 'watch_active', 'cache_limit', 'family_limit', 'predict_limit', 'resources', 'catalog_priors', 'catalog_label'],
 
 	core_status: [], core_install: [], update_status: ['force'], update_run: ['target'], awg_status: [], awg_install: [], state: [], live: [], diag: [], nodes: ['out'], explain: ['target'], dns_log: [], catalog: [],
 	node_settings: ['out'], plugin_status: [], plugin_update: ['id'], plugin_migrate: [], plugin_install: ['id'], plugin_remove: ['id'], plugin_job: ['job'], plugin_get: ['id'], warp: ['cmd', 'args'], apply: ['rev', 'patch', 'files'],

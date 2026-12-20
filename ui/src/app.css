@@ -681,28 +681,13 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-autofit .sr-chip.off { opacity: .55; }
 .sr .sr-autofit .sr-chip .sr-dot { width: 6px; height: 6px; }
 
-/* ReCheck: totals stay visible while the two bounded lists scroll independently. */
-.sr-rc-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 12px; margin-top: 12px; }
-.sr-rc-metrics b { font-size: 20px; font-variant-numeric: tabular-nums; }
-.sr-rc-metrics small, .sr-rc-list small { display: block; color: var(--an-text-muted); }
-.sr-rc-list { max-height: 24rem; overflow: auto; overflow-wrap: anywhere; }
-.sr-rc-list .sr-row > :last-child { text-align: right; }
 .sr-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-/* ReCheck (плагин): счётчики отдельно от списков, правила — чипами */
-.sr .sr-rc-metrics { margin: 0 0 16px; }
-.sr .sr-rc-rules { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--an-glass-border); }
-.sr .sr-rc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.sr .sr-rc-site { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.sr .sr-rc-rules .sr-chip { max-width: none; }
 .sr .sr-raw { width: 100%; min-height: 360px; font-size: 12px; line-height: 1.5; white-space: pre; tab-size: 2; }
 .sr .sr-weight { width: 64px; padding: 4px 8px; text-align: right; }
 /* Колонки и пары полей: дети сетки не шире ячейки, иначе поле вылезает за карточку */
 .sr .sr-cols > *, .sr .sr-form-2 > * { min-width: 0; }
 .sr .sr-field input, .sr .sr-field textarea { max-width: 100%; box-sizing: border-box; }
 
-/* «beta» у ReCheck: тихая пилюля в цвет вторичного текста, без акцента — пометка, а не призыв. */
-.sr .sr-beta { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 6px; height: 16px; border-radius: 999px; border: 1px solid var(--an-glass-border); font-size: 10px; font-weight: 500; line-height: 1; letter-spacing: .02em; color: var(--an-text-secondary); vertical-align: middle; }
-.sr .sr-page-title .sr-beta { height: 20px; font-size: 12px; padding: 0 8px; }
 
 /* Обновления над ссылками меню: тихая карточка, акцент только на кнопке — это действие, а не тревога. */
 .sr .sr-update { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border: 1px solid var(--an-glass-border); border-radius: 12px; background: var(--an-glass-field); }
@@ -901,7 +886,7 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-pwa .sr-block > :not(.sr-block-head) + :not(.sr-block-head) { margin-top: 8px; }
 .sr .sr-pwa .sr-block > .sr-more-row, .sr .sr-pwa .sr-block > :not(.sr-block-head):empty { background: none; }
 /* Строки группы: одинаковые поля и линия сверху; у первой строки линию срезает overflow группы */
-.sr .sr-pwa .sr-block :is(.sr-row, .sr-field, .sr-kv, .sr-check, .sr-plugin, .sr-tile, .sr-details, .sr-rc-metrics, .sr-chips) {
+.sr .sr-pwa .sr-block :is(.sr-row, .sr-field, .sr-kv, .sr-check, .sr-plugin, .sr-tile, .sr-details, .sr-chips) {
   padding: var(--sr-m-row); box-shadow: 0 -1px 0 var(--an-glass-border); }
 .sr .sr-pwa .sr-block :is(.sr-form, .sr-grid, .sr-plugins, .sr-stack) { display: block; gap: 0; padding: 0; }
 .sr .sr-pwa .sr-block > div:has(> .sr-btn):not(.sr-block-head) { display: flex; flex-wrap: wrap; gap: 8px; padding: var(--sr-m-row); }

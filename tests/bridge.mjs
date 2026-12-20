@@ -6,9 +6,9 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const src=read('htdocs/luci-static/resources/view/steer/index.js');
 
 // rpcd signatures: ucode object literals here are plain JS literals.
-const literal=(text,start)=>{ let i=text.indexOf('{',start), d=0; for (let j=i;;j++) { if (text[j]=='{') d++; else if (text[j]=='}' && !--d) return new Function('recheck_signatures','return '+text.slice(i,j+1))({}); } };
-const entry=read('root/usr/share/rpcd/ucode/steer-ui.uc'), recheck=read('root/usr/share/ucode/steer_ui/recheck.uc');
-const signatures={...literal(recheck,recheck.indexOf('export const signatures=')),...literal(entry,entry.indexOf('...recheck_signatures,')-1)};
+const literal=(text,start)=>{ let i=text.indexOf('{',start), d=0; for (let j=i;;j++) { if (text[j]=='{') d++; else if (text[j]=='}' && !--d) return new Function('return '+text.slice(i,j+1))(); } };
+const entry=read('root/usr/share/rpcd/ucode/steer-ui.uc');
+const signatures=literal(entry,entry.indexOf('const signatures='));
 const mutations=new Function('return '+entry.match(/mutation=index\((\[[^\]]+\])/)[1])();
 // warp: commands that api.uc runs through write() must also need the write right in rpcd.
 const apiSrc=read('root/usr/share/ucode/steer_ui/api.uc');
@@ -55,5 +55,4 @@ bridge.update_status(); assert.deepEqual(calls.pop().args,[undefined]);
 bridge.write_access(); assert.deepEqual(calls.pop().args,['ubus','steer-ui','apply']);
 bridge.write_access({method:'no_such'}); assert.deepEqual(calls.pop().args,['ubus','steer-ui','apply']);
 for (const method of mutations) { bridge.write_access({method}); assert.deepEqual(calls.pop().args,['ubus','steer-ui',method]); }
-bridge.recheck_set({enabled:false}); assert.deepEqual(calls.pop().args,[false,...Array(10).fill(undefined)]);
 console.log('LuCI bridge: methods agree with rpcd and ACL, arguments in order OK');

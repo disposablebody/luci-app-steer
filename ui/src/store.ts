@@ -3,7 +3,6 @@ import { hasMethod, rpc, RpcError, type Catalog, type FileOp, type Live, type Sp
 import { clone, diff, equal } from './diff'
 import { syncGenerated } from './route'
 import { forgetNodes } from './nodes'
-import { recheckDraftError } from './recheckConfig'
 import { xsError } from './xsteer'
 import { coreAtLeast, mixedRule, setXsTitles } from './model'
 
@@ -191,7 +190,7 @@ export function discard() {
 export async function apply() {
   if (!s.state || !s.base || !s.draft) return
   const mixed = mixedRule(s.draft)
-  const message = mixed ? `Правило «${mixed}»: списки с портами или протоколом нельзя смешивать с обычными — вынесите их в отдельное правило.` : recheckDraftError(s.draft)
+  const message = mixed ? `Правило «${mixed}»: списки с портами или протоколом нельзя смешивать с обычными — вынесите их в отдельное правило.` : ''
   if (message) { set({ applyError: { message } }); return }
   for (const [name, o] of Object.entries(s.draft.outputs ?? {})) {
     if (o.kind !== 'xsteer' || !diff(s.base.outputs?.[name], o).length) continue

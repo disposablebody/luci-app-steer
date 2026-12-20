@@ -3,7 +3,7 @@
 Объект ubus `steer-ui` (rpcd, ucode). Все ответы — объект с `ok: true|false`. При отказе:
 `{ ok: false, code: "<машинный код>", message: "<по-русски, для человека>", detail?: "<текст ядра>" }`.
 Никаких произвольных путей и shell-команд из параметров. ACL: `luci-app-steer` read — все методы
-чтения; write — `apply`, `awg_install`, `warp` с `cmd: "action"`, `plugin_set`, `plugin_install`, `plugin_remove`, `plugin_update`, `plugin_migrate`, `fetch_lists`, `sub_set`, `sub_refresh`, `engine`, `select`, `recheck_set`, `recheck_forget`, `xsteer_import`, `xsteer_enroll`, `xsteer_cleanup`, `xsteer_sub_import`, `xsteer_sub_reenroll`, `xsteer_select`, `xsteer_probe`, `xsteer_rebuild`, `amnezia_preview`, `amnezia_import`, `amnezia_cleanup`.
+чтения; write — `apply`, `awg_install`, `warp` с `cmd: "action"`, `plugin_set`, `plugin_install`, `plugin_remove`, `plugin_update`, `plugin_migrate`, `fetch_lists`, `sub_set`, `sub_refresh`, `engine`, `select`, `xsteer_import`, `xsteer_enroll`, `xsteer_cleanup`, `xsteer_sub_import`, `xsteer_sub_reenroll`, `xsteer_select`, `xsteer_probe`, `xsteer_rebuild`, `amnezia_preview`, `amnezia_import`, `amnezia_cleanup`.
 
 Модель: панель держит **исходное дерево спеки** (то, что лежит в `/etc/steer/spec.yaml`, через
 `steer spec source --json`) и правит его точечно. Неизвестные ключи никогда не теряются: бэкенд
@@ -328,9 +328,9 @@ UI запрашивает по 32 записи только по действи�
 - Для VLESS в Xray JSON используйте путь из ответа. При наличии `xhttpSettings.extra` параметры xmux, интервал, набивка, заголовки и скачивание задаются внутри extra. При `format:"uri"` правьте отдельные поля действующего транспорта и защиты. В ссылке у gRPC доступны serviceName, authority и multiMode. user_agent, смена транспорта или защиты, а также псевдонимы password и pqv на верхнем уровне доступны в JSON. В ссылке параметры XHTTP проецируются непосредственно в xhttpSettings, при записи кодируются в extra.
 - HY2 — до восьми портов или диапазонов 1–65535, hopInterval 5–3600 с (целое либо строка «от-до»), окна 16384–67108864 байт, начальное ≤ максимального, maxIdleTimeout 4–120 с, keepAlivePeriod 2–60 с (ядро ограничит третью простоя), congestion bbr/reno. obfs plain/salamander/gecko, `obfs-password` 4–128 байт только на запись. Также доступны maxHopInterval (5–3600 с при числовом hopInterval), disableGSO (bool), minPacketSize и maxPacketSize Gecko (1–2048 байт). pinSHA256 — 1–4 отпечатка листа по 32 байта в hex. Удаление поля возвращает умолчание.
 
-### ReCheck, демон и DNS
+### Демон и DNS
 
-`recheck_status {}` → `{"ok":true,"mode":"plugin","outputs":{"adaptive":{"up":true,"info_error":"unavailable"}}}` при таймауте движка 5 с. `recheck_forget {"output":"adaptive"}` в этом случае возвращает `{"ok":false,"code":"unavailable","message":"Движок ReCheck недоступен."}`. Отличать от not_running. После таймаута результат очистки неизвестен, автоматически не повторять. `live.status` и `dns_log` сохраняют поля ядра без фильтрации, включая сведения об устаревании замеров, если они есть. Отдельной настройки conntrack в схеме нет.
+`live.status` и `dns_log` сохраняют поля ядра без фильтрации, включая сведения об устаревании замеров, если они есть. Отдельной настройки conntrack в схеме нет.
 
 ## Чтение
 
@@ -412,64 +412,6 @@ UI запрашивает по 32 записи только по действи�
 - `apply` хранит ссылки отдельно от спеки, в `/etc/steer/ui-subs.json` (0600), в той же транзакции, что и файл подписки. Новая ссылка включает интервал 86400, повтор той же ссылки сохраняет интервал. Ввод текста вместо ссылки и удаление последней ссылки на файл из спеки убирают запись.
 - Cron раз в 30 минут запускает `/usr/libexec/steer-ui-sub-refresh`. Он берёт общий flock с RPC/apply, пропускает выключенные подписки и те, для которых интервал ещё не истёк. Один файл скачивается один раз независимо от числа выходов. Сравнение — SHA-256; только при изменениях отправляется один `steer ctl --socket /etc/steer/steer.sock reload` за проход, без `apply` и без перезапуска службы. Ядро включает содержимое `subscription` (`x-watch` в схемах плагинов) в подпись запуска помощника и обновляет затронутые туннели.
 - Используется `steer sub-fetch URL --out ВРЕМЕННЫЙ_ФАЙЛ`; общий загрузчик (curl → uclient-fetch → wget) используется только при отсутствии команды, а не после отказа панели или проверки узлов. Данные попадают на место через `rename`. Установка пакета и `sub_set` идемпотентно устанавливают помеченную строку в `/etc/crontabs/root`; снятие пакета удаляет только её.
-
-### ReCheck — плагин steer или самостоятельная служба
-
-`recheck_status {}` сначала читает установленный инвентарь (`steer plugin list --json`), не каталог доступных пакетов. Плагин имеет приоритет над rpcd. При ошибке инвентаризации статус неизвестен, запись не перенаправляется в другую службу.
-
-**Плагин:** `{ok:true,mode:"plugin",outputs:{<имя>: {up,queue,watch_queue,pid,ready,epoch,interface,counters,sites,events,saved_at}}}`. Ключи `outputs` — только `kind: recheck` действующей спеки, `{}` означает «не подключён». `up` и номера очередей берутся из `status`; состояние процесса дополняет `steer recheck-info <имя>` (таймаут движка 5 с, команды 7 с). Счётчики: `prefix_packets,watch_packets,verdicts,probes`; цель: `{target,proto,addresses,recipe,state: "confirmed"|"trial"|"none",until}`; событие: `{at,target,kind,text}`. Если команда отсутствует или не ответила, недоступные поля **опущены**, это не нули. При таймауте или ошибке связи с движком возвращается `info_error:"unavailable"`. При `not_running` у выхода будет `info_error:"not_running"`. Диагностика очередей (`queue_handler`, `queue_fw4_offload`) доступна в общем `diag`.
-
-**`recheck_forget {output:"adaptive"}`** → `{ok:true}` или `{ok:false,code,message}`. Требует ACL `steer-ui.recheck_forget`, режима записи и имени выхода ReCheck из текущей спеки. Вызывает `steer recheck-forget <имя>`; на самостоятельную службу при ошибке не переключается. `recheck_set` и `recheck_catalog` в режиме плагина недоступны (`unsupported`). Параметры находятся непосредственно в `outputs.<имя>` и меняются только обычным `apply` черновика.
-
-**Самостоятельная служба (совместимость):**
-
-Вызовы идут через `steer-ui`, без прямых прав LuCI на приватный объект `recheck`.
-Прокси вызывает одноимённый метод без префикса **асинхронно** (оба объекта в rpcd).
-`status` и `catalog` доступны на чтение; `set` и `forget` требуют отдельного права записи
-на соответствующий метод `steer-ui` и режима `write`. Параллельная запись отклоняется (`busy`).
-Без объекта — `{ok:false,code:"not_installed",message:"ReCheck не установлен. Он ставится плагином steer"}`;
-отказ связи — `recheck`, не отсутствие пакета. `status` также сообщает `not_installed`, если
-объект остался, но бинарник отсутствует. Сырые журналы, снимок движка и URL не передаются.
-
-**`recheck_status {}`** → поля ответа (пример):
-
-```json
-{"ok":true,"mode":"standalone","installed":true,"enabled":true,"running":true,"version":"0.1.0-r2",
- "wan":"wan","wan_dev":"eth1","lan_devs":"br-lan","interfaces":["lan","wan"],
- "queue":4350,"watch_queue":4351,"queued":15374,"watched":4820,"table":true,"conflict":false,
- "strict":false,"persist":false,"watch_active":true,"resource_count":2,
- "catalog_priors":false,"catalog_label":"","cache_limit":0,"family_limit":0,"predict_limit":0,
- "saved":1796389500000,
- "sites":[{"host":"video.example","transport":"TCP","ips":["192.0.2.11"],"mods":[0],"confirmed":true,"until":1796391300000}],
- "events":[{"time":"12:05:14","kind":"confirmed","host":"video.example","ip":"192.0.2.11"}]}
-```
-
-`saved` и `until` — Unix-время в миллисекундах (0 — нет даты). Цели объединены по имени
-(либо IP) и транспорту; `mods` — номера видов модификаций ReCheck, пустой массив — без обхода.
-`events` — до 80 событий, сначала новые. `conflict` означает занятый splify2 перехват.
-
-**`recheck_set`** → `{ok:true}`. Частичное изменение, хотя бы одно поле; пропущенное сохраняется:
-
-```text
-{ enabled?: bool, wan?: string, strict?: bool, persist?: bool, watch_active?: bool,
-  cache_limit?: int, family_limit?: int, predict_limit?: int, resources?: string[],
-  catalog_priors?: bool, catalog_label?: string }
-```
-
-WAN — ASCII-буквы, цифры, `_`, `-`. Каждый предел — 0 или от 16 до 2147483647 (ubus int32).
-Метка — до 256 байт, без управляющих символов. `resources` — до четырёх HTTPS-адресов,
-до 500 ASCII-знаков каждый, с алфавитом приватного метода `set`. Переданный массив заменяет
-весь список, `[]` очищает его. На чтение доступно **только количество**, даже если адрес выглядит
-безопасным (секрет может находиться в пути, userinfo или query). Настройки применяет сама служба,
-без изменения спеки steer и без общего «Сохранить и применить».
-
-**`recheck_forget {}`** → `{ok:true}`. Удаляет изученное в RAM и на флеше, включённая служба запускается заново.
-
-**`recheck_catalog {scope:"TCP"|"GV"|"UDP"|"RKN", label?:string}`** →
-`{ok:true, scope, revision:string, provider_hint:bool, families:string[], first_base_recipe:int, first_base_source:"none"|"provider"|"global"}`.
-Ограничение метки — как у `set`. Это офлайн-предпросмотр без записи и запуска проб; номер 0 означает отсутствие подходящего рецепта.
-
-В dev-превью (`dev.html`) по умолчанию работает плагин (`?recheck=plugin`); `?recheck=unconnected` — плагин без выхода, `?recheck=standalone` — отдельная служба, `?recheck=absent` — ничего не установлено.
 
 ### `catalog` → каталог списков splify2-lists
 ```jsonc

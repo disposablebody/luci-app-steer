@@ -4,7 +4,7 @@ import { Icon } from '../icons'
 import { canWrite, edit, load, setFlash, useStore } from '../store'
 import { coreAtLeast, plural, str } from '../model'
 import { hasMethod, rpc, RpcError, type Check, type Diag, type PluginRow, type PluginStatus, errText } from '../rpc'
-import { Block, Btn, Beta, IconBtn, Modal, Page, Spin, State, SvcIco } from '../ui/kit'
+import { Block, Btn, IconBtn, Modal, Page, Spin, State, SvcIco } from '../ui/kit'
 import type { Spec } from '../rpc'
 import { xsMasked, xsRestore } from '../xsteer'
 import pkg from '../../package.json'
@@ -20,7 +20,6 @@ const PLUGINS: { id: string; name: string; text: string; color: string; mark: st
   { id: 'proxy', name: 'Прокси', text: 'Trojan, Shadowsocks, VMess, SOCKS, HTTP', color: '#0ea5e9', mark: 'PX' },
   { id: 'xsteer', name: 'xsteer', text: 'Подключение по приглашению или файлу профиля', color: '#334155', mark: 'XS' },
   { id: 'obfs', name: 'Обфускация', text: 'WireGuard поверх поддельного TCP', color: '#64748b', mark: 'OB' },
-  { id: 'recheck', name: 'ReCheck', text: 'Подбор обхода DPI для прямого трафика', color: '#64748b', mark: 'RC' },
   { id: 'net1', name: 'Сетевая библиотека', text: 'net1: общая часть протоколов VLESS, Hysteria2, Прокси, xsteer, WARP', color: '#64748b', mark: 'N1' },
 ]
 const TONE: Record<string, 'bad' | 'warn' | 'ok' | 'idle'> = { fail: 'bad', warn: 'warn', note: 'idle', ok: 'ok' }
@@ -273,7 +272,7 @@ function Plugins() {
           return (
             <div key={p.id} class={`sr-plugin${p.v ? '' : ' off'}`} title={p.text}>
               <SvcIco sm color={p.color} mark={p.mark} />
-              <span class="sr-plugin-name">{p.name}{p.id === 'recheck' && <> <Beta /></>}{m?.needs_network && !p.v && <span class="sr-muted sr-small" style={{ fontWeight: 400 }}> · нужна сеть</span>}</span>
+              <span class="sr-plugin-name">{p.name}{m?.needs_network && !p.v && <span class="sr-muted sr-small" style={{ fontWeight: 400 }}> · нужна сеть</span>}</span>
               {p.v ? <>
                 <PluginVer v={p.v} r={row(p.id)} busy={busy} w={w && !!avail} onUpdate={() => void start(p.id, 'update')} />
                 {w && avail && <span class="sr-plugin-rm"><IconBtn icon="trash" label={`Удалить ${p.name}`} disabled={busy} onClick={() => void start(p.id, 'remove')} /></span>}

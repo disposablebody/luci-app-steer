@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
 import { apply, canWrite, changes, discard, load, openPanel, setFlash, setNavigator, startLive, useStore } from './store'
 import { isRemote, rpc, errText } from './rpc'
-import { Beta, Btn, Dot, Spin, useLeave } from './ui/kit'
+import { Btn, Dot, Spin, useLeave } from './ui/kit'
 import { TaskDock } from './ui/tasks'
 import { Updates } from './ui/Updates'
 import { Logo } from './ui/Logo'
@@ -14,7 +14,6 @@ import { getPwa, type Pwa } from './shell'
 import Rules, { type RulesView } from './sections/Rules'
 import Dns from './sections/Dns'
 import Devices from './sections/Devices'
-import Recheck, { useRecheck } from './sections/Recheck'
 import Telegram from './sections/Telegram'
 import { CoreInstall } from './ui/CoreInstall'
 import Warp from './sections/Warp'
@@ -23,13 +22,12 @@ import Remote from './sections/Remote'
 import ZmMigrate from './sections/ZmMigrate'
 import Zapret2 from './sections/Zapret2'
 
-export type SectionId = 'rules' | 'devices' | 'dns' | 'zapret2' | 'recheck' | 'telegram' | 'warp' | 'remote' | 'settings'
+export type SectionId = 'rules' | 'devices' | 'dns' | 'zapret2' | 'telegram' | 'warp' | 'remote' | 'settings'
 const SECTIONS: { id: SectionId; label: string; short: string; icon: string }[] = [
   { id: 'rules', label: 'Правила и VPN', short: 'Правила', icon: 'rules' },
   { id: 'devices', label: 'Устройства', short: 'Устройства', icon: 'devices' },
   { id: 'dns', label: 'DNS', short: 'DNS', icon: 'dns' },
   { id: 'zapret2', label: 'Zapret2', short: 'Zapret2', icon: 'zapret' },
-  { id: 'recheck', label: 'ReCheck', short: 'ReCheck', icon: 'recheck' },
   { id: 'telegram', label: 'Telegram', short: 'Telegram', icon: 'telegram' },
   { id: 'warp', label: 'WARP', short: 'WARP', icon: 'warp' },
   { id: 'remote', label: 'Удалённый доступ', short: 'Снаружи', icon: 'remote' },
@@ -54,7 +52,6 @@ export default function App() {
   useEffect(() => { void openPanel(); return startLive() }, [])
   useEffect(() => { sessionStorage.setItem('steer-ui:section', section) }, [section])
   const [view, setView] = useState<RulesView>({ page: 'board' })
-  const open = (v: RulesView) => { setView(v); setSection('rules') }
   const pwa = getPwa()
   const [drawer, setDrawer] = useState(false)
   useEffect(() => {
@@ -65,13 +62,11 @@ export default function App() {
   const go = (id: SectionId) => { setDrawer(false); setView({ page: 'board' }); if (id === section) setAgain((n) => n + 1); else setSection(id) }
   useEffect(() => { setNavigator((id) => { setDrawer(false); setView({ page: 'board' }); setSection(id as SectionId) }); return () => setNavigator(null) }, [])
 
-  const rc = useRecheck(section === 'recheck')
   const outs = st.draft?.outputs ?? {}
   const rulesN = st.draft?.rules?.length ?? 0
   const warpN = Object.values(outs).filter((o) => str(o.kind) === 'warp').length
   const fail = st.live?.diag.fail ?? 0
   const counts: Partial<Record<SectionId, { text: string; alarm?: boolean; title?: string }>> = {
-    recheck: !rc.error && (rc.status?.mode === 'plugin' ? Object.values(rc.status.outputs).some(o => o.up === false) : rc.status?.enabled && !rc.status.running) ? { text: '', alarm: true, title: 'ReCheck не работает' } : undefined,
     rules: rulesN ? { text: String(rulesN) } : undefined,
     warp: warpN ? { text: String(warpN) } : undefined,
     settings: fail ? { text: String(fail), alarm: true, title: `Диагностика: проблем — ${fail}. Подробности в «Настройках»` } : undefined,
@@ -104,7 +99,7 @@ export default function App() {
         <nav class="sr-nav" aria-label="Разделы">
           {SECTIONS.filter((s) => s.id !== 'remote' || !isRemote()).map((s) => (
             <button type="button" key={s.id} class="sr-nav-item" aria-current={section === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
-              <Icon name={s.icon} />{s.label}{s.id === 'recheck' && <Beta />}
+              <Icon name={s.icon} />{s.label}
               {counts[s.id] && (counts[s.id]!.alarm
                 ? <span class="sr-nav-alarm" title={counts[s.id]!.title} aria-label={counts[s.id]!.title} />
                 : <span class="sr-nav-count">{counts[s.id]!.text}</span>)}
@@ -149,7 +144,6 @@ export default function App() {
               {section === 'devices' && <Devices />}
               {section === 'dns' && <Dns />}
               {section === 'zapret2' && <Zapret2 />}
-              {section === 'recheck' && <Recheck data={rc} open={open} />}
               {section === 'telegram' && <Telegram />}
               {section === 'warp' && <Warp />}
               {section === 'remote' && <Remote />}
@@ -162,7 +156,7 @@ export default function App() {
         {/* Удалённый доступ — раздел для настройки раз в жизни, в нижнюю панель не помещается. */}
         {SECTIONS.filter((s) => s.id !== 'remote').map((s) => (
           <button type="button" key={s.id} aria-label={s.label} aria-current={section === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
-            <Icon name={s.icon} size={s.id === 'recheck' ? 18 : 20} /><span>{s.short}</span>
+            <Icon name={s.icon} size={20} /><span>{s.short}</span>
           </button>
         ))}
       </nav>}

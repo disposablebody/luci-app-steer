@@ -4,13 +4,13 @@ import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { CATEGORIES, countryName, arr, narrowOf, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
 import { hasMethod, rpc, RpcError, type Obj, type Spec, type XsNode, errText } from '../rpc'
-import { connections, ensureLoc, fitsLatency, isLocation, locBase, locName, matchesWords, recheckOutputs, routeOf, setRoute, type Mode, type Route } from '../route'
+import { connections, ensureLoc, fitsLatency, isLocation, locBase, locName, matchesWords, routeOf, setRoute, type Mode, type Route } from '../route'
 import { flagOf, splitFlag, useNodes, variantCount, variantsText } from '../nodes'
 import { Words } from '../ui/Words'
 import { Num } from '../ui/Num'
 import { exitsOf } from './ConnCard'
 import { Countries } from '../ui/Countries'
-import { Beta, Block, Btn, Dot, Field, Group, ListText, Modal, Row, Seg, State, SvcIco, Switch } from '../ui/kit'
+import { Block, Btn, Dot, Field, Group, ListText, Modal, Seg, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { allowedSvc, useSubServices } from '../xsServices'
 
@@ -206,10 +206,9 @@ function Where({ rule, route }: { rule: Obj; index: number; route: RouteCtl }) {
     { v: 'fast', title: 'Самый быстрый', hint: 'Самое быстрое из отмеченных' },
     { v: 'manual', title: 'Вручную', hint: 'Вы сами выбираете, через что идти' },
     { v: 'bal', title: 'Балансир', hint: 'Соединения делятся между отмеченными' },
-    { v: 'direct', title: 'Напрямую', hint: rt.recheck ? 'Через провайдера, ReCheck подбирает обход DPI' : 'Мимо туннелей, через провайдера' },
+    { v: 'direct', title: 'Напрямую', hint: 'Мимо туннелей, через провайдера' },
     { v: 'block', title: 'Блок', hint: 'Соединения не пропускаются' },
   ]
-  const rcs = recheckOutputs(spec)
   const choose = (v: Mode) => {
     const fits = (n: string) => isLocation(n) || conns.some(([c, o]) => c === n && (v !== 'fast' || fitsLatency(o)))
     let members = ['fast', 'bal', 'manual'].includes(v) ? rt.members.filter(fits) : rt.members
@@ -287,14 +286,8 @@ function Where({ rule, route }: { rule: Obj; index: number; route: RouteCtl }) {
         </Group>}
       </div>}
 
-      {rt.mode === 'direct' && rcs.length > 0 && <div class="sr-mode-body">
-        <Row label={<>Обходить DPI через ReCheck <Beta /></>} hint="Если сайт не открывается напрямую, ReCheck подберёт и запомнит способ обхода">
-          <Switch label="Обходить DPI через ReCheck" disabled={!w} on={!!rt.recheck} onChange={(v) => put({ ...rt, recheck: v ? rcs[0] : undefined })} />
-        </Row>
-      </div>}
-
       {isGenerated(cur) && (rt.mode === 'auto' || rt.mode === 'fast' || rt.mode === 'manual') && <LivePick group={cur} manual={rt.mode === 'manual'} />}
-      {cur && !isGenerated(cur) && outState(cur, spec?.outputs?.[cur], st.live).tone === 'bad' && <p class="sr-callout" style={{ marginTop: 10 }}>{spec?.outputs?.[cur]?.kind === 'recheck' ? 'Выход ReCheck не работает. Поведение при сбое зависит от настроек его очередей.' : 'Это подключение сейчас не отвечает — трафик правила не пойдёт, пока оно не поднимется.'}</p>}
+      {cur && !isGenerated(cur) && outState(cur, spec?.outputs?.[cur], st.live).tone === 'bad' && <p class="sr-callout" style={{ marginTop: 10 }}>Это подключение сейчас не отвечает — трафик правила не пойдёт, пока оно не поднимется.</p>}
     </Block>
   )
 }
@@ -548,7 +541,7 @@ function InlineDns({ index, dns }: { index: number; dns: Obj | null }) {
   const st = useStore(), w = canWrite()
   const [url, setUrl] = useState(str(dns?.url))
   const ips = arr(dns?.ips)
-  const conns = Object.entries(st.draft?.outputs ?? {}).filter(([n, o]) => isConnection(o) && !isGenerated(n) && str(o.kind) !== 'recheck')
+  const conns = Object.entries(st.draft?.outputs ?? {}).filter(([n, o]) => isConnection(o) && !isGenerated(n))
   const put = (patch: Obj) => edit((d) => {
     const r = d.rules![index]; const cur: Obj = r.dns && typeof r.dns === 'object' ? { ...(r.dns as Obj) } : {}
     for (const [k, v] of Object.entries(patch)) if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) delete cur[k]; else cur[k] = v

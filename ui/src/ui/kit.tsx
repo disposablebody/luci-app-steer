@@ -120,9 +120,6 @@ export function useDismiss(open: boolean, close: () => void, ref: { current: HTM
     return () => { document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', esc, true) }
   }, [open])
 }
-/** Пометка «beta» у ещё обкатываемого (ReCheck). */
-export const Beta = () => <span class="sr-beta">beta</span>
-
 export function Row({ label, hint, children }: { label: ComponentChildren; hint?: ComponentChildren; children: ComponentChildren }) {
   return <div class="sr-row"><div class="sr-row-label">{label}{hint && <small>{hint}</small>}</div><div>{children}</div></div>
 }

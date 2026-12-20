@@ -209,7 +209,7 @@ export function connect(d: Device, ws?: WsFactory) {
 const STATUS: Record<number, string> = { 2: 'Invalid argument', 3: 'Method not found', 4: 'Not found', 5: 'No data', 6: 'Permission denied', 7: 'Timeout', 8: 'Not supported' }
 const OWN_ACCESS = ['engine', 'amnezia_preview', 'amnezia_import', 'amnezia_cleanup', 'xsteer_import', 'xsteer_enroll', 'xsteer_select',
   'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'xsteer_sub_import', 'xsteer_sub_reenroll', 'zm_migrate_apply', 'zm_migrate_undo',
-  'core_install', 'plugin_update', 'plugin_migrate', 'update_run', 'awg_install', 'sub_set', 'sub_refresh', 'recheck_set', 'recheck_forget']
+  'core_install', 'plugin_update', 'plugin_migrate', 'update_run', 'awg_install', 'sub_set', 'sub_refresh']
 
 /* Текст ошибки — как у /ubus, чтобы rpc.ts узнавал отказ так же, как дома. */
 async function ubus(link: () => Link | Promise<Link>, object: string, method: string, args: Record<string, unknown>, ms: number) {

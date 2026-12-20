@@ -12,8 +12,6 @@
           "explain",
           "catalog",
           "plugin_status",
-          "recheck_status",
-          "recheck_catalog",
           "awg_status",
           "warp_zm_status",
           "core_status",

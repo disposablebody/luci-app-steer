@@ -2,17 +2,8 @@
 import {api} from 'steer_ui.api';
 import {adapter,fail} from 'steer_ui.platform';
 import * as ubus from 'ubus';
-import {signatures as recheck_signatures,proxy,missing,unavailable} from 'steer_ui.recheck';
 const platform=adapter(), methods=api(platform);
-// Both objects live in rpcd: a synchronous nested invocation would deadlock.
-platform.recheck=(method,args,done)=>{
-    const conn=ubus.connect(); if (!conn) return unavailable();
-    const pending=conn.defer('recheck',method,args,done);
-    if (pending) return pending;
-    return ubus.error(true)==ubus.STATUS_NOT_FOUND ? missing() : unavailable();
-};
-const recheck=proxy(platform);
-const signatures={...recheck_signatures,
+const signatures={
     dns_map:{name:'',ip:'',channel:'',limit:0,cursor:''},awg_options:{out:'',draft:''},
     amnezia_preview:{data:''},amnezia_import:{data:'',drafts:[]},amnezia_cleanup:{drafts:[]},
     xsteer_pending:{},xsteer_status:{out:''},xsteer_nodes:{out:''},xsteer_import:{out:'',data:'',pin:'',draft:''},xsteer_enroll:{out:'',draft:''},xsteer_cleanup:{drafts:[]},xsteer_sub_import:{out:'',url:'',draft:''},xsteer_sub_status:{out:'',refresh:false},xsteer_sub_reenroll:{out:'',rev:''},xsteer_rebuild:{out:'',rev:''},xsteer_select:{out:'',choice:'',rev:''},xsteer_probe:{out:''},
@@ -24,8 +15,8 @@ const object={};
 function handler(name) {
     return req=>{
         try {
-            const a=req.args, mutation=index(['amnezia_preview', 'amnezia_import', 'amnezia_cleanup', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup','xsteer_sub_import','xsteer_sub_reenroll','takeover_apply', 'takeover_reset','zm_migrate_apply','zm_migrate_undo','core_install','update_run','awg_install','warp_zm','apply','select','plugin_install','plugin_remove','plugin_update','plugin_migrate','plugin_set','fetch_lists','sub_set','sub_refresh','engine','recheck_set','recheck_forget','zapret2_test','zapret2_stop','zapret2_apply','zapret2_auto','zapret2_install','zapret2_clear','zapret2_game','zapret2_discord','remote_set','remote_pair','remote_confirm','remote_cancel','remote_revoke'],name)>=0 || (name=='warp' && (a.cmd=='action' || a.cmd=='key'));
-            const invoke=()=>name in recheck_signatures ? recheck(name,a,v=>req.reply(v)) : methods[name](a);
+            const a=req.args, mutation=index(['amnezia_preview', 'amnezia_import', 'amnezia_cleanup', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup','xsteer_sub_import','xsteer_sub_reenroll','takeover_apply', 'takeover_reset','zm_migrate_apply','zm_migrate_undo','core_install','update_run','awg_install','warp_zm','apply','select','plugin_install','plugin_remove','plugin_update','plugin_migrate','plugin_set','fetch_lists','sub_set','sub_refresh','engine','zapret2_test','zapret2_stop','zapret2_apply','zapret2_auto','zapret2_install','zapret2_clear','zapret2_game','zapret2_discord','remote_set','remote_pair','remote_confirm','remote_cancel','remote_revoke'],name)>=0 || (name=='warp' && (a.cmd=='action' || a.cmd=='key'));
+            const invoke=()=>methods[name](a);
             if (mutation) {
                 const sid=a.ubus_rpc_session;
                 const denied=()=>fail('auth','Нет права на запись.');

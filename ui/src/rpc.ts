@@ -134,11 +134,6 @@ export const rpc = {
   live: () => call<Live>('live'),
   diag: () => call<Diag>('diag'),
   explain: (target: string) => call<{ text: string; rule?: string; output?: string; dns?: string }>('explain', { target }),
-  recheckStatus: () => call<RecheckStatus>('recheck_status'),
-  recheckSet: (args: Partial<RecheckSettings> & { resources?: string[] }) => call<{}>('recheck_set', args),
-  recheckForget: (output?: string) => call<{}>('recheck_forget', output === undefined ? undefined : { output }),
-  recheckCatalog: (scope: RecheckScope, label: string) => call<RecheckPreview>('recheck_catalog', { scope, label }),
-  recheckAccess: (method: 'apply' | 'recheck_set' | 'recheck_forget') => call<{ access: boolean }>('write_access', { method }),
   dnsMap: (filters: DnsFilters) => call<DnsMap>('dns_map', { ...filters }),
   dnsLog: () => call<{ upstreams?: DnsUp[]; names?: { name: string; dns?: string; rule?: string; at?: number }[] }>('dns_log'),
   catalog: () => call<Catalog>('catalog'),
@@ -228,47 +223,11 @@ export const rpc = {
   pluginJob: (job: string) => call<{ state: 'running' | 'done' | 'failed'; phase?: CorePhase; log_tail?: string; version?: string; code?: string; message?: string; detail?: string; action?: string; plugin_code?: string; updated?: { id: string; old?: string; version: string }[] }>('plugin_job', { job }, (r) => r.state === 'failed'),
 }
 
-export type RecheckScope = 'TCP' | 'GV' | 'UDP' | 'RKN'
-export interface RecheckSettings {
-  enabled: boolean; wan: string; strict: boolean; persist: boolean; watch_active: boolean
-  cache_limit: number; family_limit: number; predict_limit: number; catalog_priors: boolean; catalog_label: string
-}
 /** Обновления: ядро steer и сама панель (update_status). */
 export interface UpdateStatus {
   core?: { installed?: boolean; version?: string; latest?: string; available?: boolean }
   ui?: { version?: string; latest?: string; available?: boolean }
   job?: { id: string; target?: 'core' | 'ui'; state: 'running' | 'done' | 'failed'; step?: string; message?: string; plugin_code?: 'plugin.lib_abi_breaks'; action?: 'plugin_migrate' } | null
-}
-export interface RecheckProbe { recipe_id?: number; recipe_name?: string; stage?: string; reason_text?: string; http_status?: number; body_bytes?: number }
-/** Фоновый подбор пресетов (ReCheck 0.3.3+). name: null — ничего не помогло или ещё не проверялось (at = 0). */
-export interface RecheckPresetScore { name: string | null; ok: number; total: number; at: number; direct?: number | null; dead?: number | null; hosts?: number | null; no_bypass?: boolean; freeze_checked?: boolean | null }
-export interface RecheckPresets {
-  phase: 'disabled' | 'idle' | 'dns' | 'sites' | 'cdn' | 'youtube' | 'quic-sites' | 'quic-youtube'; running: boolean
-  sites: RecheckPresetScore | null; cdn?: RecheckPresetScore | null; youtube: RecheckPresetScore | null; quic: { sites: RecheckPresetScore | null; youtube: RecheckPresetScore | null } | null
-}
-export interface RecheckOutput {
-  up?: boolean; pid?: number; ready?: boolean; epoch?: number; interface?: string; queue?: number; watch_queue?: number
-  counters?: Partial<Record<'prefix_packets' | 'watch_packets' | 'verdicts' | 'probes', number>>
-  sites?: { target: string; proto: string; addresses: number | string[]; recipe: string | number | number[]; state: 'confirmed' | 'trial' | 'none'; until: number | string
-    /* ReCheck 0.3.0 (DPI9): стадия доказательства, рецепт, последняя проверка. */
-    stage?: 'confirmed' | 'provisional' | 'handshake_only' | 'unfit_test' | 'none'; recipe_id?: number; recipe_name?: string
-    active_until?: number; retained_until?: number
-    saved_probe?: RecheckProbe | null; live_probe?: (RecheckProbe & { at?: number }) | null }[]
-  events?: { at: number | string; target: string; kind: string; text: string }[]; saved_at?: number | string; info_error?: 'not_running' | 'unavailable'
-  presets?: RecheckPresets
-}
-export interface RecheckPlugin { mode: 'plugin'; outputs: Record<string, RecheckOutput> }
-export type RecheckStatus = RecheckStandalone | RecheckPlugin
-export interface RecheckStandalone extends RecheckSettings {
-  mode: 'standalone'
-  installed: true; running: boolean; version: string; table: boolean; conflict: boolean
-  interfaces: string[]; resource_count: number; wan_dev: string; lan_devs: string
-  queue: number; watch_queue: number; queued: number; watched: number; saved: number
-  sites: { host: string; transport: string; ips: string[]; mods: number[]; confirmed: boolean; until: number }[]
-  events: { time: string; kind: string; host: string; ip: string }[]
-}
-export interface RecheckPreview {
-  scope: RecheckScope; families: string[]; revision: string; provider_hint: boolean; first_base_recipe: number; first_base_source: 'none' | 'global' | 'provider'
 }
 /** Подписка и её автообновление: every — секунды (0 — выключено), at — последнее скачивание (unix). */
 export interface SubInfo { path: string; outputs: string[]; known: boolean; host?: string; every: number; at?: number; ok?: boolean; code?: string; message?: string; nodes?: number | null; skipped?: number; foreign?: number; rejected?: number; reason?: string }

@@ -299,7 +299,6 @@ export function adapter(opts) {
         rev:()=>target('spec.yaml') ? sha(base+'/spec.yaml') : null,
         source:()=>run([cli,'spec','source','--json','--spec',base+'/spec.yaml']),
         // Let the adapter return its own five-second engine timeout first.
-        recheckCli:(cmd,out)=>run([cli,cmd,out],null,7,false,'stdout'),
         nodeList:(cmd,out)=>run([cli,cmd,out,'--spec',base+'/spec.yaml'],null,5,false,'stdout'),
         // Only the child reads the optional PIN. No RPC text in argv, the parent
         // environment or a temporary input file. xsteer-link prints a private key.

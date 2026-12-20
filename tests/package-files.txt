@@ -135,7 +135,6 @@ usr/share/ucode/steer_ui/platform.uc
 usr/share/ucode/steer_ui/plugin_catalog.uc
 usr/share/ucode/steer_ui/plugin_jobs.uc
 usr/share/ucode/steer_ui/read.uc
-usr/share/ucode/steer_ui/recheck.uc
 usr/share/ucode/steer_ui/remote.uc
 usr/share/ucode/steer_ui/remote_exec.uc
 usr/share/ucode/steer_ui/subs.uc

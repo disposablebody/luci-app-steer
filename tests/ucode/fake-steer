@@ -22,11 +22,6 @@ case "$1" in
     cat "$4" >"$FIX/last-dry-run"
     if [ -f "$FIX/reject-check" ]; then echo refused >&2; exit 2; fi;;
  spec) test "$2 $3 $4 $5" = "source --json --spec $FIX/spec.yaml"; cat "$5";;
- recheck-info|recheck-forget)
-    test "$#" = 2 || exit 3
-    printf '%s\n' "$1 $2" >> "$FIX/rc-calls"
-    test -f "$FIX/$1-$2" || exit 2
-    cat "$FIX/$1-$2";;
  vless-nodes|hysteria2-nodes|proxy-nodes)
     test "$#" = 4 && test "$3 $4" = "--spec $FIX/spec.yaml" || exit 3
     printf '%s\n' "$1" "$2" > "$FIX/last-nodes"
@@ -35,7 +30,7 @@ case "$1" in
     cat "$FIX/nodes.json";;
  spec-schema) if [ -e "$FIX/plugin-suite" ]; then exec python3 "${FAKE_STEER%/*}/fake-plugins.py" schema; fi; echo '{"properties":{"outputs":{"additionalProperties":{"x-variants":{"direct":{},"warp":{},"legacy":{"x-absent":"no"}}}}}}';;
  version) echo '{"core":"2.3.0"}';;
- plugin) if [ -f "$FIX/rc-installed" ]; then test "$2 $3" = 'list --json'; echo '{"ok":true,"plugins":[{"id":"recheck","version":"0.2.1"}]}'; exit; fi; if [ -e "$FIX/plugin-suite" ]; then shift; exec python3 "${FAKE_STEER%/*}/fake-plugins.py" "$@"; fi; echo '{"ok":true,"plugins":[{"id":"tgws","version":"1.0"}]}';;
+ plugin) if [ -e "$FIX/plugin-suite" ]; then shift; exec python3 "${FAKE_STEER%/*}/fake-plugins.py" "$@"; fi; echo '{"ok":true,"plugins":[{"id":"tgws","version":"1.0"}]}';;
  ctl) test "$2 $3" = "--socket $FIX/steer.sock"; shift 3; cmd=$1; shift; code=0; extra=; stderr=; out='{}'
  if [ -f "$FIX/broken-ctl" ]; then echo 'invalid request' >&2; exit 2; fi
  if [ -f "$FIX/stopped" ]; then echo "steer: ctl: нет соединения с $FIX/steer.sock: No such file or directory" >&2; exit 2; fi

@@ -154,7 +154,6 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
   }
   const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'transport', 'title', 'count', 'countries', 'domain', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags', 'ipv6', 'prefix', 'tolerance', 'interval', 'silence', 'insecure', 'url', 'idle_timeout', 'default', 'weights', 'obfs', 'stream', 'stream_port'])
   if (kind === 'awg') known.add('userspace')
-  if (kind === 'recheck') for (const k of ['interface','strict','persist','watch-active','probe-resource','cache-limit','family-limit','predict-limit','queue-len','priors','ca']) known.add(k)
   if (kind === 'xsteer') for (const k of xsKeys) known.add(k)
   const extra = Object.keys(o).filter((k) => !known.has(k))
 
@@ -198,8 +197,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
                 </>
               )}
               {kind === 'interface' && <Obfs name={name} o={o} />}
-              {kind === 'group' && <Group name={name} o={o} others={others.filter(([, x]) => o.pick !== 'latency' || x.kind !== 'recheck').map(([n]) => n)} />}
-              {kind === 'recheck' && <p class="sr-small sr-sec">Настраивается на вкладке ReCheck.</p>}
+              {kind === 'group' && <Group name={name} o={o} others={others.map(([n]) => n)} />}
               {(kind === 'warp' || kind === 'tgws') && <p class="sr-small sr-sec">Настраивается на вкладке {kind === 'warp' ? 'WARP' : 'Telegram'}.</p>}
               {kind === 'xsteer' && <XsFields name={name} o={o} />}
             </div>
@@ -213,11 +211,11 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
         <div class="sr-stack">
           {modernAwg && <AwgState status={st.live?.status?.outputs?.[name]?.awg} />}
           {kind === 'xsteer' && <XsPanel name={name} o={o} />}
-          {kind !== 'recheck' && <Block title="Если подключение упало">
+          <Block title="Если подключение упало">
             <Seg full value={str(o.on_fail) || 'drop'} disabled={!w} onChange={(v) => set('on_fail', v === 'drop' ? undefined : v)}
               options={[{ v: 'drop', label: 'Не пускать' }, { v: 'direct', label: 'Напрямую' }, { v: 'zapret', label: 'Через zapret' }]} />
             <p class="sr-small sr-muted" style={{ marginTop: 8 }}>«Не пускать» безопаснее: трафик правила не утечёт мимо туннеля.</p>
-          </Block>}
+          </Block>
           {['tunnel', 'awg', 'xsteer', 'warp'].includes(kind) && (
             <Block title="Через другое подключение" note="Цепочка: сервер этого подключения доступен только через другое.">
               <Select aria-label="Через другое подключение" disabled={!w} value={str(o.over)} onChange={(e) => set('over', (e.target as HTMLSelectElement).value)}>
