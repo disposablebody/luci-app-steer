@@ -15,6 +15,9 @@ export function kindLabel(o: Obj): string {
 export const isConnection = (o: Obj) => !['direct', 'block'].includes(str(o.kind))
 /* Группы, которые панель заводит сама для «Куда» правила (route.ts): auto_…, fast_…, bal_…, man_… */
 export const isGenerated = (name: string) => /^(auto|fast|bal|man|loc)_[0-9a-z]{6}$/.test(name)
+/** Туннель WARP (suwarp1..3, suwarp-own), уже входящий в группу: в списке подключений его показывает группа. */
+export const isGroupedWarp = (name: string, outs: Record<string, { kind?: unknown; members?: unknown }>) =>
+  /^suwarp(\d+|-own)$/.test(name) && Object.values(outs).some((o) => o?.kind === 'group' && Array.isArray(o.members) && o.members.includes(name))
 /** Вариант подписки, который панель завела для правил: та же подписка, один узел (`nodes: [узел]`). */
 export const isLocation = (name: string) => /^loc_[0-9a-z]{6}$/.test(name)
 /** Узел варианта подписки — имя или номер; у локации xsteer — страна или имя ноды (`node`). */

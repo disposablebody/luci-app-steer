@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { rulesUsing } from '../route'
 import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
-import { arr, bytes, catalogServices, coreAtLeast, forLabel, isConnection, isGenerated, listLabel, outState, outTitle, ruleOn, str, sumBytes } from '../model'
+import { arr, bytes, catalogServices, coreAtLeast, forLabel, isConnection, isGenerated, isGroupedWarp, listLabel, outState, outTitle, ruleOn, str, sumBytes } from '../model'
 import { rpc, type Obj } from '../rpc'
 import { Block, Btn, Dot, IconBtn, Page, SvcIco, Switch, askConfirm, useDismiss } from '../ui/kit'
 import RuleEditor from './RuleEditor'
@@ -26,7 +26,8 @@ function Board({ open }: { open: (v: RulesView) => void }) {
   const modern = coreAtLeast(st.state?.core.version, '2.7.0')
   const kernelOnly = modern && Object.values(outs).some(o => o.kind === 'awg' && o.userspace === 'off')
   const needsModule = Object.values(outs).some(o => needsAwg(o.kind) && !(modern && o.kind === 'awg'))
-  const conns = Object.entries(outs).filter(([n, o]) => isConnection(o) && !isGenerated(n))
+  const allConns = Object.entries(outs).filter(([n, o]) => isConnection(o) && !isGenerated(n))
+  const conns = allConns.filter(([n]) => !isGroupedWarp(n, outs))
   const rules = spec?.rules ?? []
   const svcs = catalogServices(st.catalog)
   const w = canWrite()
@@ -45,7 +46,7 @@ function Board({ open }: { open: (v: RulesView) => void }) {
       {(needsModule || kernelOnly) && <AwgNeed kernelOnly={kernelOnly && !needsModule} />}
       <Block title="Подключения" count={conns.length} actions={w && <Btn sm icon="plus" title="WireGuard, AmneziaWG, xsteer, VLESS, подписка, группа" aria-label="Добавить подключение" onClick={() => open({ page: 'conn', name: null })}>Добавить</Btn>}>
         <div class="sr-grid sr-grid-3">
-          {connsShown.map(([name, o]) => <ConnCard key={name} name={name} o={o} live={st.live} names={conns.map(([n]) => n)} used={rulesUsing(st.draft, name).length} onOpen={() => open({ page: 'conn', name })} />)}
+          {connsShown.map(([name, o]) => <ConnCard key={name} name={name} o={o} live={st.live} names={allConns.map(([n]) => n)} used={rulesUsing(st.draft, name).length} onOpen={() => open({ page: 'conn', name })} />)}
           {!conns.length && w && <Ghost label="Добавить подключение" onClick={() => open({ page: 'conn', name: null })} />}
         </div>
         {conns.length > 3 && <button type="button" class="sr-more-row" onClick={() => toggleMore('conns')}><Icon name={more.conns ? 'up' : 'down'} size={14} />{more.conns ? 'Свернуть' : `Показать ещё ${conns.length - 3}`}</button>}

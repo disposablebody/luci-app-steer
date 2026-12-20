@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../src/App'
 import { bridge } from '../src/dev/mock'
@@ -43,4 +43,13 @@ test('При загруженном модуле предупреждения н
   const { install } = await openWarp(null, true)
   await new Promise((r) => setTimeout(r, 50))
   expect(screen.queryByText(/Модуль AmneziaWG не загружен/)).toBeNull(); expect(install).not.toHaveBeenCalled()
+})
+
+test('Туннели suwarp в группе не повторяются в «Подключениях»: их показывает группа', async () => {
+  setBridge(bridge); sessionStorage.setItem('steer-ui:section', 'rules'); sessionStorage.setItem('steer-ui:more', '{"conns":true}'); render(<App />)
+  const block = (await screen.findByRole('heading', { name: /^Подключения/ })).closest('section') as HTMLElement
+  await waitFor(() => expect(block.textContent).toContain('WARP'))
+  // Туннели видны только составом группы «suwarp1 → suwarp2», отдельных карточек нет.
+  expect(block.textContent!.match(/suwarp1/g)).toHaveLength(1)
+  expect(within(block).getByRole('heading', { name: /^Подключения/ }).textContent).toContain('4')
 })
