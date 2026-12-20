@@ -32,7 +32,7 @@ const CODES: Record<string, string> = {
   local_copy: 'своя копия списка',
   custom_copy: 'копия своего списка',
   exclude_copy: 'копия исключений',
-  tachyon_copy: 'копия списка Tachyon',
+  list_not_migrated: 'список внешнего каталога ZM — не переносится',
   ordered_rules: 'порядок правил, устройства и исключения сохранены',
   rule_name_kept: 'имя сохранено',
   rule_name_adjusted: 'имя приведено к формату панели или дополнено суффиксом',
@@ -86,7 +86,7 @@ function outLabel(o: ZmMigrateScan['outputs'][number]): string {
 
 function Found({ s }: { s: ZmMigrateScan }) {
   const lists = Object.entries(s.lists).filter(([, n]) => n)
-  const LN: Record<string, string> = { service: 'сервисы', exclude: 'исключения', custom: 'свои', tachyon: 'Tachyon' }
+  const LN: Record<string, string> = { service: 'сервисы', exclude: 'исключения', custom: 'свои' }
   return (
     <Block title="Что нашлось" note={s.zm_version ? `ZapretManager ${s.zm_version}${s.core_version ? ` · steer ${s.core_version}` : ''}` : undefined}>
       {s.outputs.map((o) => <div class="sr-kv" key={o.id}><span>Выход {o.id}</span><span class="sr-muted">{outLabel(o)}</span></div>)}

@@ -290,7 +290,7 @@ export interface ZmMigrateScan {
   outputs: { id: string; kind: 'interface' | 'tunnel' | 'group' | 'direct' | 'other'; device: string | null; warp: boolean; protocol: string | null; subscription: 'url' | 'manual' | null; members: number; on_fail: 'direct' | 'drop' | null }[]
   sections: { id: string; kind: 'warp' | 'vpn' | 'iface' | 'none' | null; selected: number; devices: number; effective_rules: number; scoped_rules: number; all_rules: number; inventory_only: number }[]
   rules: { total: number; scoped: number; all: number; direct: number }; clients: number
-  lists: Partial<Record<'service' | 'exclude' | 'custom' | 'tachyon', number>>
+  lists: Partial<Record<'service' | 'exclude' | 'custom', number>>
   lan: { devices: number; extra: number }
   policies: { dns_rules: number; realip_rules: number; ttl_min: number | null; torrent: Record<string, number>; quic: Record<string, number> }
   jobs: Record<'autorestart' | 'warp_repair' | 'subscriptions' | 'ping' | 'lists' | 'hotplug', boolean>

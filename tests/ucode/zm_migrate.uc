@@ -142,27 +142,27 @@ f(z,'user/exclude.lst','exclude.example\n'); f(z,'user/exclude.pfx','192.0.2.0/2
 f(z,'sec/s2/custom.lst','custom.example\n'); f(z,'sec/s2/custom.pfx','203.0.113.0/24\n'); f(z,'lists/t_messengers.srs',srs);
 const store=base+'/ui-subs.json', oldmeta='{"sub/old":{"url":"https://old.invalid/secret","at":0,"every":0,"ok":true,"code":"updated","nodes":null}}\n';
 assert(fs.open(store,'we',384).close()); save(store,oldmeta);
-r=scan(); assert(r.rules.total==7 && r.rules.scoped==4 && r.rules.all==2 && r.rules.direct==3 && r.lists.custom==1 && r.lists.tachyon==1 && r.sections[1].effective_rules==3 && r.policies.dns_rules==2,r);
+r=scan(); assert(r.rules.total==7 && r.rules.scoped==4 && r.rules.all==2 && r.rules.direct==3 && r.lists.custom==1 && length(keys(r.lists))==3 && r.sections[1].effective_rules==3 && r.policies.dns_rules==2,r);
 const tmp=z+'/sec/s2/custom.lst'; fs.unlink(tmp); r=preview(); assert(r.check=='blocked' && filter(r.items,i=>i.code=='missing_list')[0],r);
 f(z,'sec/s2/custom.lst','custom.example\n');
 // A previously stopped/disabled installation is started for apply, but its
 // boot setting is untouched; undo restores the stopped service.
 p.engine('stop'); p.engine('disable');
-r=preview(); assert(r.check=='passed' && item(r,'list','YouTube','catalog') && filter(r.items,i=>i.code=='subscription_cache')[0] && filter(r.items,i=>i.code=='manual_nodes')[0],r);
+r=preview(); assert(r.check=='passed' && item(r,'list','YouTube','catalog') && length(filter(r.items,i=>i.code=='list_not_migrated'))==2 && filter(r.items,i=>i.code=='subscription_cache')[0] && filter(r.items,i=>i.code=='manual_nodes')[0],r);
 r=apply(r.plan); assert(r.ok,r); d=json(fs.readfile(spec));
 assert(d.outputs.vpn_2.members[0]=='vpn_2_vless' && d.outputs.vpn_2_vless.over=='wg0' && d.outputs.vpn_2_vless.nodes[0]==0);
 assert(d.outputs.vpn_2_vless.subscription=='sub/vpn_2' && d.outputs.vpn_2_trojan.subscription=='sub/vpn_2' && fs.readfile(base+'/sub/vpn_2')==nodes);
 assert(d.outputs.vpn_3_vless.subscription=='sub/vpn_3_vless' && index(fs.readfile(base+'/sub/vpn_3_vless'),uuid)>=0);
 assert(d.dns.upstreams.zm_tun2_cf.out=='vpn_2' && d.dns.upstreams.zm_tunf1_cf.out=='reserve' && d.rules[0].out=='direct' && d.rules[2].scope=='device');
-assert(d.rules[2].for[0]=='device_1' && d.rules[6].quic==null && d.rules[6].out=='vpn_2');
+// Список внешнего каталога ZM (t_messengers) не переносится, и правило без списков — тоже.
+assert(d.rules[2].for[0]=='device_1' && length(d.rules)==6 && !length(filter(keys(d.lists),k=>index(k,'messengers')>=0)),d.rules);
 const db=json(fs.readfile(store)); assert(db['sub/vpn_2'].url==url && db['sub/vpn_2'].every==0 && !db['sub/vpn_3_vless'] && db['sub/old']);
 assert(fs.stat(base+'/sub/vpn_2').mode==384 && fs.stat(store).mode==384 && p.engine('enabled')==1);
-const tach=d.lists[d.rules[6].to].srs[0]; assert(fs.readfile(base+'/'+tach)==srs);
 f(base,'sub/vpn_2',nodes+'changed'); assert(undo(r.backup).code=='undo_conflict'); f(base,'sub/vpn_2',nodes);
 p.engine=action=>action=='stop' && fs.lstat(jsonpath) ? 1 : engine(action);
-assert(undo(r.backup).code=='apply' && fs.lstat(spec) && !fs.lstat(jsonpath) && fs.lstat(base+'/'+tach) && !fs.lstat(marker));
+assert(undo(r.backup).code=='apply' && fs.lstat(spec) && !fs.lstat(jsonpath) && !fs.lstat(marker));
 p.engine=engine;
-assert(undo(r.backup).ok && p.engine('running')==1 && p.engine('enabled')==1 && fs.readfile(jsonpath)==multi && fs.readfile(store)==oldmeta && !fs.lstat(spec) && !fs.lstat(base+'/'+tach));
+assert(undo(r.backup).ok && p.engine('running')==1 && p.engine('enabled')==1 && fs.readfile(jsonpath)==multi && fs.readfile(store)==oldmeta && !fs.lstat(spec));
 // A failed rollback is not reported as success. The private journal blocks
 // every later writer until the root operator reconciles files and daemon.
 p.engine=engine;

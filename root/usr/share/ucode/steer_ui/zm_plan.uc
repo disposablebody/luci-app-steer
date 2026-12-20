@@ -25,7 +25,8 @@ function pick(v,valid) { return index(valid,v)>=0 ? v : null; }
 function service(id) { return replace(id,/^s[2-9]_/,''); }
 function list_type(id) {
     const s=service(id);
-    return s=='zm_excl' ? 'exclude' : s=='custom' || match(s,/^own_/) ? 'custom' : match(s,/^t_/) ? 'tachyon' : 'service';
+    // t_* — списки внешнего каталога ZM: панель их не переносит.
+    return s=='zm_excl' ? 'exclude' : s=='custom' || match(s,/^own_/) ? 'custom' : match(s,/^t_/) ? null : 'service';
 }
 function vpn_dir(z,n) { return n ? z.state+'/sec/s'+n : z.state; }
 
@@ -57,7 +58,7 @@ export function inventory(p,s) {
             on_fail:pick(o?.on_fail,['direct','drop'])});
     }
     for (let id in keys(a?.lists ?? {})) {
-        const k=list_type(id); lists[k]=(lists[k] ?? 0)+1;
+        const k=list_type(id); if (k===null) continue; lists[k]=(lists[k] ?? 0)+1;
         const sec=sec_id(match(id,/^s([2-9])_/)?.[1]);
         emit[sec] ??= {}; emit[sec][service(id)]=true;
     }
@@ -306,6 +307,7 @@ export function plan(p,s) {
         const l=data.lists[key], kind=list_type(key), svc=lc(service(key)), info=builtin[svc];
         const name=preview_label(rule_label(info?.name)) ?? rule_labels[key] ?? preview_label(rule_label(key)) ?? 'Список';
         const bundle=[];
+        if (kind===null) { list_names[key]=[]; note('list',name,'skipped','list_not_migrated'); continue; }
         if (!only(l,['srs','domains_file','prefixes_file'])) { stop('list',name,'unsupported_list'); continue; }
         for (let f in keys(fields)) for (let path in array(l[f])) {
             if (!below(z.state,path) && !below(z.share,path) && !below(z.lists,path)) { stop('list',name,'outside_zm'); continue; }
@@ -350,6 +352,17 @@ export function plan(p,s) {
         const unavailable=!cat.ok || length(filter(entries,e=>catalog_rank(e,svc,info,sources)));
         note('list',name,'changed',linked ? copied ? 'catalog_plus_local' : 'catalog' :
             kind=='service' ? unavailable ? 'catalog_unavailable' : 'local_copy' : kind+'_copy');
+    }
+    // Правило, у которого не осталось ни одного списка, не переносится: иначе оно ловило бы всё.
+    {
+        const kept=[];
+        for (let r in data.rules) {
+            const src=array(r?.to);
+            if (length(src) && !length(filter(src,k=>length(list_names[k] ?? [k]))))
+                note('rule',preview_label(rule_label(r?.name)) ?? 'rules','skipped','list_not_migrated');
+            else push(kept,r);
+        }
+        data.rules=kept;
     }
     data.lists=lists;
     if (data.clients) {
