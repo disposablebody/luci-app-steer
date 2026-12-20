@@ -180,10 +180,9 @@ export function adapter(opts) {
     // съедал бы срок каждого файла заново. Первая попытка получает половину срока.
     let ghLast=null;
     // page=true: ждём страницу HTML (список выпусков), а не файл — проверка на HTML не нужна.
-    // noMirror=true: пакеты/конфиги без проверки SHA-256 не качаем через сторонние зеркала GitHub.
-    function download(url,tmp,seconds,page,noMirror) {
+    function download(url,tmp,seconds,page) {
         if (!https(url) || type(seconds)!='int' || seconds<1) return false;
-        if (noMirror || !length(ghMirrors) || !match(url,GH)) return fetch_once(url,tmp,seconds,page);
+        if (!length(ghMirrors) || !match(url,GH)) return fetch_once(url,tmp,seconds,page);
         let ways=['',...ghMirrors];
         if (ghLast!==null) ways=[ghLast,...filter(ways,w=>w!==ghLast)];
         const t0=time();

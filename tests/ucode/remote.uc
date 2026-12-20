@@ -164,8 +164,8 @@ assert(view_state({ok:true,spec:{subs:{a:'NEVER'}},token:'NEVER'}).spec.subs===n
 {
     const lv=view_filter('live',{ok:true,status:{outputs:{nl:{up:true,endpoint:'NEVER',exit_ip:'NEVER',geo_ip:'NEVER',exits:['NEVER'],geo:{ip:'NEVER'},awg:{live:true,endpoint:'NEVER'}}}}});
     assert(index(sprintf('%J',lv),'NEVER')<0 && lv.status.outputs.nl.up===true && lv.status.outputs.nl.awg.live===true);
-    const wz=view_filter('warp_zm_status',{ok:true,tunnels:[{n:1,device:'suwarp1',endpoint:'NEVER',up:true}]});
-    assert(index(sprintf('%J',wz),'NEVER')<0 && wz.tunnels[0].device=='suwarp1' && wz.tunnels[0].up===true);
+    const wz=view_filter('warp_zm_status',{ok:true,config:{mtu:1280,targets:'NEVER'},scan:{at:1,items:[{endpoint:'NEVER',colo:'AMS'}]},tunnels:[{n:1,device:'suwarp1',endpoint:'NEVER',up:true}]});
+    assert(index(sprintf('%J',wz),'NEVER')<0 && wz.tunnels[0].device=='suwarp1' && wz.tunnels[0].up===true && wz.scan.items[0].colo=='AMS' && wz.config.mtu==1280);
 }
 print('remote: ok\n');
 

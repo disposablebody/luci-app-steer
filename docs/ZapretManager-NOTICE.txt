@@ -52,3 +52,17 @@ SteerUI распространяется на условиях GPL-3.0-only; к�
 который скачивается во время теста. Стратегии и файлы блобов Flowseal скачиваются из
 Flowseal/zapret-discord-youtube во время теста. Пакеты zapret2 скачиваются из выпусков
 alex0310/zapret2-openwrt и распространяются их авторами на их условиях.
+
+WARP и AmneziaWG (warp-keys.sh, steer-ui-warp-zm, quicI1.ts): заимствования из Zapret Manager
+(Copyright 2026 StressOzz, Apache-2.0):
+
+- регистрация и проверка ключей Cloudflare WARP, реле, fallback через живой туннель и временный
+  туннель регистрации: _awg_cf_register, _awg_keys_main, _awg_genkey, _awg_api_ok, ветка
+  временного туннеля из do_awg_gen -> usr/share/steer-ui/warp-keys.sh;
+- параллельный prescreen точек входа и портов, проверка сохранённых портов, ротация портов из пула,
+  повторное подтверждение рукопожатия, детектирование AWG 3.1 (_awg_new_ok), маски SIP-звонка
+  (AWG_SIP_I1/AWG_SIP_I2), точечная починка туннеля с откатом и автопочинка с контролем WAN и
+  российских узлов: _st_warp_prescreen, _st_warp_ports, _st_warp_scan1, _st_warp_from_pool,
+  _st_warp_fix, do_awg_fix, _awf_tick, _st_colo_guard, _st_wfix_net_ok ->
+  usr/libexec/steer-ui-warp-zm;
+- константы SIP-звонка (AWG_SIP_I1/AWG_SIP_I2) для генератора конфигов -> ui/src/quicI1.ts.

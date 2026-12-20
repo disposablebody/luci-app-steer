@@ -18,13 +18,13 @@ var methodArgs = {
 	zapret2_service: ['action'], zapret2_log: [], zapret2_latest: ['force'], zapret2_exclude: [], zapret2_exclude_set: ['text', 'fetch'], zapret2_conf: ['action'],
 	remote_status: [], remote_journal: ['limit'], remote_set: ['enabled', 'label', 'host', 'profile'], remote_pair: [],
 	remote_confirm: ['id', 'sas', 'role', 'days', 'name'], remote_cancel: ['id'], remote_revoke: ['id'],
-	warp_zm_status: [], spec_history: [], spec_history_get: ['id'], warp_zm: ['cmd', 'count', 'repick', 'minutes'],
+	warp_zm_status: [], spec_history: [], spec_history_get: ['id'], warp_zm: ['cmd', 'count', 'repick', 'minutes', 'cfg'],
 	select: ['group', 'member', 'auto'], subs: [], sub_set: ['path', 'every'], sub_refresh: ['path'], fetch_lists: [], engine: ['action']
 };
 
 // Unbatched calls with a long timeout: they download, install or rebuild.
 var longCalls = ['zm_migrate_preview', 'sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install',
-	'zapret2_apply', 'zapret2_game', 'zapret2_discord', 'zapret2_service', 'zapret2_latest', 'zapret2_exclude_set', 'zapret2_conf', 'apply', 'fetch_lists'];
+	'zapret2_apply', 'zapret2_game', 'zapret2_discord', 'zapret2_service', 'zapret2_latest', 'zapret2_exclude_set', 'zapret2_conf', 'warp_zm', 'apply', 'fetch_lists'];
 
 function loadBundle() {
 	if (!bundle) {
@@ -55,24 +55,20 @@ function loadBundle() {
 var splashCss = '.sr-splash{position:relative;display:grid;place-items:center;min-height:60vh;z-index:2;' +
 	'font:400 13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:#71717a}' +
 	'.sr-splash .win{width:min(300px,calc(100vw - 32px));box-sizing:border-box;padding:28px 24px 0;border-radius:16px;text-align:center;' +
-	'background:#fff;border:1px solid rgba(23,23,23,.08);box-shadow:0 12px 32px -12px rgba(0,0,0,.22);animation:sr-win .32s cubic-bezier(.32,.72,0,1) both}' +
-	'.sr-splash.out{position:absolute;inset:0;pointer-events:none}' +
-	'.sr-splash.out .win{animation:sr-win-out .2s ease-in both}' +
+	'background:#fff;border:1px solid rgba(23,23,23,.08);box-shadow:0 12px 32px -12px rgba(0,0,0,.22)}' +
 	'.sr-splash svg{display:block;width:64px;height:64px;margin:0 auto 16px}' +
 	'.sr-splash rect{fill:#f4f4f5;stroke:rgba(23,23,23,.1)}' +
-	'.sr-splash path{stroke:#5e72e4;stroke-dasharray:1;stroke-dashoffset:1;animation:sr-draw .6s cubic-bezier(.32,.72,0,1) .12s forwards}' +
+	'.sr-splash path{stroke:#5e72e4}' +
 	'.sr-splash .name{font-size:17px;font-weight:500;color:#18181b}' +
 	'.sr-splash .st{margin-top:4px;min-height:19px}' +
 	'.sr-splash .bar{height:4px;margin:16px 0 20px;border-radius:2px;background:rgba(113,113,122,.16);overflow:hidden}' +
-	'.sr-splash .bar i{display:block;height:100%;width:8%;border-radius:2px;background:#5e72e4;transition:width .5s cubic-bezier(.32,.72,0,1)}' +
+	'.sr-splash .bar i{display:block;height:100%;width:8%;border-radius:2px;background:#5e72e4;transition:width .16s ease-out}' +
 	'.sr-splash .tip{margin:0 -24px;padding:12px 24px 16px;border-top:1px solid rgba(23,23,23,.07);font-size:12px;text-align:left}' +
 	'.sr-splash .tip b{display:block;font-weight:500;color:#52525b;margin-bottom:2px}' +
 	'.sr-splash.dark{color:#a1a1aa}.sr-splash.dark .win{background:#1c1c1e;border-color:rgba(237,237,237,.08);box-shadow:0 12px 32px -12px rgba(0,0,0,.6)}' +
 	'.sr-splash.dark rect{fill:#2a2a2d;stroke:rgba(237,237,237,.08)}.sr-splash.dark .name{color:#f4f4f5}.sr-splash.dark .tip{border-color:rgba(237,237,237,.07)}' +
 	'.sr-splash.dark .tip b{color:#d4d4d8}.sr-splash.dark .bar{background:rgba(161,161,170,.16)}' +
-	'@keyframes sr-win{from{opacity:0;transform:translateY(8px) scale(.97)}}@keyframes sr-win-out{to{opacity:0;transform:scale(.97)}}' +
-	'@keyframes sr-draw{to{stroke-dashoffset:0}}' +
-	'@media (prefers-reduced-motion:reduce){.sr-splash .win,.sr-splash.out .win,.sr-splash path{animation:none;stroke-dashoffset:0}.sr-splash .bar i{transition:none}}';
+	'@media (prefers-reduced-motion:reduce){.sr-splash .bar i{transition:none}}';
 
 var splashTips = [
 	'Подписку Steer вставляют в «Правила и VPN» → «Добавить подключение».',
@@ -114,7 +110,7 @@ function splash() {
 			E('div', { 'class': 'tip' }, [E('b', {}, 'Подсказка'), tip])
 		]));
 	cover.srStage = function(text, part) { splashStage(cover, text, part); };
-	requestAnimationFrame(function() { splashStage(cover, 'Загружаю интерфейс…', 0.3); });
+	splashStage(cover, 'Загружаю интерфейс…', 0.3);
 	return cover;
 }
 

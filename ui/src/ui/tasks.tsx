@@ -19,7 +19,7 @@ export type TaskHandle = {
 }
 
 const OK_HIDE_MS = 1600
-const LEAVE_MS = 240
+const LEAVE_MS = 120
 const MAX_OUTPUT = 4000
 let tasks: Task[] = []
 let nextId = 1

@@ -39,26 +39,8 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
 }
 
 export function Seg<T extends string>({ value, options, onChange, full, disabled }: { value: T; options: { v: T; label: ComponentChildren }[]; onChange: (v: T) => void; full?: boolean; disabled?: boolean }) {
-  /* Бегунок под выбранным пунктом переезжает к новому выбору. Положение берём у самой кнопки (offset*),
-   * так что перенос сегментов на вторую строку и разная ширина подписей ему не мешают. Первое
-   * положение ставится без анимации, чтобы бегунок не прилетал из угла при открытии раздела. */
-  const box = useRef<HTMLDivElement>(null)
-  const [thumb, setThumb] = useState<{ x: number; y: number; w: number; h: number; first: boolean } | null>(null)
-  useLayoutEffect(() => {
-    const place = () => {
-      const b = box.current?.querySelector<HTMLButtonElement>('button[aria-pressed=true]')
-      if (!b) { setThumb(null); return }
-      setThumb((t) => ({ x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight, first: !t }))
-    }
-    place()
-    const ro = typeof ResizeObserver === 'function' && box.current ? new ResizeObserver(place) : null
-    if (ro && box.current) ro.observe(box.current)
-    return () => ro?.disconnect()
-  }, [value, options.length])
   return (
-    <div ref={box} class={`sr-seg${full ? ' full' : ''}${thumb ? ' has-thumb' : ''}`} role="group">
-      {thumb && <span class={`sr-seg-thumb${thumb.first ? ' is-first' : ''}`} aria-hidden="true"
-        style={{ width: `${thumb.w}px`, height: `${thumb.h}px`, transform: `translate(${thumb.x}px, ${thumb.y}px)` }} />}
+    <div class={`sr-seg${full ? ' full' : ''}`} role="group">
       {options.map((o) => <button type="button" key={o.v} aria-pressed={o.v === value} disabled={disabled} onClick={() => onChange(o.v)}>{o.label}</button>)}
     </div>
   )
@@ -124,32 +106,6 @@ export function Row({ label, hint, children }: { label: ComponentChildren; hint?
   return <div class="sr-row"><div class="sr-row-label">{label}{hint && <small>{hint}</small>}</div><div>{children}</div></div>
 }
 
-/** Уход с анимацией для того, что исчезает вместе с компонентом. Preact убирает узел сразу, поэтому
- * на его месте остаётся копия с классом is-leaving: она доигрывает уход по CSS и удаляется сама. Так
- * анимацию получают все пути закрытия, а не только крестик: Esc, клик мимо, закрытие после действия. */
-export function useLeave<T extends HTMLElement>(ms = 360) {
-  const ref = useRef<T>(null)
-  useLayoutEffect(() => {
-    const node = ref.current
-    const parent = node?.parentNode
-    return () => {
-      if (!node || !parent || !node.isConnected) return
-      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-      const ghost = node.cloneNode(true) as HTMLElement
-      ghost.classList.add('is-leaving')
-      ghost.setAttribute('aria-hidden', 'true')
-      ghost.removeAttribute('role')
-      ghost.inert = true
-      parent.insertBefore(ghost, node.nextSibling)
-      let done = false
-      const drop = () => { if (!done) { done = true; ghost.remove() } }
-      ghost.addEventListener('animationend', (e) => { if (e.target === ghost) drop() })
-      window.setTimeout(drop, ms)
-    }
-  }, [])
-  return ref
-}
-
 let modalSeq = 0
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 export function Modal({ title, onClose, children, wide }: { title: ComponentChildren; onClose: () => void; children: ComponentChildren; wide?: boolean }) {
@@ -175,9 +131,8 @@ export function Modal({ title, onClose, children, wide }: { title: ComponentChil
     return () => { if (back?.isConnected) back.focus() }
   }, [])
   const root = document.querySelector('.sr') as HTMLElement | null
-  const wrap = useLeave<HTMLDivElement>()
   const node = (
-    <div class="sr-modal-wrap" ref={wrap} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <div class="sr-modal-wrap" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div class="sr-modal" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} ref={box} style={wide ? { width: 'min(860px, 100%)' } : undefined}>
         <div class="sr-modal-head"><span id={id}>{title}</span><button type="button" class="sr-icon-btn" aria-label="Закрыть" onClick={onClose}><Icon name="x" size={16} /></button></div>
         {children}

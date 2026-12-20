@@ -50,10 +50,7 @@ export function mount(node: HTMLElement, bridge: Bridge, opts?: { pwa?: Pwa; rem
     const reveal = () => {
       if (getStore().loading) return
       off(); root.hidden = false
-      // Окно гаснет поверх уже открытой панели (position: absolute у .out), раскладка не прыгает.
-      ;(cover as HTMLElement & { srStage?: (t: string, p: number) => void }).srStage?.('Готово', 1)
-      cover.classList.add('out')
-      window.setTimeout(() => cover.remove(), 240)
+      cover.remove()
     }
     off = onStore(reveal)
     queueMicrotask(reveal)

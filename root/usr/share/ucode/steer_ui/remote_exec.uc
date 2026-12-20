@@ -63,11 +63,20 @@ export function view_filter(fn,r) {
         }
         return {...r,status:{...r.status,outputs}};
     }
-    if (fn==='warp_zm_status' && type(r.tunnels)=='array') {
-        return {...r,tunnels:map(r.tunnels,t=>{
+    if (fn==='warp_zm_status') {
+        const out={...r};
+        if (type(r.tunnels)=='array') out.tunnels=map(r.tunnels,t=>{
             if (type(t)!='object') return t;
             const row={...t}; delete row.endpoint; return row;
-        })};
+        });
+        if (type(r.scan)=='object' && type(r.scan.items)=='array') {
+            out.scan={...r.scan,items:map(r.scan.items,t=>{
+                if (type(t)!='object') return t;
+                const row={...t}; delete row.endpoint; return row;
+            })};
+        }
+        if (type(r.config)=='object') { const c={...r.config}; delete c.targets; out.config=c; }
+        return out;
     }
     return r;
 };
