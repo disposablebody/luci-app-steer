@@ -72,8 +72,8 @@ if [[ "$format" != ipk ]]; then
         apk=$repo/build/apk
         if [[ ! -x $apk ]]; then
             [[ $(uname -s):$(uname -m) == Linux:x86_64 ]] || { echo 'Set APK=/path/to/apk-tools-v3' >&2; exit 1; }
-            fetch https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-3.0.12-r0.apk \
-                fcae260cc4d023fa49bb1f525e9acfd784fdce79d1f32aaf2d794835ada02932 "$tmp/apk.pkg"
+            fetch https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-3.0.13-r0.apk \
+                69bed81c8fb0912e5fd0e069804d148dfcca6f00cc004b50c87cf68246a7461f "$tmp/apk.pkg"
             tar --warning=no-unknown-keyword -xOf "$tmp/apk.pkg" sbin/apk.static > "$tmp/apk"
             install -Dm755 "$tmp/apk" "$apk"
         fi
