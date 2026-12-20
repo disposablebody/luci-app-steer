@@ -3,10 +3,8 @@ import * as fs from 'fs';
 import {decode,fail,local_text,safe_rel} from 'steer_ui.platform';
 
 // The manager checks the index signatures, target, conflicts and version ranges.
-// A read-only view of its state lets `search` query the seed (without URLs), or
-// preview the official extension feed, without enrolling a router in a feed.
-const extended='splify2-extended-plugins';
-const feeds={seed:{id:'splify2',official:true}, extended:{id:extended,official:true,priority:20,url:'https://splify2.github.io/splify2-extended-plugins/'}};
+// A read-only view of its state lets `search` query the seed (without URLs).
+const feeds={seed:{id:'splify2',official:true}};
 export function plugin_id(id) {
     return type(id)=='string' && length(id)>0 && length(id)<=64 && index(id,chr(0))<0 && !match(id,/^[\-]|[^a-z0-9-]/);
 };
@@ -79,7 +77,7 @@ export function inventory(p,wanted) {
     const list=installed(p), own={}, candidates={}, meta={}, available=[], latest={};
     if (!list) return null;
     for (let row in list) if (plugin_id(row?.id)) own[row.id]=row;
-    function add(row,src,preview) {
+    function add(row,src) {
         if (!plugin_id(row?.id)) return;
         // A blocked latest version can be the only version in the repository.
         // It is useful for showing a rollback, but must never become a candidate.
@@ -87,24 +85,19 @@ export function inventory(p,wanted) {
         if (row.id in candidates || row.compatible!==true || type(row.version)!='string') return;
         candidates[row.id]={id:row.id,name:row.name || row.id,version:row.version,source:src,needs_network:src!='seed' || !!length(row.requires?.system) || row.id=='awg',installed:row.id in own};
         if (type(row.latest)=='string') candidates[row.id].latest=row.latest;
-        meta[row.id]={deps:row.requires?.plugins,preview};
+        meta[row.id]={deps:row.requires?.plugins};
     }
     const idx=decode(local_text(p.seed+'/index.json'));
-    if (idx) for (let row in search_view(p,'seed')) if (seed_asset(p,idx,row)) add(row,'seed',false);
+    if (idx) for (let row in search_view(p,'seed')) if (seed_asset(p,idx,row)) add(row,'seed');
     // A click on a local seed/installed row must not wait for remote catalog discovery.
     if (!wanted || (!(wanted in own) && !(wanted in candidates))) {
-        for (let row in (rows(p.exec(['plugin','search','--json']),'plugins') ?? [])) add(row,'repo',false);
-        if ((!wanted || wanted=='tgws') && !('tgws' in candidates)) {
-            const repos=rows(p.exec(['plugin','repo','list','--json']),'repos');
-            if (repos && !length(filter(repos,r=>r.id==extended)))
-                for (let row in search_view(p,'extended')) if (row.id=='tgws' && row.repo==extended) add(row,'repo',true);
-        }
+        for (let row in (rows(p.exec(['plugin','search','--json']),'plugins') ?? [])) add(row,'repo');
     }
     // An installed-only plugin must remain removable even after disconnecting its feed.
     for (let id in keys(own)) if (!(id in candidates)) {
         const r=own[id]; candidates[id]={id,name:r.name || id,version:r.version ?? '',source:r.from=='seed' ? 'seed' : 'repo',needs_network:true,installed:true};
     }
-    // A seed plugin may need a missing system package through another plugin (warpbox -> awg).
+    // A seed plugin may need a missing system package through another plugin (… -> awg).
     const memo={}, visiting={};
     function network(id,depth) {
         if (id in memo) return memo[id];
@@ -124,16 +117,4 @@ export function inventory(p,wanted) {
         push(available,{...candidates[id],...(own[id] ? details(own[id]) : {})});
     }
     return {own,candidates,available,meta};
-};
-// Only the two official roles shipped by steer-core are used (index vs archive).
-// Never accept a URL/key over RPC, replace an administrator's file or enroll on read.
-export function enable_extended(p) {
-    const repos=rows(p.exec(['plugin','repo','list','--json']),'repos');
-    if (!repos) return false;
-    if (length(filter(repos,r=>r.id==extended))) return true;
-    const dst=p.target('plugins/repos.d/'+extended+'.json',[]);
-    if (!dst || fs.lstat(dst)) return false;
-    const tmp=p.temp(fs.dirname(dst)); if (!tmp) return false;
-    const ok=fs.writefile(tmp,sprintf('%J\n',feeds.extended)) && system(['/bin/ln',tmp,dst])===0;
-    fs.unlink(tmp); return ok;
 };

@@ -102,7 +102,7 @@ export function ensureLoc(d: Spec, base: string, node: string | number): string 
 export const matchesWords = (name: string, o: Obj, words: string[]) => !words.length || hasWord([name, outTitle(name, o), ...arr(o.tags)].join(' '), words)
 /** Члены «Авто»: все подходящие подключения; со словами — только те, что под них подходят. */
 function autoMembers(spec: Spec, words: string[]): string[] {
-  return connections(spec).filter(([n, o]) => fitsLatency(o) && str(o.kind) !== 'tgws' && matchesWords(n, o, words)).map(([n]) => n)
+  return connections(spec).filter(([n, o]) => fitsLatency(o) && matchesWords(n, o, words)).map(([n]) => n)
 }
 
 /** Что сейчас выбрано у правила. */

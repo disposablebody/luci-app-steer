@@ -4,8 +4,8 @@ import { canWrite, load } from '../store'
 import { Btn } from './kit'
 import { jobTick, startTask, taskFor, useJobPoll } from './tasks'
 
-// Core kind awg covers WG configuration files; warp is supplied by warpbox → awg.
-export const needsAwg = (kind: unknown) => ['awg', 'wg', 'warp', 'warpbox'].some(k => k === kind)
+// Core kind awg covers WG configuration files.
+export const needsAwg = (kind: unknown) => ['awg', 'wg'].some(k => k === kind)
 const project = 'https://github.com/Slava-Shchipunov/awg-openwrt'
 
 export function useAwg() {
@@ -53,7 +53,7 @@ export function AwgNotice({ awg, kernelOnly }: { awg: ReturnType<typeof useAwg>;
     {status && !status.loaded && <>
       <p><b>{status.installed?.kmod ? 'Пакет AmneziaWG установлен, но модуль ядра не загружен — так бывает после перезагрузки роутера.'
         : kernelOnly ? 'Для режима off нужен модуль AmneziaWG. Для обычного профиля подходит и WireGuard.'
-        : 'Модуль AmneziaWG не загружен. Он нужен только WARP с транспортом AWG: подключения AmneziaWG на Steer 2.7 работают без него.'}</b></p>
+        : 'Модуль AmneziaWG не загружен. Он нужен туннелям WARP: подключения AmneziaWG ядра работают без него.'}</b></p>
       {status.available !== false && <Btn disabled={!awg.canInstall} onClick={() => void awg.ensure()}>{status.installed?.kmod ? 'Загрузить модуль' : 'Установить AmneziaWG'}</Btn>}
       <p class="sr-small">Пакеты сборки <a href={project} target="_blank" rel="noopener noreferrer">Slava-Shchipunov/awg-openwrt</a> с GitHub под вашу прошивку ({status.board.version ?? 'версия неизвестна'}, {status.board.target ?? 'плата неизвестна'}). Они не подписаны OpenWrt.</p>
       {status.reason && <p>{status.reason}</p>}

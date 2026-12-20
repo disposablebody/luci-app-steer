@@ -9,7 +9,7 @@ const PROTO: Record<string, string> = { vless: 'VLESS', hysteria2: 'Hysteria2', 
 export function kindLabel(o: Obj): string {
   const k = str(o.kind)
   if (k === 'tunnel') return PROTO[str(o.protocol)] || 'Туннель'
-  return ({ interface: 'Интерфейс', awg: 'AmneziaWG', xsteer: 'xsteer', warp: 'WARP', tgws: 'Telegram', group: 'Группа', direct: 'Напрямую', block: 'Блок' } as Record<string, string>)[k] || k
+  return ({ interface: 'Интерфейс', awg: 'AmneziaWG', xsteer: 'xsteer', group: 'Группа', direct: 'Напрямую', block: 'Блок' } as Record<string, string>)[k] || k
 }
 /** Выходы, которые человек считает «подключениями» (VPN): всё, кроме «напрямую» и «блок». */
 export const isConnection = (o: Obj) => !['direct', 'block'].includes(str(o.kind))

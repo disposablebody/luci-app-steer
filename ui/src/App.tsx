@@ -9,12 +9,10 @@ import { TaskDock } from './ui/tasks'
 import { Updates } from './ui/Updates'
 import { Logo } from './ui/Logo'
 import pkg from '../package.json'
-import { str } from './model'
 import { getPwa, type Pwa } from './shell'
 import Rules, { type RulesView } from './sections/Rules'
 import Dns from './sections/Dns'
 import Devices from './sections/Devices'
-import Telegram from './sections/Telegram'
 import { CoreInstall } from './ui/CoreInstall'
 import Warp from './sections/Warp'
 import Settings from './sections/Settings'
@@ -22,13 +20,12 @@ import Remote from './sections/Remote'
 import ZmMigrate from './sections/ZmMigrate'
 import Zapret2 from './sections/Zapret2'
 
-export type SectionId = 'rules' | 'devices' | 'dns' | 'zapret2' | 'telegram' | 'warp' | 'remote' | 'settings'
+export type SectionId = 'rules' | 'devices' | 'dns' | 'zapret2' | 'warp' | 'remote' | 'settings'
 const SECTIONS: { id: SectionId; label: string; short: string; icon: string }[] = [
   { id: 'rules', label: 'Правила и VPN', short: 'Правила', icon: 'rules' },
   { id: 'devices', label: 'Устройства', short: 'Устройства', icon: 'devices' },
   { id: 'dns', label: 'DNS', short: 'DNS', icon: 'dns' },
   { id: 'zapret2', label: 'Zapret2', short: 'Zapret2', icon: 'zapret' },
-  { id: 'telegram', label: 'Telegram', short: 'Telegram', icon: 'telegram' },
   { id: 'warp', label: 'WARP', short: 'WARP', icon: 'warp' },
   { id: 'remote', label: 'Удалённый доступ', short: 'Снаружи', icon: 'remote' },
   { id: 'settings', label: 'Настройки', short: 'Настройки', icon: 'settings' },
@@ -64,7 +61,7 @@ export default function App() {
 
   const outs = st.draft?.outputs ?? {}
   const rulesN = st.draft?.rules?.length ?? 0
-  const warpN = Object.values(outs).filter((o) => str(o.kind) === 'warp').length
+  const warpN = Object.keys(outs).filter((n) => /^warp-zm[1-3]$/.test(n)).length
   const fail = st.live?.diag.fail ?? 0
   const counts: Partial<Record<SectionId, { text: string; alarm?: boolean; title?: string }>> = {
     rules: rulesN ? { text: String(rulesN) } : undefined,
@@ -144,7 +141,6 @@ export default function App() {
               {section === 'devices' && <Devices />}
               {section === 'dns' && <Dns />}
               {section === 'zapret2' && <Zapret2 />}
-              {section === 'telegram' && <Telegram />}
               {section === 'warp' && <Warp />}
               {section === 'remote' && <Remote />}
               {section === 'settings' && <Settings version={uiVer} onRemote={isRemote() ? undefined : () => go('remote')} />}

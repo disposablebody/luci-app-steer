@@ -8,7 +8,7 @@ assert(opkg_state(db)===false && opkg_state(db+'\nPackage: x\nProvides: splify2\
 // Демон работает, а спеки нет: свежая установка — панель сразу пишет первую спеку.
 assert(m.state().mode=='write' && m.state().rev=='absent'); save(base+'/spec.json','{}'); assert(m.state().mode=='no_source'); fs.unlink(base+'/spec.json');
 save(spec,'{"version":2,"lists":{"one":{"srs":["lists/core/a.srs"]}}}');
-let s=m.state(); assert(s.mode=='write' && s.spec.version==2 && length(s.rev)==71 && s.plugins.tgws=='1.0' && join(',',s.kinds)=='direct,warp',s);
+let s=m.state(); assert(s.mode=='write' && s.spec.version==2 && length(s.rev)==71 && s.plugins.hysteria2=='1.0' && join(',',s.kinds)=='direct,awg',s);
 p.packages=()=>({installed:true}); assert(m.state().mode=='readonly_splify2'); p.packages=()=>({installed:null}); assert(m.state().mode=='readonly_unverified'); p.packages=()=>({installed:false});
 const l=m.live(); assert(l.ok && l.status.channels[0].bytes==72 && l.diag.warn==1 && l.diag.fail==1 && l.ifaces[0].kind=='wireguard',l);
 assert(length(l.hosts)==2 && l.hosts[0].name=='Pixel-7' && l.hosts[0].ip=='192.0.2.1' && l.hosts[1].ip=='192.0.2.8',l.hosts);
@@ -37,19 +37,11 @@ assert(m.fetch_lists().updated===0 && reloads()==r0+1); save(base+'/manifest','{
     save(stamp,sprintf('%J',{at:t-4*3600,ok:true})); assert(scheduled(p).ok && at().at==t-4*3600);
     fs.unlink(stamp);
 }
-for (let q in [{cmd:'caps'}, {cmd:'status',args:{out:'cf'}},{cmd:'job',args:{out:'cf',request_id:'1234567890abcdef1234567890abcdef'}}]) assert(m.warp(q).reply.ok,q);
-assert(!m.warp({cmd:'action',args:{out:'cf',action:'unsupported'}}).ok); assert(m.warp({cmd:'action',args:{out:'cf',action:'repair_reset'}}).reply.phase=='queued'); assert(json(fs.readfile(base+'/last-warp')).action=='repair_reset');
-assert(!m.plugin_get({id:'../tgws'}).ok && !m.plugin_get({id:'absent'}).ok);
-fs.mkdir(base+'/manifests'); fs.mkdir(base+'/manifests/tgws'); save(base+'/manifests/tgws/plugin.json','{"splify2":{"settings":{"schema":"settings.schema.json"}}}'); save(base+'/manifests/tgws/settings.schema.json','{"type":"object","properties":{"pick":{"type":"boolean"}}}');
-assert(m.plugin_get({id:'tgws'}).ok && !m.plugin_set({id:'tgws',settings:{pick:'yes'}}).ok);
-assert(m.plugin_set({id:'tgws',settings:{pick:true}}).ok && m.plugin_get({id:'tgws'}).settings.pick===true);
 for (let action in ['stop','start','restart']) assert(m.engine({action}).ok && trim(fs.readfile(base+'/engine'))==action);
 assert(!m.engine({action:'disable'}).ok);
-save(base+'/reject-reload','on'); assert(m.plugin_set({id:'tgws',settings:{pick:false}}).code=='apply' && m.plugin_get({id:'tgws'}).settings.pick===true);
-fs.unlink(base+'/reject-reload'); save(base+'/lost-reload','on'); assert(m.plugin_set({id:'tgws',settings:{pick:false}}).code=='unknown' && m.state().mode=='readonly_unverified');
 // Каталога настроек нет (rm -rf /etc/steer): панель создаёт его сама, а не просит команд в терминале.
 const gone=base+'/gone-etc/steer'; fs.mkdir(base+'/gone-etc');
 const bm=bootstrap_mode({...p,base:gone,trustedBase:()=>fs.lstat(gone)?.type=='directory',ctl:()=>({code:0,spec_path:gone+'/spec.json'}),
     engine:()=>0,offline:()=>false,packages:()=>({installed:false}),objects:()=>[],residue:()=>false});
 assert(fs.lstat(gone)?.type=='directory' && (fs.lstat(gone).mode & 511)==493 && bm[0]=='write',bm);
-print('RPC read, catalog refresh, WARP, plugins, engine: OK\n');
+print('RPC read, catalog refresh, plugins, engine: OK\n');

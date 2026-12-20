@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {decode,fail,local_text} from 'steer_ui.platform';
-import {enable_extended,inventory,plugin_id,private_dir,trusted_dir} from 'steer_ui.plugin_catalog';
+import {inventory,plugin_id,private_dir,trusted_dir} from 'steer_ui.plugin_catalog';
 
 // Only the kernel-generated token selects a directory. No argv fragment is shell source.
 function token(s) { return type(s)=='string' && length(s)==36 && index(s,chr(0))<0 && !!match(s,/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/); }
@@ -179,7 +179,6 @@ export function start_job(p,spec,op,id) {
         if (!row.installed) return fail('not_installed','Плагин не установлен.');
         const r=blocked(spec,inv.own[id]); if (r) return r;
     } else if (row.installed) return fail('already_installed','Плагин уже установлен.');
-    if (inv.meta[id]?.preview && !enable_extended(p)) return fail('repo','Не удалось подключить официальный репозиторий плагина.');
     const cmd=op=='remove' ? 'remove' : row.source=='seed' ? 'ensure' : 'install';
     return job_lock(p,()=>job_conflict(p,op,id) ?? launch(p,op,id,[p.cli,'plugin',cmd,id,'--json']));
 };

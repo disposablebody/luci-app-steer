@@ -84,19 +84,6 @@ function staged_refs(x,paths) {
 };
 function reason(v) { return v?.stderr || v?.message || (type(v?.error)=='string' ? v.error : null) || v?.stdout; }
 function conflict(p) { return {...error('conflict'),rev:p.rev()}; }
-function validate_repairs(before,after) {
-    for (let name in keys(after.outputs ?? {})) {
-        const out=after.outputs[name], r=out?.repair, prev=before.outputs?.[name];
-        if (out?.kind!='warp' || !('repair' in out) ||
-            (prev?.kind=='warp' && prev.transport===out.transport && sprintf('%J',prev.repair)===sprintf('%J',r))) continue;
-        if (type(r)!='object' || index(['legacy','scheduled','off'],r.mode)<0) die('patch');
-        const scheduled=r.mode=='scheduled', delay=scheduled || (r.mode=='legacy' && out.transport!='masque');
-        if (scheduled && !('delay_s' in r)) die('patch');
-        if ('delay_s' in r && (!delay || type(r.delay_s)!='int' || r.delay_s<1 || r.delay_s>10800)) die('patch');
-        if ('max_attempts' in r && (!scheduled || type(r.max_attempts)!='int' || r.max_attempts<1 || r.max_attempts>4)) die('patch');
-        if ('rotate_from' in r && (!scheduled || (r.rotate_from!==null && r.rotate_from!==3))) die('patch');
-    }
-}
 function bootstrap_gate(p) {
     const m=bootstrap_mode(p);
     return m[0]=='write' ? null : m[0]=='conflict' ? conflict(p) : error('readonly',m[1]);
@@ -194,7 +181,6 @@ export function apply(p,a,prepare) {
             const awg=check_awg(p,before,after);
             if (awg) return awg;
             changedProfile=xs.changed;
-            validate_repairs(before,after);
         }
         // A parser diagnostic can quote an inline trust value or the contents
         // of a staged profile. Ordinary rule edits keep their core diagnostics.

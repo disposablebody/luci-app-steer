@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteerUI: WARP как в Zapret Manager (LuCI) — туннели AmneziaWG через netifd, без плагина warpbox ядра.
+# SteerUI: WARP как в Zapret Manager (LuCI) — туннели AmneziaWG через netifd.
 #
 # Логика перенесена из ZapretManager_LuCI.sh (модуль Steer: _st_warp_up, _st_warp_scan, _st_warp_scan1,
 # _st_warp_link, _st_warp_probe, _awg_cf_register, _awg_keys_main и соседние):

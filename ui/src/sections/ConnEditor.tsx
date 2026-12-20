@@ -1,7 +1,7 @@
 import { AwgNeed, needsAwg } from '../ui/AwgNeed'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
-import { addFile, canWrite, edit, getStore, navigate, useStore } from '../store'
+import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { AmneziaImport } from './Amnezia'
 import { AwgFields, AwgState } from './Awg'
 import { XsImportForm, XsFields, XsPanel } from './Xsteer'
@@ -18,14 +18,12 @@ import { Num } from '../ui/Num'
 import { Countries } from '../ui/Countries'
 
 type NewKind = 'awg' | 'xsteer' | 'tunnel' | 'interface' | 'group'
-const TYPES: { k: NewKind | 'warp' | 'tgws'; title: string; text: string; color: string; mark: string }[] = [
+const TYPES: { k: NewKind; title: string; text: string; color: string; mark: string }[] = [
   { k: 'awg', title: 'WireGuard / AmneziaWG', text: 'Вставить или загрузить файл .conf', color: '#88171a', mark: 'WG' },
   { k: 'tunnel', title: 'VLESS, Hysteria2, прокси', text: 'Подписка по ссылке или ссылки узлов', color: '#5e72e4', mark: 'VL' },
   { k: 'xsteer', title: 'xsteer', text: 'Подписка Steer, приглашение xs2:// или .conf', color: '#334155', mark: 'XS' },
   { k: 'interface', title: 'Интерфейс роутера', text: 'Уже настроенный в OpenWrt: wg0, pppoe…', color: '#475569', mark: 'IF' },
   { k: 'group', title: 'Группа', text: 'Резерв по порядку, самый быстрый или баланс', color: '#0f766e', mark: 'GR' },
-  { k: 'warp', title: 'Cloudflare WARP', text: 'На вкладке WARP', color: '#f38020', mark: 'CF' },
-  { k: 'tgws', title: 'Telegram', text: 'Мост tgws — на вкладке Telegram', color: '#229ed9', mark: 'TG' },
 ]
 const PROTOCOLS = [['vless', 'VLESS'], ['hysteria2', 'Hysteria2'], ['trojan', 'Trojan'], ['shadowsocks', 'Shadowsocks'], ['vmess', 'VMess'], ['socks', 'SOCKS'], ['http', 'HTTP']]
 
@@ -78,13 +76,13 @@ function NewConn({ onBack, onCreated }: { onBack: () => void; onCreated: (n: str
       {!kind ? (
         <div class="sr-grid sr-grid-3">
           {TYPES.map((t) => {
-            const off = (t.k === 'xsteer' && !kinds.has('xsteer')) || (t.k === 'tunnel' && !kinds.has('tunnel')) || (t.k === 'warp' && !kinds.has('warp')) || (t.k === 'tgws' && !kinds.has('tgws'))
+            const off = (t.k === 'xsteer' && !kinds.has('xsteer')) || (t.k === 'tunnel' && !kinds.has('tunnel'))
             const upgrade = t.k === 'xsteer' && xsUpgrade(st.state)
             const hint = t.k === 'awg' && modern ? 'AmneziaVPN vpn:// или .conf · AWG, VLESS, Shadowsocks' : upgrade ? (off ? '' : 'Ссылка xs:// или .conf. ') + upgrade
               : off ? 'Установите плагин в настройках' : t.text
             return (
               <button type="button" key={t.k} class="sr-tile" disabled={off} style={{ textAlign: 'left', ...(off ? { opacity: 0.5 } : {}) }}
-                onClick={() => { if (t.k === 'warp' || t.k === 'tgws') navigate(t.k === 'warp' ? 'warp' : 'telegram'); else setKind(t.k) }}>
+                onClick={() => setKind(t.k)}>
                 <div class="sr-tile-top"><span class="sr-ico" style={{ background: t.color }}>{t.mark}</span><Icon name="chevron" size={16} /></div>
                 <div class="sr-tile-name">{t.title}</div>
                 <div class="sr-small sr-muted">{hint}</div>
@@ -198,7 +196,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
               )}
               {kind === 'interface' && <Obfs name={name} o={o} />}
               {kind === 'group' && <Group name={name} o={o} others={others.map(([n]) => n)} />}
-              {(kind === 'warp' || kind === 'tgws') && <p class="sr-small sr-sec">Настраивается на вкладке {kind === 'warp' ? 'WARP' : 'Telegram'}.</p>}
+              {(kind === 'warp' || kind === 'tgws') && <p class="sr-small sr-sec">Такого подключения в steer 2.8 нет: удалите его{kind === 'warp' ? ' или переведите правила на WARP-туннели (вкладка WARP)' : ''}.</p>}
               {kind === 'xsteer' && <XsFields name={name} o={o} />}
             </div>
           </Block>
@@ -216,7 +214,7 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
               options={[{ v: 'drop', label: 'Не пускать' }, { v: 'direct', label: 'Напрямую' }, { v: 'zapret', label: 'Через zapret' }]} />
             <p class="sr-small sr-muted" style={{ marginTop: 8 }}>«Не пускать» безопаснее: трафик правила не утечёт мимо туннеля.</p>
           </Block>
-          {['tunnel', 'awg', 'xsteer', 'warp'].includes(kind) && (
+          {['tunnel', 'awg', 'xsteer'].includes(kind) && (
             <Block title="Через другое подключение" note="Цепочка: сервер этого подключения доступен только через другое.">
               <Select aria-label="Через другое подключение" disabled={!w} value={str(o.over)} onChange={(e) => set('over', (e.target as HTMLSelectElement).value)}>
                 <option value="">напрямую</option>{others.map(([n]) => <option key={n} value={n}>{n}</option>)}

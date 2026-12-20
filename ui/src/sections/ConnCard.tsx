@@ -9,8 +9,8 @@ import { SvcIco, State } from '../ui/kit'
 /* Иконка подключения по типу/протоколу — как плитки сервисов ZM. */
 const ICON: Record<string, [string, string]> = {
   vless: ['#5e72e4', 'VL'], hysteria2: ['#8b5cf6', 'HY'], trojan: ['#be123c', 'TJ'], shadowsocks: ['#0ea5e9', 'SS'], vmess: ['#6366f1', 'VM'],
-  socks: ['#64748b', 'SO'], http: ['#64748b', 'HT'], awg: ['#88171a', 'WG'], interface: ['#475569', 'IF'], warp: ['#f38020', 'CF'],
-  tgws: ['#229ed9', 'TG'], group: ['#0f766e', 'GR'], xsteer: ['#334155', 'XS'],
+  socks: ['#64748b', 'SO'], http: ['#64748b', 'HT'], awg: ['#88171a', 'WG'], interface: ['#475569', 'IF'],
+  group: ['#0f766e', 'GR'], xsteer: ['#334155', 'XS'],
 }
 export function connIcon(o: Obj): [string, string] {
   const k = str(o.kind)
@@ -142,7 +142,6 @@ function facts(name: string, o: Obj, live: Live | null): string[] {
     else if (o.stream) f.push('Поток TCP')
     if (o.fixed_endpoint) f.push('Узел закреплён')
   }
-  if (k === 'warp') { f.push(`${o.count ?? 1} × ${str(o.transport) || 'awg'}`); f.push(...arr(o.countries)) }
   if (k === 'group') f.push(({ order: 'резерв', latency: 'быстрейший', balance: 'баланс', manual: 'вручную' } as Record<string, string>)[str(o.pick) || 'order'] ?? '', arr(o.members).join(' → '))
   if (k === 'interface') f.push(str(o.device))
   if (k === 'awg') {
@@ -150,7 +149,6 @@ function facts(name: string, o: Obj, live: Live | null): string[] {
     if (!/^az-[a-f0-9]{32}\.conf$/.test(file)) f.push(file)
     if (s.awg?.impl === 'userspace') f.push('TUN')
   }
-  if (k === 'tgws') f.push(str(o.domain))
   if (o.over) f.push(`через ${str(o.over)}`)
   if (s.node) f.push(String(s.node))
   return f.filter(Boolean)

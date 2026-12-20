@@ -10,11 +10,6 @@ const literal=(text,start)=>{ let i=text.indexOf('{',start), d=0; for (let j=i;;
 const entry=read('root/usr/share/rpcd/ucode/steer-ui.uc');
 const signatures=literal(entry,entry.indexOf('const signatures='));
 const mutations=new Function('return '+entry.match(/mutation=index\((\[[^\]]+\])/)[1])();
-// warp: commands that api.uc runs through write() must also need the write right in rpcd.
-const apiSrc=read('root/usr/share/ucode/steer_ui/api.uc');
-const writeCmds=[...apiSrc.match(/warp:a=>([^?]+)\?/)[1].matchAll(/a\.cmd=='(\w+)'/g)].map(m=>m[1]);
-const aclCmds=[...entry.match(/name=='warp' && \(([^)]*)\)/)[1].matchAll(/a\.cmd=='(\w+)'/g)].map(m=>m[1]);
-assert(writeCmds.length && writeCmds.every(c=>aclCmds.includes(c)),`warp write commands ${writeCmds} vs rpcd ${aclCmds}`);
 const acl=JSON.parse(read('root/usr/share/rpcd/acl.d/luci-app-steer.json'))['luci-app-steer'];
 const aclRead=new Set(acl.read.ubus['steer-ui']), aclWrite=new Set(acl.write.ubus['steer-ui']);
 
@@ -24,8 +19,8 @@ const remoteOnly=['home_url','push_set'];
 for (const m of Object.keys(signatures)) assert(aclRead.has(m)||aclWrite.has(m)||m==='push_set',`ACL misses ${m}`);
 assert(!aclRead.has('push_set') && !aclWrite.has('push_set'),'push_set must stay remote-only');
 for (const m of [...aclRead,...aclWrite]) assert(m in signatures,`ACL lists unknown method ${m}`);
-assert.deepEqual([...mutations].sort(),[...aclWrite].filter(m=>m!=='warp').sort(),'write ACL and rpcd mutation list differ');
-for (const m of mutations) assert(!aclRead.has(m) || m==='warp',`${m} is a mutation but readable`);
+assert.deepEqual([...mutations].sort(),[...aclWrite].sort(),'write ACL and rpcd mutation list differ');
+for (const m of mutations) assert(!aclRead.has(m),`${m} is a mutation but readable`);
 
 const calls=[], env={rpctimeout:20};
 const node=()=>({style:{},appendChild(){},querySelector:()=>null,replaceWith(){},setAttribute(){},isConnected:true});

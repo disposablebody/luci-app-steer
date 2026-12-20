@@ -937,7 +937,7 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-pwa .sr-block > .sr-seg.full { margin: 0 var(--sr-m-pad); padding: 3px; box-shadow: none; border-radius: 12px; }
 /* Пояснение прямо в блоке — текст на сером фоне под группой */
 .sr .sr-pwa .sr-block > :is(p, .sr-small, .sr-muted) { background: none; border-radius: 0; padding: 0 4px; font-size: 13px; color: var(--an-text-muted); }
-/* Плитка подключения вне блока (Telegram, WARP) — отдельная группа */
+/* Плитка подключения вне блока — отдельная группа */
 .sr .sr-pwa .sr-view .sr-tile:not(.sr-block .sr-tile) { margin: 12px var(--sr-m-pad) 0; border: 0; border-radius: 12px; background: var(--an-surface-card); padding: var(--sr-m-row); }
 .sr .sr-pwa .sr-block .sr-tile:has(> .sr-open) { padding-right: 40px; }
 /* Группа ровно по ширине с полями: у полей ввода своя ширина 100%, с отступами они вылезали за край */

@@ -1,4 +1,4 @@
-# SteerUI: ключи WARP как в Zapret Manager — общая часть steer-ui-warp-key и steer-ui-warp-zm.
+# SteerUI: ключи WARP как в Zapret Manager для steer-ui-warp-zm.
 # Подключается через «.»; сама ничего не выполняет.
 #
 # Логика перенесена из ZapretManager_LuCI.sh (_awg_cf_register, _awg_keys_main, _awg_genkey):

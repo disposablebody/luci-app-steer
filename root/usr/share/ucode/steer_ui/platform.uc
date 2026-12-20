@@ -278,9 +278,7 @@ export function adapter(opts) {
     // Ответ DNS роутера на имя: для проверки подмены у провайдера (127.0.0.1 вместо адреса).
     const resolve=name=>run(['/usr/bin/nslookup',name,'127.0.0.1'],null,4,false,'stdout');
     const warpZmStatus=()=>run([opts?.warpZmWorker ?? '/usr/libexec/steer-ui-warp-zm','status'],null,10,false,'stdout');
-    const warpKey=(out,member)=>run(['/usr/bin/env','WARP_KEY_TIMEOUT=12',opts?.warpKey ?? '/usr/libexec/steer-ui-warp-key',out,''+member],null,28,false,null);
-    const logTail=n=>{ const r=run([opts?.logread ?? '/sbin/logread','-l',''+n],null,5,false,'stdout'); return r.code===0 ? r.text : null; };
-    return {base,cli,target,explain,temp,sha,ctl,owner,subGet,post,logTail,warpKey,warpZmStatus,resolve,trustedBase:()=>trusted(base),
+    return {base,cli,target,explain,temp,sha,ctl,owner,subGet,post,warpZmStatus,resolve,trustedBase:()=>trusted(base),
         offline:()=>{
             // Exit 2 alone can also mean a bad command. Never bootstrap on a timeout,
             // malformed reply, permission error, or merely a failed init status call.
@@ -425,11 +423,6 @@ export function adapter(opts) {
             return counts;
         },
         link:(src,dst)=>run(['/bin/ln','-f',src,dst]).code===0,
-        schema:id=>{
-            const dir=(opts?.plugins ?? '/usr/lib/steer/plugins')+'/'+id;
-            const rel=decode(local_text(dir+'/plugin.json'))?.splify2?.settings?.schema;
-            return safe_rel(rel) ? decode(local_text(dir+'/'+rel)) : null;
-        },
         packaged:()=>decode(local_text('/usr/share/steer-ui/catalog.json')),
         seedList:(rel,tmp)=>{
             const src=(opts?.seedLists ?? '/usr/share/steer-ui/lists')+'/'+substr(rel,6);

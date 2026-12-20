@@ -6,7 +6,7 @@ import { Block, Btn, Dot, Field, Group, Seg } from '../ui/kit'
 import { rulesUsing } from '../route'
 import { useJobPoll } from '../ui/tasks'
 
-/* WARP как в Zapret Manager (LuCI): туннели AmneziaWG через netifd (suwarpN), без плагина warpbox ядра.
+/* WARP как в Zapret Manager (LuCI): туннели AmneziaWG через netifd (suwarpN).
    Роутер сам получает ключи и разведывает точки входа; панель собирает из туннелей группу «warp-zm»,
    куда можно добавить и свой конфиг AmneziaWG. */
 export const ZM_GROUP = 'warp-zm'
@@ -31,7 +31,7 @@ export function zmOutputs(d: { outputs?: Record<string, Obj> }, devices: string[
   const g = d.outputs[ZM_GROUP]
   d.outputs[ZM_GROUP] = g && str(g.kind) === 'group' ? { ...g, members } : { kind: 'group', pick: 'order', members }
 }
-/* Правила с выходов kind: warp (warpbox ядра) — на группу «warp-zm»; сами выходы warp убираются. */
+/* Правила с выходов kind: warp (в steer 2.8 их нет) — на группу «warp-zm»; сами выходы warp убираются. */
 export function zmTakeover(d: { outputs?: Record<string, Obj>; rules?: Obj[] }): number {
   const outs = d.outputs ?? {}
   const warps = Object.entries(outs).filter(([, o]) => str(o.kind) === 'warp').map(([n]) => n)
@@ -144,7 +144,7 @@ export function WarpZm() {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <Btn disabled={!w || groupOk} onClick={() => edit((d) => zmOutputs(d, devices))}>{groupOk ? 'Группа «warp-zm» в подключениях' : inGroup ? 'Обновить группу «warp-zm»' : 'Добавить в подключения'}</Btn>
             {inGroup && coreWarps.length > 0 && (
-              <Btn disabled={!w} onClick={() => { if (confirm(`Правила с «${coreWarps.join('», «')}» (${coreRules}) перейдут на «warp-zm», а WARP ядра (warpbox) будет убран из подключений. Продолжить?`)) edit((d) => { zmTakeover(d) }) }}>
+              <Btn disabled={!w} onClick={() => { if (confirm(`Правила с «${coreWarps.join('», «')}» (${coreRules}) перейдут на «warp-zm», а прежний WARP ядра (в steer 2.8 его нет) будет убран из подключений. Продолжить?`)) edit((d) => { zmTakeover(d) }) }}>
                 Перевести правила с WARP ядра
               </Btn>
             )}

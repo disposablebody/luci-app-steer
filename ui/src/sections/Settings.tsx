@@ -13,8 +13,6 @@ import { jobTick, startTask, taskFor } from '../ui/tasks'
 /* Плагины ядра, которые знает панель: что дают человеку. Порядок — по пользе. */
 const PLUGINS: { id: string; name: string; text: string; color: string; mark: string }[] = [
   { id: 'vless', name: 'VLESS', text: 'Подписки и узлы VLESS (Reality, XHTTP, gRPC)', color: '#5e72e4', mark: 'VL' },
-  { id: 'warpbox', name: 'WARP', text: 'Cloudflare WARP с подбором точек', color: '#f38020', mark: 'CF' },
-  { id: 'tgws', name: 'Мост Telegram', text: 'Telegram через Cloudflare без прокси', color: '#229ed9', mark: 'TG' },
   { id: 'awg', name: 'AmneziaWG', text: 'Модуль ядра WireGuard/AmneziaWG', color: '#88171a', mark: 'WG' },
   { id: 'hysteria2', name: 'Hysteria2', text: 'Протокол по QUIC', color: '#8b5cf6', mark: 'HY' },
   { id: 'proxy', name: 'Прокси', text: 'Trojan, Shadowsocks, VMess, SOCKS, HTTP', color: '#0ea5e9', mark: 'PX' },

@@ -192,6 +192,7 @@ export function takeover_reset(p,a) {
     step('Резервная копия: '+dir);
     const st=fs.lstat(base);
     if (st?.type=='directory') {
+        // warp и warp-registration — остатки плагина warpbox steer 2.7: их тоже сохраняем и убираем.
         for (let f in ['spec.json','spec.yaml','ui-subs.json','.steer-ui-pending','xsteer','awg','sub','warp','warp-registration','select'])
             if (!keep(p,dir,base+'/'+f)) return fail('io','Не удалось сохранить '+base+'/'+f+' в резервную копию.',join('\n',log));
         p.command(['/bin/sh','-c','ls -lnR "$1" > "$2/permissions.txt" 2>&1','sh',base,dir],20,true);

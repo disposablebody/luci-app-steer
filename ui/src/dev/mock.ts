@@ -15,20 +15,19 @@ const spec: Spec = {
     nl: { kind: 'tunnel', protocol: 'vless', subscription: 'sub/stresskvn', active: 2, by: 'site', tags: ['Быстрый'] },
     wg0: { kind: 'interface', device: 'wg0', tags: ['LTE', 'Мобильный'] },
     home: { kind: 'awg', conf: 'awg/home.conf' },
-    warp: { kind: 'warp', count: 3, transport: 'awg', countries: ['NL', 'DE', 'FI'], exclude_countries: ['RU'] },
-    telegram: { kind: 'tgws', domain: 'tg.example.net' },
+    'warp-zm1': { kind: 'interface', device: 'suwarp1' }, 'warp-zm2': { kind: 'interface', device: 'suwarp2' },
+    'warp-zm': { kind: 'group', pick: 'order', members: ['warp-zm1', 'warp-zm2'] },
     direct: { kind: 'direct' }, block: { kind: 'block' },
   },
   rules: [
     { name: 'Телевизор в зале', for: ['tv'], to: ['all'], out: 'wg0', scope: 'device' },
     { name: 'Видео и соцсети', to: ['cat_youtube', 'cat_meta', 'cat_discord'], out: 'nl', torrent: 'direct', x_unknown_field: 'сохраняется' },
-    { name: 'Telegram', to: ['cat_telegram'], out: 'telegram' },
-    { name: 'ИИ-сервисы', to: ['cat_anthropic'], out: 'warp' },
+    { name: 'ИИ-сервисы', to: ['cat_anthropic'], out: 'warp-zm' },
     { name: 'Мои сайты', to: ['my_sites'], out: 'home', enabled: false },
   ],
 }
 let rev = 1
-const plugins: Record<string, string> = { warpbox: '1.6.0', tgws: '2.3.0', vless: '2.3.0', awg: '2.3.0', net1: '1.5.0' }
+const plugins: Record<string, string> = { vless: '2.3.0', awg: '2.3.0', net1: '1.5.0' }
 const fresh = new URLSearchParams(location.search).get('core') === 'absent'
 /* ?zm=1 — Steer настроен из ZapretManager: мастер переноса; ?zm=fail — ядро отказало предпросмотру. */
 const zmParam = new URLSearchParams(location.search).get('zm')
@@ -62,7 +61,6 @@ let updLast: typeof updJob
 let firstApply = fresh
 const freshSpec: Spec = { version: 2 }
 let pjob = { id: '', plugin: '', verb: '', polls: 0 }
-let warpJob = { id: '', polls: 0 }
 const hosts = [
   { mac: '3c:22:fb:7a:41:9e', ip: '192.168.1.20', name: 'LG-TV' }, { mac: 'a4:83:e7:11:22:33', ip: '192.168.1.31', name: 'Pixel-8' },
   { mac: 'f0:18:98:aa:bb:cc', ip: '192.168.1.40', name: 'MacBook-Pro' }, { mac: '00:1a:2b:3c:4d:5e', ip: '192.168.1.55', name: 'PS5' },
@@ -91,15 +89,14 @@ const live = () => {
     ok: true, at: Math.floor(Date.now() / 1000),
     status: {
       features: ['output_tags', 'group_tags', 'group_pin', 'exclude', 'node_only_name', 'node_names'],
-      outputs: withGroups({ nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443', exits: [{ node: 'nl-ams-3', ip: '203.0.113.41', cc: 'NL' }, { node: 'nl-ams-5', ip: '203.0.113.58', cc: 'NL' }] }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820', exit_ip: '198.51.100.7', exit_cc: 'DE' }, home: v27 ? { up: true, awg: { live: true, impl: 'userspace' } } : { up: false, failed: true, endpoint: 'home.example.org:51820' }, warp: { up: true, rtt_ms: 44, group: { pick: 'latency', selected: 'warp.1' } }, 'warp.1': { up: true, exit_ip: '104.28.40.17', exit_cc: 'NL' }, 'warp.2': { up: true }, telegram: { up: true, rtt_ms: 61 } }),
+      outputs: withGroups({ nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443', exits: [{ node: 'nl-ams-3', ip: '203.0.113.41', cc: 'NL' }, { node: 'nl-ams-5', ip: '203.0.113.58', cc: 'NL' }] }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820', exit_ip: '198.51.100.7', exit_cc: 'DE' }, home: v27 ? { up: true, awg: { live: true, impl: 'userspace' } } : { up: false, failed: true, endpoint: 'home.example.org:51820' }, 'warp-zm1': { up: true, rtt_ms: 44 }, 'warp-zm2': { up: true, rtt_ms: 51 }, 'warp.1': { up: true, exit_ip: '104.28.40.17', exit_cc: 'NL' }, 'warp.2': { up: true }, }),
       channels: [
         { name: 'nl_dom', out: 'nl', bytes: ctr('nu', 4.1e8, 9e5, k), down_bytes: ctr('nd', 6.2e10, 3e7, k), channels: ['Видео и соцсети'] },
         { name: 'wg0_dev', out: 'wg0', bytes: ctr('wu', 2.2e8, 1e5, k), down_bytes: ctr('wd', 3.9e9, 2e6, k), channels: ['Телевизор в зале'] },
-        { name: 'tg', out: 'telegram', bytes: ctr('tu', 1.1e7, 2e3, k), down_bytes: ctr('td', 8.3e7, 4e4, k), channels: ['Telegram'] },
-        { name: 'warp_dom', out: 'warp', bytes: ctr('au', 3.4e6, 1e3, k), down_bytes: ctr('ad', 2.1e7, 9e3, k), channels: ['ИИ-сервисы'] },
+        { name: 'warp_dom', out: 'warp-zm', bytes: ctr('au', 3.4e6, 1e3, k), down_bytes: ctr('ad', 2.1e7, 9e3, k), channels: ['ИИ-сервисы'] },
       ],
     },
-    diag: { warn: 0, fail: 1 }, hosts, ifaces: [{ name: 'warp.1', up: true, kind: 'wireguard' }, { name: 'warp.2', up: true, kind: 'wireguard' }, { name: 'wg0', up: true, kind: 'wireguard' }, { name: 'eth1', up: true }, { name: 'br-lan', up: true }],
+    diag: { warn: 0, fail: 1 }, hosts, ifaces: [{ name: 'suwarp1', up: true, kind: 'wireguard' }, { name: 'suwarp2', up: true, kind: 'wireguard' }, { name: 'wg0', up: true, kind: 'wireguard' }, { name: 'eth1', up: true }, { name: 'br-lan', up: true }],
   }
 }
 const catalog = { ok: true, ...(catalogJson as { version: string; entries: { file: string }[] }), entries: (catalogJson as { entries: { file: string }[] }).entries.map((e, i) => ({ ...e, present: i % 3 !== 0 })) }
@@ -347,7 +344,7 @@ export const bridge: Bridge = {
     core:{ version:coreInstalled ? coreVersion : null, running:coreInstalled && !firstApply, enabled:coreInstalled }, plugins:{}, plugins_available:[], kinds:coreInstalled ? ['direct','block','interface','group'] : [],
   } : ({ ok: true, mode: 'write', reasons: [], rev: `sha256:${rev}`, spec: JSON.parse(JSON.stringify(spec)), core: { version: coreVersion, running: true, enabled: true },
     plugins: { ...plugins },
-    plugins_available: ['vless', 'warpbox', 'tgws', 'awg', 'hysteria2', 'proxy', 'xsteer', 'obfs', 'net1'].map((id) => ({ id, version: '2.3.0', source: id === 'tgws' ? 'repo' : 'seed', needs_network: id === 'awg' || id === 'tgws', installed: id in plugins })), kinds: [...(plugins.recheck ? ['recheck'] : []), 'direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'warp', 'tgws', 'xsteer'] }),
+    plugins_available: ['vless', 'awg', 'hysteria2', 'proxy', 'xsteer', 'obfs', 'net1'].map((id) => ({ id, version: '2.3.0', source: 'seed', needs_network: id === 'awg', installed: id in plugins })), kinds: [...(plugins.recheck ? ['recheck'] : []), 'direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'warp', 'tgws', 'xsteer'] }),
   live: async () => fresh && firstApply ? {ok:false, code:'status', message:'Служба steer не запущена.'} : live(),
   catalog: async () => catalog,
   diag: async () => ({ ok: true, warn: 1, fail: 1, checks: [
@@ -357,29 +354,6 @@ export const bridge: Bridge = {
   ] }),
   explain: async (a) => { await wait(300); return { ok: true, text: `${String(a?.target)} → правило «Видео и соцсети» → nl (VLESS)\nDNS: all (adg)` } },
   dns_log: async () => ({ ok: true, upstreams: [{ name: 'adguard_doq', url: 'quic://dns.adguard-dns.com', proto: 'doq', state: 'ready', ok: 1840, fail: 2, last_ms: 23 }, { name: 'cloudflare', url: 'https://cloudflare-dns.com/dns-query', proto: 'doh', state: 'idle', ok: 112, fail: 0, last_ms: 31 }] }),
-  plugin_get: async () => ({ ok: true, settings: { domains: ['tg2.example.net', 'tg3.example.org'], warp: ['warp.1'] } }),
-  plugin_set: async () => ({ ok: true }),
-  warp: async (a) => {
-    const cmd = a?.cmd
-    if (cmd === 'caps') return { ok: true, reply: { actions: ['scan', 'apply_candidate', 'unpin', 'repick', 'restart', 'rotate', 'repair_reset'], transports: ['awg', 'masque'], repair_modes: ['legacy', 'off', 'scheduled'], ...(v25 ? { registration_policy: { builtin_bootstrap: true, fallback: 'local_key_only' }, bootstrap_profile: 'builtin' } : {}) } }
-    if (cmd === 'action') { warpJob = { id: String((a?.args as Record<string, unknown>)?.request_id), polls: 0 }; return { ok: true, reply: { state: 'queued' } } }
-    if (cmd === 'key') { const n = Number(((a?.args as Record<string, unknown>)?.member as number) ?? 1); return { ok: true, reply: { text: `Туннель ${n}: ключ записан (santa-atmo.ru, адрес 172.16.0.${n + 1})`, api: 'santa-atmo.ru', v4: `172.16.0.${n + 1}` } } }
-    if (cmd === 'trace') return { ok: true, reply: { logread: true, helper: { up: true, pid: 2154, why: null, alive: ['warp.1', 'warp.2'] }, plugin: { state: 'enabled', why: null, version: '2.7.7' }, log: [
-      { at: '19.12 09:19:18', level: 'info', text: 'warp.3: регистрация через edge-client-api.vercel.app — ключ получен' },
-      { at: '19.12 09:19:20', level: 'warn', text: 'разведка по одной, точка 188.114.97.192:2408 — молчит' },
-      { at: '19.12 09:19:20', level: 'warn', text: '188.114.97.192:2408 — рукопожатия нет' },
-      { at: '19.12 09:19:21', level: 'info', text: 'круг 1, колония/страна колонии/seen: HEL/FI/RU=2 DME/RU/RU=17 HKG/HK/RU=3; фильтр стран: 17' },
-      { at: '19.12 09:23:17', level: 'warn', text: 'latency: группа warp, член warp.1: замер http://cp.cloudflare.com/generate_204 не удался — ответ 403 вместо 204/200' },
-      { at: '19.12 09:43:17', level: 'info', text: 'supervise: warp warp запущен (pid 21549)' },
-      { at: '19.12 09:43:18', level: 'info', text: 'warp.1: работает (162.159.192.143, колония HEL)' }] } }
-    if (cmd === 'job') { warpJob.polls++; return { ok: true, reply: { state: warpJob.polls < 2 ? 'running' : 'done', results: [] } } }
-    const n = Number((spec.outputs as Record<string, Record<string, unknown>>).warp?.count ?? 1)
-    const geo = [['NL', 'AMS', '162.159.192.7', 2408, 41], ['DE', 'FRA', '188.114.97.3', 4500, 48], ['FI', 'HEL', '162.159.195.12', 500, 57], ['SE', 'ARN', '188.114.98.9', 1701, 63]]
-    const now = Math.floor(Date.now() / 1000)
-    return { ok: true, reply: { config_rev: 'r' + rev, phase: 'ready', in_use: true, pick: 'latency', selected: 1, active_job: null,
-      ...(v25 ? { repair: { mode: 'legacy', max_attempts: 4, members: [{ member: 3, state: 'waiting', attempts: 2, stage: 3, reason: 'handshake_stale', last_result: 'failed', next_attempt_at: now + 720, daily_retry_at: null }] } } : {}),
-      members: Array.from({ length: n }, (_, i) => { const g = geo[i % geo.length]; return { member: i + 1, out: `warp.${i + 1}`, device: `warp.${i + 1}`, impl: 'wireguard', health: i === 2 ? 'unhealthy' : 'healthy', reason: i === 2 ? 'handshake_stale' : v25 && i === 1 ? 'ru_colo_fallback' : null, reason_message: v25 && i === 1 ? 'Работает через Россию' : undefined, registration: v25 && i === 0 ? { via: 'bootstrap', api: 'api.cloudflareclient.com', verified: true } : undefined, endpoint: { ip: g[2], port: g[3] }, pin: i === 1 ? { ip: g[2], port: g[3] } : null, geo: { colo: g[1], colo_country: g[0], seen_country: g[0], ip: `104.28.${40 + i}.${17 + i * 3}` }, metrics: { handshake_age_s: i === 2 ? null : 30, rtt_ms: i === 2 ? null : (g[4] as number) + Math.round(Math.random() * 6), rx_bytes: '51688', tx_bytes: '22596' }, capabilities: ['repick', 'restart', 'rotate', 'repair_reset', 'unpin'] } }) } }
-  },
   dns_map: async a => {
     const rows = [
       { name: 'video.example', ip: '192.0.2.7', family: 4, source: 'real-ip', ttl: 170, backend: null, channel: 'Видео', out: 'home' },
@@ -478,7 +452,7 @@ export const bridge: Bridge = {
   nodes: async () => ({ ok: true, usable: 6, skipped: v25 ? 3 : 1, ...(v25 ? { skipped_other: 1, skipped_reasons: [{ reason: 'Неизвестный flow', count: 1, example: 'Paris 1' }, { reason: 'pinnedPeerCertificateChainSha256: хеш цепочки не поддержан', count: 1, example: '' }] } : {}), nodes: ['🇳🇱 Амстердам', '🇩🇪 Франкфурт', '🇫🇮 Хельсинки', '🇷🇺 📱 Мобильный #4', '🇵🇱 📱 Мобильный #9', '🇳🇱 ⚡️ Быстрые до 1 Гбит'].map((name, index) => ({ index, name, cc: name.slice(0, 4).includes('🇳🇱') ? 'NL' : '', type: 'ws', security: 'tls' })) }),
   select: async (a) => { const g = String(a?.group); if (a?.auto) delete pins[g]; else pins[g] = String(a?.member); return { ok: true } },
   plugin_install: async (a) => { pjob = { id: 'j' + Date.now(), plugin: String(a?.id), verb: 'install', polls: 0 }; return { ok: true, job: pjob.id } },
-  plugin_remove: async (a) => { const id = String(a?.id); if (id === 'warpbox' || id === 'tgws') return { ok: false, code: 'in_use', message: 'Плагин нужен выходам текущей спеки.', detail: id === 'warpbox' ? 'warp' : 'telegram' }; pjob = { id: 'j' + Date.now(), plugin: id, verb: 'remove', polls: 0 }; return { ok: true, job: pjob.id } },
+  plugin_remove: async (a) => { const id = String(a?.id); pjob = { id: 'j' + Date.now(), plugin: id, verb: 'remove', polls: 0 }; return { ok: true, job: pjob.id } },
   plugin_job: async (a) => {
     if (coreJob && a?.job === coreJob.id) return {ok:true,...coreJob,log_tail:coreJob.message}
     if (String(a?.job).startsWith('upd-')) { if (updJob) updLast = updJob; const j = updJob ?? updLast; return { ok: true, state: j?.state ?? 'done', message: j?.message, log_tail: j?.message } }

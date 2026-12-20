@@ -25,8 +25,7 @@ function Board({ open }: { open: (v: RulesView) => void }) {
   const outs = spec?.outputs ?? {}
   const modern = coreAtLeast(st.state?.core.version, '2.7.0')
   const kernelOnly = modern && Object.values(outs).some(o => o.kind === 'awg' && o.userspace === 'off')
-  const needsModule = Object.values(outs).some(o => needsAwg(o.kind) &&
-    !(modern && o.kind === 'awg') && !(o.kind === 'warp' && o.transport === 'masque'))
+  const needsModule = Object.values(outs).some(o => needsAwg(o.kind) && !(modern && o.kind === 'awg'))
   const conns = Object.entries(outs).filter(([n, o]) => isConnection(o) && !isGenerated(n))
   const rules = spec?.rules ?? []
   const svcs = catalogServices(st.catalog)

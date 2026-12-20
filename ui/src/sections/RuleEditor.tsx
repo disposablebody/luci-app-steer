@@ -200,7 +200,7 @@ function Where({ rule, route }: { rule: Obj; index: number; route: RouteCtl }) {
     put({ ...rt, members, weights })
   }
   const candidates = conns.filter(([, o]) => rt.mode !== 'fast' || fitsLatency(o))
-  const autoList = conns.filter(([n, o]) => str(o.kind) !== 'tgws' && fitsLatency(o) && matchesWords(n, o, rt.tags))
+  const autoList = conns.filter(([n, o]) => fitsLatency(o) && matchesWords(n, o, rt.tags))
   const modes: { v: Mode; title: string; hint: string }[] = [
     { v: 'auto', title: 'Авто', hint: 'Самое быстрое из всех подходящих подключений' },
     { v: 'fast', title: 'Самый быстрый', hint: 'Самое быстрое из отмеченных' },
