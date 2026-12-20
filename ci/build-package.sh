@@ -58,6 +58,8 @@ HOOK
   echo ')'
   echo '('
   echo "ubus call service delete '{\"name\":\"steer-ui-xdns\"}' >/dev/null 2>&1 || true"
+  # Автопочинка WARP (steer-ui-warp-zm autofix): строка cron уходит вместе с пакетом.
+  echo "[ -f /etc/crontabs/root ] && grep -qF '# steer-ui-warp-zm' /etc/crontabs/root && sed -i '/# steer-ui-warp-zm\$/d' /etc/crontabs/root && { /etc/init.d/cron restart >/dev/null 2>&1 || true; } || true"
   echo ')'
   tail -n +2 "$payload/usr/libexec/steer-ui-fw-zone"
 } > "$tmp/postrm"

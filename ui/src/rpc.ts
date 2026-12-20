@@ -156,6 +156,7 @@ export const rpc = {
   awgInstall: () => call<{ job: string } | { unchanged: true }>('awg_install'),
   warpZmStatus: () => call<import('./sections/WarpZm').ZmStatus>('warp_zm_status'),
   warpZm: (cmd: 'up' | 'down' | 'forget', count: number, repick?: boolean) => call<{ job: string }>('warp_zm', { cmd, count, repick: !!repick }),
+  warpZmAutofix: (minutes: 0 | 5 | 15 | 30) => call<{ ok: boolean }>('warp_zm', { cmd: 'autofix', minutes }),
   awgAccess: () => call<{ access: boolean }>('write_access', { method: 'awg_install' }),
   pluginGet: (id: string) => call<{ settings: Obj; schema?: Obj }>('plugin_get', { id }),
   pluginSet: (id: string, settings: Obj) => call<{}>('plugin_set', { id, settings }),

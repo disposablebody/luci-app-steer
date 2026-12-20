@@ -92,4 +92,13 @@ let zj=m.warp_zm({cmd:'up',count:2,repick:true}); assert(zj.ok && length(zj.job)
 let zr=zpoll(zj.job); assert(zr.ok && zr.state=='done',zr); assert(trim(fs.readfile(zw+'.args'))=='up 2 repick');
 fs.writefile(zw,'#!/bin/sh\necho \'{"ok":false,"code":"none_up","error":"Туннель WARP не поднялся"}\'\nexit 1\n');
 zj=m.warp_zm({cmd:'down'}); zr=zpoll(zj.job); assert(zr.state=='failed' && index(sprintf('%J',zr),'не поднялся')>=0,zr);
+// Автопочинка: только 0/5/15/30, сразу и без задания; в статусе — интервал и журнал без мусора.
+fs.writefile(zw,'#!/bin/sh\necho "$*" > "$0.args"\necho \'{"ok":true}\'\n');
+for (let x in [1,60,'5',null]) assert(m.warp_zm({cmd:'autofix',minutes:x}).code=='invalid_args',x);
+assert(m.warp_zm({cmd:'autofix',minutes:15}).ok && trim(fs.readfile(zw+'.args'))=='autofix 15');
+assert(m.warp_zm({cmd:'autofix',minutes:0}).ok && trim(fs.readfile(zw+'.args'))=='autofix off');
+fs.writefile(zw,'#!/bin/sh\necho \'{"ok":false,"code":"cron","error":"Не удалось записать расписание в cron."}\'\nexit 1\n');
+assert(m.warp_zm({cmd:'autofix',minutes:5}).code=='cron');
+p.warpZmStatus=()=>({code:0,text:'{"ok":true,"keys":1,"autofix":{"minutes":5,"log":[{"at":100,"text":"починено"},{"at":"x"}]},"tunnels":[]}\n'});
+zs=m.warp_zm_status(); assert(zs.autofix.minutes==5 && length(zs.autofix.log)==1 && zs.autofix.log[0].text=='починено',zs);
 print('WARP like ZM LuCI: status, argument whitelist, job with JSON result: OK\n');

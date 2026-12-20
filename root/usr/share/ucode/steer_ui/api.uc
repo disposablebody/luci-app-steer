@@ -130,7 +130,8 @@ function warp_trace(p,out) {
 function warp_zm_status(p) {
     const r=p.warpZmStatus?.(), v=r?.code===0 ? decode(r.text) : null;
     if (!v?.ok) return fail('warp_zm','Не удалось прочитать состояние туннелей WARP (ZM).');
-    return {ok:true,keys:v.keys ?? 0,tunnels:v.tunnels ?? [],job:last_job(p,'warp_zm')};
+    const af=type(v.autofix)=='object' ? {minutes:type(v.autofix.minutes)=='int' ? v.autofix.minutes : 0,log:filter(v.autofix.log ?? [],x=>type(x?.at)=='int' && type(x?.text)=='string')} : {minutes:0,log:[]};
+    return {ok:true,keys:v.keys ?? 0,tunnels:v.tunnels ?? [],autofix:af,job:last_job(p,'warp_zm')};
 }
 function warp_zm_args(a) {
     if (type(a)!='object') return null;
@@ -258,7 +259,18 @@ export function api(p) {
         remote_pair:a=>remote_pair(p,a),remote_confirm:a=>remote_confirm(p,a),remote_cancel:a=>remote_cancel(p,a),remote_revoke:a=>remote_revoke(p,a),home_url:()=>home_url(p),push_set:a=>push_set(p,a),
         catalog:()=>catalog(p),plugin_get:a=>settings(p,a.id),apply:a=>apply(p,a),
         warp_zm_status:()=>warp_zm_status(p),
-        warp_zm:a=>{ const w=warp_zm_args(a); return !w ? bad() : !p.trustedBase() ? error('readonly') : locked(p,()=>panel_mode(p,source(p))[0]=='write' ? start_warp_zm_job(p,w) : error('readonly'),true); },
+        warp_zm:a=>{
+            // Автопочинка: только интервал и строка cron, без задания — отвечает сразу.
+            if (a?.cmd=='autofix') {
+                if (index([0,5,15,30],a.minutes)<0) return bad();
+                if (!p.trustedBase()) return error('readonly');
+                return locked(p,()=>{
+                    if (panel_mode(p,source(p))[0]!='write') return error('readonly');
+                    const r=p.command([p.warpZmWorker,'autofix',a.minutes ? ''+a.minutes : 'off'],15), v=decode(r?.text);
+                    return v?.ok===true ? {ok:true} : fail(v?.code ?? 'warp_zm',v?.error ?? 'Не удалось изменить автопочинку WARP.');
+                },true);
+            }
+            const w=warp_zm_args(a); return !w ? bad() : !p.trustedBase() ? error('readonly') : locked(p,()=>panel_mode(p,source(p))[0]=='write' ? start_warp_zm_job(p,w) : error('readonly'),true); },
         warp:a=>a.cmd=='action' || a.cmd=='key' ? write(()=>warp(p,a.cmd,a.args ?? {})) : warp(p,a.cmd,a.args ?? {}),
         subs:()=>{ const s=source(p); return s.spec ? subs(p,s.spec) : fail('no_source',s.spec_error); },
         sub_set:a=>write(spec=>sub_set(p,spec,a)), sub_refresh:a=>write((spec,rev)=>refresh(p,spec,a ?? {},rev)),

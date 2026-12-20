@@ -44,6 +44,7 @@ PY
     esac
     grep -Fxq '/etc/init.d/steer-ui-firewall start' "$tmp/postinst"
     grep -Fxq 'set -- remove' "$tmp/postrm"
+    grep -Fq "sed -i '/# steer-ui-warp-zm\$/d' /etc/crontabs/root" "$tmp/postrm"
     grep -Fxq '/usr/libexec/steer-ui-sub-cron install || exit 1' "$tmp/postinst"
     block() { awk -v want="$1" '$0 == "(" { n++; on = (n == want); next } $0 == ")" && on { on = 0; next } on' "$tmp/postrm"; }
     diff -u <(block 1) <(tail -n +2 "$payload/usr/libexec/steer-ui-sub-cron")
@@ -69,7 +70,7 @@ assert all(p.read_bytes()[:4] != b'\x7fELF' for p in files)
 groups = json.loads((share / 'rpcd/acl.d/luci-app-steer.json').read_text())
 acl = groups['luci-app-steer']
 assert set(groups) == {'luci-app-steer'}
-assert acl['read'] == {'ubus': {'steer-ui': ['state', 'home_url', 'push_set', 'takeover_scan', 'zm_migrate_scan', 'zm_migrate_preview', 'live', 'diag', 'nodes', 'node_settings', 'subs', 'explain', 'dns_log', 'catalog', 'plugin_get', 'plugin_status', 'plugin_job', 'warp', 'recheck_status', 'recheck_catalog', 'awg_status', 'warp_zm_status', 'core_status', 'update_status', 'xsteer_pending', 'xsteer_status', 'xsteer_nodes', 'xsteer_sub_status', 'dns_map', 'awg_options', 'zapret2_status', 'zapret2_results', 'remote_status', 'remote_journal']}}
+assert acl['read'] == {'ubus': {'steer-ui': ['state', 'home_url', 'takeover_scan', 'zm_migrate_scan', 'zm_migrate_preview', 'live', 'diag', 'nodes', 'node_settings', 'subs', 'explain', 'dns_log', 'catalog', 'plugin_get', 'plugin_status', 'plugin_job', 'warp', 'recheck_status', 'recheck_catalog', 'awg_status', 'warp_zm_status', 'core_status', 'update_status', 'xsteer_pending', 'xsteer_status', 'xsteer_nodes', 'xsteer_sub_status', 'dns_map', 'awg_options', 'zapret2_status', 'zapret2_results', 'remote_status', 'remote_journal']}}
 assert acl['write'] == {'ubus': {'steer-ui': ['apply', 'warp', 'plugin_set', 'plugin_install', 'plugin_remove', 'plugin_update', 'plugin_migrate', 'fetch_lists', 'sub_set', 'sub_refresh', 'engine', 'select', 'recheck_set', 'recheck_forget', 'awg_install', 'warp_zm', 'core_install', 'update_run', 'takeover_apply', 'takeover_reset', 'zm_migrate_apply', 'zm_migrate_undo', 'xsteer_import', 'xsteer_enroll', 'xsteer_select', 'xsteer_probe', 'xsteer_rebuild', 'xsteer_cleanup', 'xsteer_sub_import', 'xsteer_sub_reenroll', 'amnezia_preview', 'amnezia_import', 'amnezia_cleanup', 'zapret2_test', 'zapret2_stop', 'zapret2_apply', 'zapret2_auto', 'zapret2_install', 'zapret2_clear', 'zapret2_game', 'zapret2_discord', 'remote_set', 'remote_pair', 'remote_confirm', 'remote_cancel', 'remote_revoke']}}
 # Роли удалённого доступа: только steer-ui, без remote_* и без записи у «смотреть».
 for role in ('view', 'full'):
@@ -81,7 +82,9 @@ for role in ('view', 'full'):
     assert names and not any(m.startswith('remote_') for m in names), role
     assert role == 'full' or ('write' not in g and 'dns_log' not in names and 'subs' not in names)
     # «Полный» — всё, что у панели в LuCI, кроме remote_*: новый метод панели не теряется у удалённой роли.
-    assert role != 'full' or all(set(g[k]['ubus']['steer-ui']) == {m for m in acl[k]['ubus']['steer-ui'] if not m.startswith('remote_') and m != 'takeover_reset'} for k in ('read', 'write')), role
+    # push_set есть только у удалённых ролей: dev подставляет помощник, в LuCI метода нет.
+    assert 'push_set' in names, role
+    assert role != 'full' or all(set(g[k]['ubus']['steer-ui']) == {m for m in acl[k]['ubus']['steer-ui'] if not m.startswith('remote_') and m != 'takeover_reset'} | ({'push_set'} if k == 'read' else set()) for k in ('read', 'write')), role
 menu = json.loads((share / 'luci/menu.d/luci-app-steer.json').read_text())
 assert menu['admin/services/steer']['depends']['acl'] == ['luci-app-steer']
 PY

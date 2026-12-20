@@ -23,7 +23,10 @@ umask 077
 say() { printf '%s\n' "$*"; }
 wk_say() { say "$*"; }
 WK_TMP=$TMP
-. "${STEER_UI_SHARE:-/usr/share/steer-ui}/warp-keys.sh" || fail "нет warp-keys.sh"
+WK_LIB="${STEER_UI_SHARE:-/usr/share/steer-ui}/warp-keys.sh"
+# «.» без файла в dash завершает скрипт сразу, поэтому файл проверяется заранее.
+[ -r "$WK_LIB" ] || fail "нет warp-keys.sh"
+. "$WK_LIB"
 
 fail() { say "Ошибка: $*" >&2; exit 1; }
 

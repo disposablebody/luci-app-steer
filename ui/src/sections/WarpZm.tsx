@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { addFile, canWrite, edit, useStore } from '../store'
 import { ago, arr, bytes, str } from '../model'
 import { rpc, type Obj, errText } from '../rpc'
-import { Block, Btn, Dot, Field, Seg } from '../ui/kit'
+import { Block, Btn, Dot, Field, Group, Seg } from '../ui/kit'
 import { rulesUsing } from '../route'
 import { useJobPoll } from '../ui/tasks'
 
@@ -15,7 +15,7 @@ const zmOut = (n: number) => `warp-zm${n}`
 const ownConf = `awg/${ZM_OWN}.conf`
 
 type Tunnel = { n: number; device: string; endpoint?: string; colo?: string; up?: boolean; handshake_age_s?: number | null; rx_bytes?: number; tx_bytes?: number }
-export type ZmStatus = { keys?: number; tunnels?: Tunnel[]; job?: string | null }
+export type ZmStatus = { keys?: number; tunnels?: Tunnel[]; job?: string | null; autofix?: { minutes: number; log: { at: number; text: string }[] } }
 
 /* Выходы kind: interface на туннели и группа «warp-zm»: свой конфиг первым (pick order — он главнее), затем туннели WARP. */
 export function zmOutputs(d: { outputs?: Record<string, Obj> }, devices: string[]) {
@@ -82,7 +82,14 @@ export function WarpZm() {
     try { const r = await rpc.warpZm(cmd, Number(count), repick); if ('job' in r && r.job) setJob(r.job) } catch (e) { setErr(errText(e)) }
     setSending(false)
   }
+  const setAutofix = async (v: string) => {
+    if (sending) return
+    setErr(''); setSending(true)
+    try { await rpc.warpZmAutofix(Number(v) as 0 | 5 | 15 | 30); setNonce((x) => x + 1) } catch (e) { setErr(errText(e)) }
+    setSending(false)
+  }
   const tunnels = s?.tunnels ?? []
+  const af = s?.autofix
   const outs = st.draft?.outputs ?? {}
   const devices = tunnels.filter((t) => t.up).map((t) => t.device)
   const inGroup = !!outs[ZM_GROUP]
@@ -121,6 +128,17 @@ export function WarpZm() {
         {tunnels.length > 0 && <Btn kind="ghost" disabled={!w || !!job || sending} onClick={() => run('down')}>Убрать</Btn>}
         {!tunnels.length && (s?.keys ?? 0) > 0 && <Btn kind="ghost" disabled={!w || !!job || sending} onClick={() => run('forget')}>Удалить ключи</Btn>}
       </div>
+      {tunnels.length > 0 && af && (
+        <div style={{ marginTop: 16, display: 'grid', gap: 8 }}>
+          <Group label="Автопочинка" hint="Туннель молчит дольше интервала — роутер сам подбирает точки заново, до трёх попыток подряд. Как в Zapret Manager.">
+            <Seg value={String(af.minutes)} disabled={!w || sending} onChange={(v) => void setAutofix(v)}
+              options={[{ v: '0', label: 'Выкл' }, { v: '5', label: '5 мин' }, { v: '15', label: '15 мин' }, { v: '30', label: '30 мин' }]} />
+          </Group>
+          {af.log.length > 0 && <ul class="sr-small sr-muted" style={{ margin: 0, paddingLeft: 18 }}>
+            {af.log.slice(-5).reverse().map((x) => <li key={x.at + x.text}>{ago(Date.now() / 1000 - x.at)}: {x.text}</li>)}
+          </ul>}
+        </div>
+      )}
       {devices.length > 0 && (
         <div style={{ marginTop: 16, display: 'grid', gap: 12 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
