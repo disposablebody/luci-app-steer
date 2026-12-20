@@ -128,7 +128,7 @@ describe('Warp section UI', () => {
     await waitFor(() => expect(warpZm).toHaveBeenCalledWith(expect.objectContaining({ cmd: 'config' })))
   })
 
-  it('поддерживает пресет SIP-звонок (ZM 3.1), точечную починку и сброс автопочинки', async () => {
+  it('поддерживает SIP INVITE (I1+I2), параметры suwarp, джиттер, закрепление на WARP 2 и сброс автопочинки', async () => {
     const warpZm = vi.fn(async (a?: Record<string, unknown>) => {
       if (a?.cmd === 'genkey') return {
         ok: true, priv: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', pub: 'B',
@@ -148,10 +148,14 @@ describe('Warp section UI', () => {
     setBridge({ ...bridge, warp_zm: warpZm, warp_zm_status: statusWithDead })
     await load()
     render(<Warp />)
+    await screen.findByText('Туннели WARP')
+    expect(screen.queryByText(/как в Zapret Manager/i)).toBeNull()
     await screen.findByText(/RU-узел DME · попытка 2\/4/)
+    await screen.findByText(/42 мс ±3 мс/)
     await screen.findByText(/Нет интернета у роутера/)
 
-    fireEvent.click(screen.getByRole('button', { name: 'SIP-звонок (ZM 3.1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'SIP INVITE (I1+I2)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'AWG 3.1' }))
     fireEvent.click(screen.getByRole('button', { name: 'Сгенерировать ключи на роутере' }))
     await waitFor(() => expect(warpZm).toHaveBeenCalledWith({ cmd: 'genkey' }))
     await screen.findByText(/Ключи готовы/)
@@ -159,8 +163,21 @@ describe('Warp section UI', () => {
     const f = getStore().files['awg/warp-gen.conf']
     const conf = f && 'text' in f ? f.text : ''
     expect(conf).toContain('I2 = ')
+    expect(conf).toContain('S3 = 0')
     expect(conf).toContain('RandomTrailers = on')
     expect(conf).toContain('DisableCookies = on')
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'W2' })[0])
+    await waitFor(() => expect(warpZm).toHaveBeenCalledWith({ cmd: 'pin', cfg: { n: 2, endpoint: '188.114.97.1:4500', colo: 'AMS' } }))
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Перебор портов на IP' }))
+    fireEvent.input(screen.getByPlaceholderText('1.1.1.1'), { target: { value: '8.8.8.8' } })
+    fireEvent.click(screen.getByRole('switch', { name: 'AWG 3.0' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить параметры' }))
+    await waitFor(() => expect(warpZm).toHaveBeenCalledWith(expect.objectContaining({
+      cmd: 'config',
+      cfg: expect.objectContaining({ sweep_ports: true, ping_target: '8.8.8.8', awg30: true }),
+    })))
 
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить счётчик' }))
     await waitFor(() => expect(warpZm).toHaveBeenCalledWith({ cmd: 'autofix_reset' }))

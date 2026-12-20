@@ -15,7 +15,7 @@ export type Awg30Key =
   | 'keepaliveTimeout'
   | 'maxHandshakeAttempts'
 
-export type WarpI1Mode = 'quic' | 'quic2' | 'dns' | 'stun' | 'sip' | 'icloud' | 'sni'
+export type WarpI1Mode = 'quic' | 'quic2' | 'dns' | 'stun' | 'sip' | 'sip_invite' | 'icloud' | 'sni'
 
 export const AWG_PROTOCOLS: { id: AwgProtocol; label: string; hint: string }[] = [
   { id: 'awg10', label: 'AWG 1.0', hint: 'Jc, Jmin, Jmax, S1, S2, H1–H4' },

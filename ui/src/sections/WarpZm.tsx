@@ -6,10 +6,10 @@ import { rpc, type Obj, errText } from '../rpc'
 import { Block, Btn, Dot, Field, Group, Row, Seg, Switch, askConfirm } from '../ui/kit'
 import { rulesUsing } from '../route'
 import { useJobPoll } from '../ui/tasks'
-import { generateQuicI1 } from '../quicI1'
-import { AWG_JUNK_PRESETS } from '../warpGen'
+import { generateQuicI1, MASK_DOMAINS } from '../quicI1'
+import { AWG30_PARAMETERS, AWG_JUNK_PRESETS, randomAwg30Ranges } from '../warpGen'
 
-/* WARP как в Zapret Manager (LuCI): туннели AmneziaWG через netifd (suwarpN).
+/* Туннели WARP (suwarpN) — AmneziaWG через netifd.
    Роутер сам получает ключи и разведывает точки входа; панель собирает из туннелей группу «warp-zm»,
    куда можно добавить и свой конфиг AmneziaWG. */
 export const ZM_GROUP = 'warp-zm'
@@ -29,6 +29,8 @@ export interface ZmConfig {
   jmax: number
   s1: number
   s2: number
+  s3: number
+  s4: number
   h1: number
   h2: number
   h3: number
@@ -48,6 +50,17 @@ export interface ZmConfig {
   auto_junk: boolean
   random_trailers: boolean
   disable_cookies: boolean
+  sweep_ports: boolean
+  ping_target: string
+  max_rtt: number
+  max_loss: number
+  awg30: boolean
+  cpa: string
+  rekey_after: string
+  rekey_timeout: string
+  reject_after: string
+  keepalive_timeout: string
+  max_handshake: string
 }
 
 export interface ZmScanItem {
@@ -58,7 +71,8 @@ export interface ZmScanItem {
   seen?: string
   rtt_ms: number | null
   loss: number | null
-  status: 'ok' | 'high_loss' | 'same' | 'notls' | 'ping_only' | 'excluded' | 'torn' | string
+  jitter_ms?: number | null
+  status: 'ok' | 'slow' | 'high_loss' | 'same' | 'notls' | 'ping_only' | 'excluded' | 'torn' | string
 }
 
 type Tunnel = {
@@ -71,6 +85,7 @@ type Tunnel = {
   seen_country?: string
   rtt_ms?: number | null
   loss?: number | null
+  jitter_ms?: number | null
   up?: boolean
   handshake_age_s?: number | null
   rx_bytes?: number
@@ -89,6 +104,7 @@ export type ZmDead = {
 export type ZmStatus = {
   keys?: number
   awg_v3?: boolean
+  awg_v30?: boolean
   tunnels?: Tunnel[]
   job?: string | null
   config?: Partial<ZmConfig>
@@ -104,15 +120,27 @@ export type ZmStatus = {
 }
 
 const DEFAULT_CFG: ZmConfig = {
-  mtu: 1280, keepalive: 25, ipv6: false, jc: 16, jmin: 40, jmax: 70, s1: 0, s2: 0, h1: 1, h2: 2, h3: 3, h4: 4,
+  mtu: 1280, keepalive: 25, ipv6: false, jc: 16, jmin: 40, jmax: 70, s1: 0, s2: 0, s3: 0, s4: 0, h1: 1, h2: 2, h3: 3, h4: 4,
   i1_mode: 'auto', i1_host: '', i1_custom: '', no_santa: false, scan_mode: 'normal', ping_count: 10, port: 0,
   targets: '', include_colos: '', exclude_colos: '', include_countries: '', exclude_countries: 'RU', auto_junk: true,
   random_trailers: false, disable_cookies: false,
+  sweep_ports: false, ping_target: '1.1.1.1', max_rtt: 0, max_loss: 20,
+  awg30: false, cpa: '27-97', rekey_after: '116-131', rekey_timeout: '6-9', reject_after: '171-196', keepalive_timeout: '9-16', max_handshake: '18-26',
+}
+
+const AWG30_CFG_KEYS: Record<string, keyof ZmConfig> = {
+  contentPaddingAddition: 'cpa',
+  rekeyAfterTime: 'rekey_after',
+  rekeyTimeout: 'rekey_timeout',
+  rejectAfterTime: 'reject_after',
+  keepaliveTimeout: 'keepalive_timeout',
+  maxHandshakeAttempts: 'max_handshake',
 }
 
 const SCAN_STATUS: Record<string, [string, 'ok' | 'warn' | 'bad' | 'idle']> = {
   ok: ['ok', 'ok'],
-  high_loss: ['потери >20%', 'warn'],
+  slow: ['медленный', 'warn'],
+  high_loss: ['потери', 'warn'],
   same: ['та же нода', 'idle'],
   notls: ['нет HTTPS', 'warn'],
   ping_only: ['только пинг', 'warn'],
@@ -155,7 +183,7 @@ const shake = (s?: number | null) => s == null ? 'рукопожатия не б
 const I1_OPTS: { v: ZmI1Mode; label: string }[] = [
   { v: 'auto', label: 'Авто' }, { v: 'quic', label: 'QUIC' }, { v: 'quic2', label: 'QUIC v2' },
   { v: 'dns', label: 'DNS' }, { v: 'stun', label: 'STUN' }, { v: 'sip', label: 'SIP' },
-  { v: 'sip_call', label: 'SIP-звонок (3.1)' }, { v: 'icloud', label: 'iCloud' },
+  { v: 'sip_call', label: 'SIP INVITE (3.1)' }, { v: 'icloud', label: 'iCloud' },
   { v: 'custom', label: 'QUIC SNI' }, { v: 'none', label: 'Нет' },
 ]
 
@@ -237,12 +265,12 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
     setSending(false)
   }
 
-  const pin = async (item: ZmScanItem) => {
+  const pin = async (item: ZmScanItem, n: number) => {
     if (sending || job) return
     setErr(''); setNote(''); setSending(true)
     try {
-      await rpc.warpZmPin(1, item.endpoint, item.colo)
-      setNote(`Точка ${item.endpoint}${item.colo ? ` (${item.colo})` : ''} закреплена на WARP 1.`)
+      await rpc.warpZmPin(n, item.endpoint, item.colo)
+      setNote(`Точка ${item.endpoint}${item.colo ? ` (${item.colo})` : ''} закреплена на WARP ${n}.`)
       setNonce((x) => x + 1)
     } catch (e) { setErr(errText(e)) }
     setSending(false)
@@ -295,10 +323,10 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
   const ownOk = /\[Interface\]/i.test(own) && /\[Peer\]/i.test(own) && /PrivateKey/i.test(own)
 
   return (
-    <Block title="WARP как в Zapret Manager" note="Туннели AmneziaWG на роутере: гибкие параметры, разведка узлов и автопочинка">
+    <Block title="Туннели WARP" note="AmneziaWG на роутере: подбор точек, гибкие параметры и автопочинка">
       <p class="sr-small sr-sec" style={{ marginBottom: 12 }}>
-        Роутер получает ключи WARP, поднимает интерфейсы <span class="sr-mono">suwarp1…3</span> и перебирает точки входа Cloudflare:
-        рукопожатие, потери, HTTPS и регион выхода (<span class="sr-mono">SEEN AS</span>). Логика — из Zapret Manager (Apache 2.0) и warpscout (MIT).
+        Роутер получает ключи WARP, поднимает интерфейсы <span class="sr-mono">suwarp1…3</span> и подбирает точки входа Cloudflare:
+        рукопожатие, RTT, джиттер, потери, HTTPS и регион выхода (<span class="sr-mono">SEEN AS</span>).
         {!cfg.no_santa && <> Если API Cloudflare недоступен напрямую, может использоваться внешний генератор (<span class="sr-mono">santa-atmo.ru</span>).</>}
       </p>
 
@@ -306,7 +334,8 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
         <div class="sr-list" style={{ marginBottom: 12 }}>
           {tunnels.map((t) => {
             const loc = [t.colo, t.city, t.country].filter(Boolean).join(' · ')
-            const metrics = [t.rtt_ms != null ? `${t.rtt_ms} мс` : '', t.loss != null ? `потери ${t.loss}%` : '', t.seen_country ? `выход ${t.seen_country}` : ''].filter(Boolean).join(' · ')
+            const rttText = t.rtt_ms != null ? `${t.rtt_ms} мс${t.jitter_ms != null ? ` ±${t.jitter_ms} мс` : ''}` : ''
+            const metrics = [rttText, t.loss != null ? `потери ${t.loss}%` : '', t.seen_country ? `выход ${t.seen_country}` : ''].filter(Boolean).join(' · ')
             const d = afDead.find((x) => x.device === t.device || x.n === t.n)
             const deadLabel = d
               ? [d.why.startsWith('ru:') ? `RU-узел ${d.why.slice(3)}` : 'не отвечает', d.tries >= afMax ? `остановлена (${d.tries}/${afMax})` : `попытка ${d.tries}/${afMax}`].join(' · ')
@@ -390,7 +419,22 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
               <input class="sr-mono" inputMode="numeric" disabled={!w || sending} value={String(cfg.mtu)}
                 onInput={(e) => patchCfg({ mtu: Number(e.currentTarget.value.replace(/\D/g, '')) || 1280 })} />
             </Field>
+            <Field label="Цель пинга внутри туннеля" hint="IPv4 для проверки RTT и джиттера">
+              <input class="sr-mono" disabled={!w || sending} value={cfg.ping_target} placeholder="1.1.1.1"
+                onInput={(e) => patchCfg({ ping_target: e.currentTarget.value.trim() })} />
+            </Field>
+            <Field label="Порог RTT, мс" hint="0 — без ограничения">
+              <input class="sr-mono" inputMode="numeric" disabled={!w || sending} value={String(cfg.max_rtt)}
+                onInput={(e) => patchCfg({ max_rtt: Number(e.currentTarget.value.replace(/\D/g, '')) || 0 })} />
+            </Field>
+            <Field label="Порог потерь, %" hint="0–50; выше — точка помечается">
+              <input class="sr-mono" inputMode="numeric" disabled={!w || sending} value={String(cfg.max_loss)}
+                onInput={(e) => patchCfg({ max_loss: Math.min(50, Number(e.currentTarget.value.replace(/\D/g, '')) || 0) })} />
+            </Field>
           </div>
+          <Row label="Перебор нескольких портов на IP" hint="Проверяет до 3 открытых портов на каждом адресе (дольше, но точнее находит зарубежный узел)">
+            <Switch label="Перебор портов на IP" on={cfg.sweep_ports} disabled={!w || sending} onChange={(v) => patchCfg({ sweep_ports: v })} />
+          </Row>
 
           <Group label="Шумовые пакеты (Jc / Jmin / Jmax)">
             <div class="sr-warp-layers" style={{ marginBottom: 6 }}>
@@ -409,6 +453,27 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
             </div>
           </Group>
 
+          <Group label="Padding и заголовки (S1–S4 / H1–H4)">
+            <div class="sr-grid-2" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
+              <input class="sr-mono" aria-label="S1" placeholder="S1" inputMode="numeric" disabled={!w || sending} value={String(cfg.s1)}
+                onInput={(e) => patchCfg({ s1: Number(e.currentTarget.value.replace(/\D/g, '')) || 0 })} />
+              <input class="sr-mono" aria-label="S2" placeholder="S2" inputMode="numeric" disabled={!w || sending} value={String(cfg.s2)}
+                onInput={(e) => patchCfg({ s2: Number(e.currentTarget.value.replace(/\D/g, '')) || 0 })} />
+              <input class="sr-mono" aria-label="S3" placeholder="S3" inputMode="numeric" disabled={!w || sending} value={String(cfg.s3)}
+                onInput={(e) => patchCfg({ s3: Number(e.currentTarget.value.replace(/\D/g, '')) || 0 })} />
+              <input class="sr-mono" aria-label="S4" placeholder="S4" inputMode="numeric" disabled={!w || sending} value={String(cfg.s4)}
+                onInput={(e) => patchCfg({ s4: Number(e.currentTarget.value.replace(/\D/g, '')) || 0 })} />
+              <input class="sr-mono" aria-label="H1" placeholder="H1" inputMode="numeric" disabled={!w || sending} value={String(cfg.h1)}
+                onInput={(e) => patchCfg({ h1: Number(e.currentTarget.value.replace(/\D/g, '')) || 1 })} />
+              <input class="sr-mono" aria-label="H2" placeholder="H2" inputMode="numeric" disabled={!w || sending} value={String(cfg.h2)}
+                onInput={(e) => patchCfg({ h2: Number(e.currentTarget.value.replace(/\D/g, '')) || 2 })} />
+              <input class="sr-mono" aria-label="H3" placeholder="H3" inputMode="numeric" disabled={!w || sending} value={String(cfg.h3)}
+                onInput={(e) => patchCfg({ h3: Number(e.currentTarget.value.replace(/\D/g, '')) || 3 })} />
+              <input class="sr-mono" aria-label="H4" placeholder="H4" inputMode="numeric" disabled={!w || sending} value={String(cfg.h4)}
+                onInput={(e) => patchCfg({ h4: Number(e.currentTarget.value.replace(/\D/g, '')) || 4 })} />
+            </div>
+          </Group>
+
           <Group label="Маска первого пакета (I1)">
             <div class="sr-warp-layers">
               {I1_OPTS.map((m) => (
@@ -419,10 +484,52 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
               ))}
             </div>
             {(cfg.i1_mode === 'custom' || cfg.i1_mode === 'dns' || cfg.i1_mode === 'sip') && (
-              <input class="sr-mono" style={{ marginTop: 6 }} disabled={!w || sending} value={cfg.i1_host} placeholder="www.apple.com"
-                onInput={(e) => patchCfg({ i1_host: e.currentTarget.value })} />
+              <>
+                <input class="sr-mono" style={{ marginTop: 6 }} disabled={!w || sending} value={cfg.i1_host} placeholder="www.apple.com"
+                  onInput={(e) => patchCfg({ i1_host: e.currentTarget.value })} />
+                <div class="sr-warp-layers" style={{ marginTop: 6 }}>
+                  {MASK_DOMAINS.map((d) => (
+                    <button key={d} type="button" aria-pressed={cfg.i1_host === d} disabled={!w || sending}
+                      onClick={() => patchCfg({ i1_host: d })}>
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              </>
             )}
           </Group>
+
+          <Row label="AWG 3.0 — padding и таймеры" hint={s?.awg_v30 === false ? 'AmneziaWG на роутере старше 3.0 — опции будут пропущены' : 'Рандомизация ContentPaddingAddition и таймеров рукопожатия'}>
+            <Switch label="AWG 3.0" on={cfg.awg30} disabled={!w || sending} onChange={(v) => patchCfg({ awg30: v })} />
+          </Row>
+          {cfg.awg30 && (
+            <Group label="Диапазоны AWG 3.0 (min-max)">
+              <div class="sr-grid-2">
+                {AWG30_PARAMETERS.map((p) => {
+                  const ck = AWG30_CFG_KEYS[p.key]
+                  return (
+                    <Field key={p.key} label={p.name}>
+                      <input class="sr-mono" disabled={!w || sending} value={String(cfg[ck])} placeholder={p.def}
+                        onInput={(e) => patchCfg({ [ck]: e.currentTarget.value.trim() } as Partial<ZmConfig>)} />
+                    </Field>
+                  )
+                })}
+              </div>
+              <div style={{ marginTop: 6 }}>
+                <Btn sm disabled={!w || sending} onClick={() => {
+                  const r = randomAwg30Ranges()
+                  patchCfg({
+                    cpa: r.contentPaddingAddition,
+                    rekey_after: r.rekeyAfterTime,
+                    rekey_timeout: r.rekeyTimeout,
+                    reject_after: r.rejectAfterTime,
+                    keepalive_timeout: r.keepaliveTimeout,
+                    max_handshake: r.maxHandshakeAttempts,
+                  })
+                }}>Случайно</Btn>
+              </div>
+            </Group>
+          )}
 
           <div class="sr-grid-2">
             <Field label="PersistentKeepalive, сек" hint="0 — выключен">
@@ -460,19 +567,24 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
               <tbody>
                 {scanItems.map((it) => {
                   const [stLabel, stTone] = SCAN_STATUS[it.status] ?? [it.status, 'idle']
-                  const ok = it.status === 'ok' || it.status === 'high_loss' || it.status === 'same'
+                  const ok = it.status === 'ok' || it.status === 'slow' || it.status === 'high_loss' || it.status === 'same'
                   return (
                     <tr key={it.endpoint}>
                       <td class="sr-mono">{it.endpoint}</td>
                       <td>{[it.colo, it.city].filter(Boolean).join(' · ') || '—'}</td>
                       <td>{it.seen || '—'}</td>
-                      <td class="sr-mono">{it.rtt_ms != null ? `${it.rtt_ms} мс` : '—'}</td>
+                      <td class="sr-mono">{it.rtt_ms != null ? `${it.rtt_ms} мс${it.jitter_ms != null ? ` ±${it.jitter_ms}` : ''}` : '—'}</td>
                       <td class="sr-mono">{it.loss != null ? `${it.loss}%` : '—'}</td>
                       <td><span class={`sr-state ${stTone === 'idle' ? 'sr-muted' : stTone}`} style={{ fontSize: 12 }}>{stLabel}</span></td>
                       <td>
                         <div class="sr-warp-scan-actions">
                           {onPickEndpoint && <Btn sm kind="ghost" onClick={() => onPickEndpoint(it.endpoint)}>В генератор</Btn>}
-                          {w && ok && tunnels.length > 0 && <Btn sm kind="ghost" disabled={sending || !!job} onClick={() => void pin(it)}>На WARP 1</Btn>}
+                          {w && ok && tunnels.length === 1 && (
+                            <Btn sm kind="ghost" disabled={sending || !!job} onClick={() => void pin(it, tunnels[0].n)}>На WARP {tunnels[0].n}</Btn>
+                          )}
+                          {w && ok && tunnels.length > 1 && tunnels.map((t) => (
+                            <Btn key={t.n} sm kind="ghost" disabled={sending || !!job} title={`Закрепить на WARP ${t.n}`} onClick={() => void pin(it, t.n)}>W{t.n}</Btn>
+                          ))}
                         </div>
                       </td>
                     </tr>

@@ -25,14 +25,14 @@ assert(m.warp_zm({cmd:'autofix',minutes:15}).ok && trim(fs.readfile(zw+'.args'))
 assert(m.warp_zm({cmd:'autofix',minutes:0}).ok && trim(fs.readfile(zw+'.args'))=='autofix off');
 fs.writefile(zw,'#!/bin/sh\necho \'{"ok":false,"code":"cron","error":"Не удалось записать расписание в cron."}\'\nexit 1\n');
 assert(m.warp_zm({cmd:'autofix',minutes:5}).code=='cron');
-p.warpZmStatus=()=>({code:0,text:'{"ok":true,"keys":1,"awg_v3":true,"autofix":{"minutes":5,"max":4,"last_check":99,"nonet":true,"dead":[{"n":1,"device":"suwarp1","since":10,"tries":2,"last":50,"why":"ru:DME"},{"bad":1}],"log":[{"at":100,"text":"починено"},{"at":"x"}]},"config":{"mtu":1280},"scan":{"at":100,"items":[]},"tunnels":[]}\n'});
-zs=m.warp_zm_status(); assert(zs.awg_v3===true && zs.autofix.minutes==5 && zs.autofix.max==4 && zs.autofix.last_check==99 && zs.autofix.nonet===true && length(zs.autofix.dead)==1 && zs.autofix.dead[0].why=='ru:DME' && length(zs.autofix.log)==1 && zs.autofix.log[0].text=='починено' && zs.config.mtu==1280 && zs.scan.at==100,zs);
+p.warpZmStatus=()=>({code:0,text:'{"ok":true,"keys":1,"awg_v3":true,"awg_v30":true,"autofix":{"minutes":5,"max":4,"last_check":99,"nonet":true,"dead":[{"n":1,"device":"suwarp1","since":10,"tries":2,"last":50,"why":"ru:DME"},{"bad":1}],"log":[{"at":100,"text":"починено"},{"at":"x"}]},"config":{"mtu":1280},"scan":{"at":100,"items":[]},"tunnels":[]}\n'});
+zs=m.warp_zm_status(); assert(zs.awg_v3===true && zs.awg_v30===true && zs.autofix.minutes==5 && zs.autofix.max==4 && zs.autofix.last_check==99 && zs.autofix.nonet===true && length(zs.autofix.dead)==1 && zs.autofix.dead[0].why=='ru:DME' && length(zs.autofix.log)==1 && zs.autofix.log[0].text=='починено' && zs.config.mtu==1280 && zs.scan.at==100,zs);
 // Параметры туннелей/подбора: белый список и диапазоны.
-for (let bad in [{}, {mtu:100}, {mtu:1200,ipv6:true}, {jmin:90,jmax:40}, {i1_mode:'evil'}, {i1_host:'a;id'}, {targets:'1.2.3.4;id'}, {unknown:1}, {scan_mode:'x'}, {random_trailers:'yes'}])
+for (let bad in [{}, {mtu:100}, {mtu:1200,ipv6:true}, {jmin:90,jmax:40}, {i1_mode:'evil'}, {i1_host:'a;id'}, {targets:'1.2.3.4;id'}, {unknown:1}, {scan_mode:'x'}, {random_trailers:'yes'}, {ping_target:'bad'}, {cpa:'100-50'}, {max_loss:90}, {sweep_ports:1}])
     assert(m.warp_zm({cmd:'config',cfg:bad}).code=='invalid_args',bad);
 fs.writefile(zw,'#!/bin/sh\necho "$*" > "$0.args"\necho \'{"ok":true}\'\n');
-assert(m.warp_zm({cmd:'config',cfg:{mtu:1420,jc:12,jmin:40,jmax:80,i1_mode:'sip_call',random_trailers:true,disable_cookies:true,scan_mode:'deep',ping_count:15,no_santa:true,auto_junk:true}}).ok);
-assert(index(fs.readfile(zw+'.args'),'mtu=1420')>=0 && index(fs.readfile(zw+'.args'),'i1_mode=sip_call')>=0 && index(fs.readfile(zw+'.args'),'random_trailers=1')>=0 && index(fs.readfile(zw+'.args'),'disable_cookies=1')>=0 && index(fs.readfile(zw+'.args'),'scan_mode=deep')>=0);
+assert(m.warp_zm({cmd:'config',cfg:{mtu:1420,jc:12,jmin:40,jmax:80,s3:0,s4:0,i1_mode:'sip_call',random_trailers:true,disable_cookies:true,awg30:true,cpa:'20-80',sweep_ports:true,ping_target:'8.8.8.8',max_rtt:150,max_loss:15,scan_mode:'deep',ping_count:15,no_santa:true,auto_junk:true}}).ok);
+assert(index(fs.readfile(zw+'.args'),'mtu=1420')>=0 && index(fs.readfile(zw+'.args'),'i1_mode=sip_call')>=0 && index(fs.readfile(zw+'.args'),'random_trailers=1')>=0 && index(fs.readfile(zw+'.args'),'disable_cookies=1')>=0 && index(fs.readfile(zw+'.args'),'awg30=1')>=0 && index(fs.readfile(zw+'.args'),'cpa=20-80')>=0 && index(fs.readfile(zw+'.args'),'sweep_ports=1')>=0 && index(fs.readfile(zw+'.args'),'ping_target=8.8.8.8')>=0 && index(fs.readfile(zw+'.args'),'max_rtt=150')>=0 && index(fs.readfile(zw+'.args'),'max_loss=15')>=0 && index(fs.readfile(zw+'.args'),'scan_mode=deep')>=0);
 // Точечная починка fix и сброс автопочинки.
 for (let bad in [{n:0},{n:4},{n:'1'},{n:1,keys:'yes'},null])
     assert(m.warp_zm({cmd:'fix',cfg:bad}).code=='invalid_args',bad);

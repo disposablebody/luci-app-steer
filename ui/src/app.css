@@ -216,7 +216,7 @@
 .sr-pick { display: flex; flex-direction: column; gap: 6px; }
 .sr-pick button { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--an-glass-border); background: var(--an-glass-tint); text-align: left; width: 100%; }
 .sr-pick button[aria-pressed=true] { border-color: var(--an-accent); background: var(--an-accent-soft); }
-.sr-radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--an-control-off-border); flex: none; }
+.sr-radio { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--an-control-off-border); flex: none; }
 [aria-pressed=true] > .sr-radio { border: 5px solid var(--an-accent); }
 .sr-pick-meta { margin-left: auto; font-size: 12px; color: var(--an-text-muted); }
 
@@ -256,7 +256,8 @@
 
 .sr-empty { padding: 28px; text-align: center; color: var(--an-text-muted); }
 .sr-hero { display: flex; gap: 18px; align-items: center; }
-.sr-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--an-glass-border); border-top-color: var(--an-accent); animation: sr-spin .8s linear infinite; }
+.sr .sr-spin { display: inline-block; flex: none; vertical-align: middle; box-sizing: border-box; width: 16px; height: 16px; padding: 0; margin: 0; line-height: 0; font-size: 0; background: none; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--an-text) 16%, transparent); border-top-color: var(--an-accent); animation: sr-spin .8s linear infinite; }
+.sr .sr-empty > .sr-spin { width: 22px; height: 22px; }
 @keyframes sr-spin { to { transform: rotate(360deg); } }
 
 /* ── Узкий экран: рельс — нижняя панель ───────────────────────────────────── */
@@ -407,7 +408,7 @@
 .sr-nav-item > svg { flex: none; }
 .sr-nav-count { flex: none; white-space: nowrap; }
 /* Индикатор проблем в рельсе: точка без цифры — нечего центрировать, одинаково на любой ОС */
-.sr-nav-alarm { flex: none; margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--an-danger);
+.sr-nav-alarm { display: inline-block; flex: none; margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--an-danger);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--an-danger) 22%, transparent); }
 /* Темы LuCI держат страницу в узкой колонке (bootstrap ~940px): на широком экране панель выходит из неё
    по центру окна, до 1600px с полями 24px. Без transform — иначе fixed-окна считались бы от панели. */

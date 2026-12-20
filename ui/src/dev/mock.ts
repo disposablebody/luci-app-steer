@@ -277,25 +277,27 @@ export const bridge: Bridge = {
   awg_status: async () => ({ ok: true, loaded: true, available: true, installed: { kmod: true, tools: true, luci: true }, board: { version: '25.12.6', arch: 'x86_64', target: 'x86/64' }, url_host: 'github.com' }),
   awg_install: async () => ({ ok: true, unchanged: true }),
   warp_zm_status: async () => ({
-    ok: true, keys: 2, awg_v3: true, job: null,
+    ok: true, keys: 2, awg_v3: true, awg_v30: true, job: null,
     config: {
-      mtu: 1280, keepalive: 25, ipv6: false, jc: 16, jmin: 40, jmax: 70, s1: 0, s2: 0, h1: 1, h2: 2, h3: 3, h4: 4,
+      mtu: 1280, keepalive: 25, ipv6: false, jc: 16, jmin: 40, jmax: 70, s1: 0, s2: 0, s3: 0, s4: 0, h1: 1, h2: 2, h3: 3, h4: 4,
       i1_mode: 'auto', i1_host: '', i1_custom: '', no_santa: false, scan_mode: 'normal', ping_count: 10, port: 0,
       targets: '', include_colos: '', exclude_colos: '', include_countries: '', exclude_countries: 'RU', auto_junk: true,
       random_trailers: false, disable_cookies: false,
+      sweep_ports: false, ping_target: '1.1.1.1', max_rtt: 0, max_loss: 20,
+      awg30: false, cpa: '27-97', rekey_after: '116-131', rekey_timeout: '6-9', reject_after: '171-196', keepalive_timeout: '9-16', max_handshake: '18-26',
     },
     scan: {
       at: Math.floor(Date.now() / 1000) - 900,
       items: [
-        { endpoint: '188.114.97.1:4500', colo: 'AMS', city: 'Amsterdam', country: 'NL', seen: 'RU', rtt_ms: 42, loss: 0, status: 'ok' },
-        { endpoint: '162.159.192.7:2408', colo: 'FRA', city: 'Frankfurt', country: 'DE', seen: 'RU', rtt_ms: 51, loss: 0, status: 'ok' },
-        { endpoint: '188.114.98.12:500', colo: 'ARN', city: 'Stockholm', country: 'SE', seen: 'RU', rtt_ms: 68, loss: 10, status: 'ok' },
-        { endpoint: '162.159.195.44:2408', colo: 'DME', city: 'Moscow', country: 'RU', seen: 'RU', rtt_ms: 9, loss: 0, status: 'excluded' },
+        { endpoint: '188.114.97.1:4500', colo: 'AMS', city: 'Amsterdam', country: 'NL', seen: 'RU', rtt_ms: 42, loss: 0, jitter_ms: 3, status: 'ok' },
+        { endpoint: '162.159.192.7:2408', colo: 'FRA', city: 'Frankfurt', country: 'DE', seen: 'RU', rtt_ms: 51, loss: 0, jitter_ms: 4, status: 'ok' },
+        { endpoint: '188.114.98.12:500', colo: 'ARN', city: 'Stockholm', country: 'SE', seen: 'RU', rtt_ms: 68, loss: 10, jitter_ms: 9, status: 'ok' },
+        { endpoint: '162.159.195.44:2408', colo: 'DME', city: 'Moscow', country: 'RU', seen: 'RU', rtt_ms: 9, loss: 0, jitter_ms: 1, status: 'excluded' },
       ],
     },
     tunnels: [
-      { n: 1, device: 'suwarp1', endpoint: '188.114.97.1:4500', colo: 'AMS', city: 'Amsterdam', country: 'NL', seen_country: 'RU', rtt_ms: 42, loss: 0, up: true, handshake_age_s: 12, rx_bytes: 48234112, tx_bytes: 3120443 },
-      { n: 2, device: 'suwarp2', endpoint: '162.159.192.7:2408', colo: 'FRA', city: 'Frankfurt', country: 'DE', seen_country: 'RU', rtt_ms: 51, loss: 0, up: true, handshake_age_s: 41, rx_bytes: 9123000, tx_bytes: 802311 },
+      { n: 1, device: 'suwarp1', endpoint: '188.114.97.1:4500', colo: 'AMS', city: 'Amsterdam', country: 'NL', seen_country: 'RU', rtt_ms: 42, loss: 0, jitter_ms: 3, up: true, handshake_age_s: 12, rx_bytes: 48234112, tx_bytes: 3120443 },
+      { n: 2, device: 'suwarp2', endpoint: '162.159.192.7:2408', colo: 'FRA', city: 'Frankfurt', country: 'DE', seen_country: 'RU', rtt_ms: 51, loss: 0, jitter_ms: 4, up: true, handshake_age_s: 41, rx_bytes: 9123000, tx_bytes: 802311 },
     ],
     autofix: {
       minutes: afMinutes, max: 4, last_check: Math.floor(Date.now() / 1000) - 180, nonet: false, dead: [],

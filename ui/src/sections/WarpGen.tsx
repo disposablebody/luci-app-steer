@@ -27,6 +27,7 @@ const I1_MODES: { v: WarpI1Mode; label: string }[] = [
   { v: 'dns', label: 'DNS' },
   { v: 'stun', label: 'STUN' },
   { v: 'sip', label: 'SIP' },
+  { v: 'sip_invite', label: 'SIP INVITE (I1+I2)' },
   { v: 'icloud', label: 'iCloud' },
   { v: 'sni', label: 'QUIC SNI' },
 ]
@@ -92,16 +93,12 @@ export function WarpGen({ bestEndpoint, pickedEndpoint }: { bestEndpoint?: strin
       return
     }
     if (mode === 'sip') { setI1(generateSipI1(domain)); return }
+    if (mode === 'sip_invite') {
+      setI1(I1_SIP_CALL); setI2(I2_SIP_CALL); setS3(0); setS4(0)
+      return
+    }
     setI1Busy(true)
     try { setI1(await generateQuicI1(domain)) } catch (e) { setErr(errText(e)) } finally { setI1Busy(false) }
-  }
-
-  const applySipCallPreset = () => {
-    setProtocols(['awg10', 'awg20', 'awg31'])
-    setS1('0'); setS2('0'); setS3(0); setS4(0)
-    setH1('1'); setH2('2'); setH3('3'); setH4('4')
-    setI1Mode('sip'); setI1(I1_SIP_CALL); setI2(I2_SIP_CALL)
-    setRandomTrailers(true); setDisableCookies(true)
   }
 
   const toggleProto = (id: AwgProtocol) => {
@@ -270,7 +267,6 @@ export function WarpGen({ bestEndpoint, pickedEndpoint }: { bestEndpoint?: strin
                 </button>
               )
             })}
-            <Btn sm onClick={applySipCallPreset}>SIP-звонок (ZM 3.1)</Btn>
           </div>
         </Group>
 

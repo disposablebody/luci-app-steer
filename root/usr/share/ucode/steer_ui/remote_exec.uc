@@ -75,7 +75,7 @@ export function view_filter(fn,r) {
                 const row={...t}; delete row.endpoint; return row;
             })};
         }
-        if (type(r.config)=='object') { const c={...r.config}; delete c.targets; out.config=c; }
+        if (type(r.config)=='object') { const c={...r.config}; delete c.targets; delete c.ping_target; out.config=c; }
         return out;
     }
     return r;

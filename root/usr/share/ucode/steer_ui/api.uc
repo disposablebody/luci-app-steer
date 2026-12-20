@@ -47,15 +47,16 @@ function warp_zm_status(p) {
         dead:filter(type(a.dead)=='array' ? a.dead : [],x=>type(x?.n)=='int' && type(x?.device)=='string' && type(x?.since)=='int' && type(x?.tries)=='int' && type(x?.last)=='int' && type(x?.why)=='string'),
         log:filter(type(a.log)=='array' ? a.log : [],x=>type(x?.at)=='int' && type(x?.text)=='string')
     };
-    return {ok:true,keys:v.keys ?? 0,awg_v3:v.awg_v3===true,tunnels:v.tunnels ?? [],autofix:af,
+    return {ok:true,keys:v.keys ?? 0,awg_v3:v.awg_v3===true,awg_v30:v.awg_v30===true,tunnels:v.tunnels ?? [],autofix:af,
         ...(type(v.config)=='object' ? {config:v.config} : {}),
         ...(type(v.scan)=='object' ? {scan:v.scan} : {}),
         job:last_job(p,'warp_zm')};
 }
 function warp_zm_cfg_args(cfg) {
     if (type(cfg)!='object') return null;
-    const nums={mtu:[576,9000],keepalive:[0,600],jc:[0,128],jmin:[0,1280],jmax:[0,1280],s1:[0,1132],s2:[0,1188],h1:[1,4294967295],h2:[1,4294967295],h3:[1,4294967295],h4:[1,4294967295],ping_count:[5,25],port:[0,65535]};
-    const bools=['ipv6','no_santa','auto_junk','random_trailers','disable_cookies'];
+    const nums={mtu:[576,9000],keepalive:[0,600],jc:[0,128],jmin:[0,1280],jmax:[0,1280],s1:[0,1132],s2:[0,1188],s3:[0,1132],s4:[0,1188],h1:[1,4294967295],h2:[1,4294967295],h3:[1,4294967295],h4:[1,4294967295],ping_count:[5,25],port:[0,65535],max_rtt:[0,2000],max_loss:[0,50]};
+    const bools=['ipv6','no_santa','auto_junk','random_trailers','disable_cookies','awg30','sweep_ports'];
+    const ranges=['cpa','rekey_after','rekey_timeout','reject_after','keepalive_timeout','max_handshake'];
     const enums={i1_mode:['auto','quic','quic2','dns','stun','sip','sip_call','icloud','custom','none'],scan_mode:['fast','normal','deep']};
     const out=['config'];
     for (let k in keys(cfg)) {
@@ -66,6 +67,13 @@ function warp_zm_cfg_args(cfg) {
         } else if (index(bools,k)>=0) {
             if (type(v)!='bool') return null;
             push(out,k+'='+(v ? '1' : '0'));
+        } else if (index(ranges,k)>=0) {
+            const m=type(v)=='string' ? match(v,/^([0-9]{1,4})-([0-9]{1,4})$/) : null;
+            if (!m || int(m[1])>int(m[2])) return null;
+            push(out,k+'='+v);
+        } else if (k=='ping_target') {
+            if (type(v)!='string' || (length(v) && (!match(v,/^[0-9.]+$/) || !iptoarr(v)))) return null;
+            push(out,'ping_target='+v);
         } else if (k in enums) {
             if (type(v)!='string' || index(enums[k],v)<0) return null;
             push(out,k+'='+v);
