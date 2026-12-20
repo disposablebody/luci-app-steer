@@ -25,19 +25,6 @@ assert(m.warp_zm({cmd:'autofix',minutes:15}).ok && trim(fs.readfile(zw+'.args'))
 assert(m.warp_zm({cmd:'autofix',minutes:0}).ok && trim(fs.readfile(zw+'.args'))=='autofix off');
 fs.writefile(zw,'#!/bin/sh\necho \'{"ok":false,"code":"cron","error":"Не удалось записать расписание в cron."}\'\nexit 1\n');
 assert(m.warp_zm({cmd:'autofix',minutes:5}).code=='cron');
-p.warpZmStatus=()=>({code:0,text:'{"ok":true,"keys":1,"autofix":{"minutes":5,"log":[{"at":100,"text":"починено"},{"at":"x"}]},"config":{"mtu":1280},"scan":{"at":100,"items":[]},"tunnels":[]}\n'});
-zs=m.warp_zm_status(); assert(zs.autofix.minutes==5 && length(zs.autofix.log)==1 && zs.autofix.log[0].text=='починено' && zs.config.mtu==1280 && zs.scan.at==100,zs);
-// Параметры туннелей/подбора: белый список и диапазоны.
-for (let bad in [{}, {mtu:100}, {mtu:1200,ipv6:true}, {jmin:90,jmax:40}, {i1_mode:'evil'}, {i1_host:'a;id'}, {targets:'1.2.3.4;id'}, {unknown:1}, {scan_mode:'x'}])
-    assert(m.warp_zm({cmd:'config',cfg:bad}).code=='invalid_args',bad);
-fs.writefile(zw,'#!/bin/sh\necho "$*" > "$0.args"\necho \'{"ok":true}\'\n');
-assert(m.warp_zm({cmd:'config',cfg:{mtu:1420,jc:12,jmin:40,jmax:80,i1_mode:'dns',scan_mode:'deep',ping_count:15,no_santa:true,auto_junk:true}}).ok);
-assert(index(fs.readfile(zw+'.args'),'mtu=1420')>=0 && index(fs.readfile(zw+'.args'),'scan_mode=deep')>=0);
-// genkey и pin.
-fs.writefile(zw,'#!/bin/sh\necho \'{"ok":true,"priv":"k1","pub":"p1","peer":"r1","v4":"172.16.0.2","v6":"fd01::2","source":"api.cloudflareclient.com"}\'\n');
-let gk=m.warp_zm({cmd:'genkey'}); assert(gk.ok && gk.priv=='k1' && gk.peer=='r1',gk);
-for (let bad in [{n:0,endpoint:'1.1.1.1:2408'},{n:1,endpoint:'bad:2408'},{n:1,endpoint:'1.1.1.1:99999'}])
-    assert(m.warp_zm({cmd:'pin',cfg:bad}).code=='invalid_args',bad);
-fs.writefile(zw,'#!/bin/sh\necho "$*" > "$0.args"\necho \'{"ok":true}\'\n');
-assert(m.warp_zm({cmd:'pin',cfg:{n:1,endpoint:'188.114.97.1:4500',colo:'AMS'}}).ok && trim(fs.readfile(zw+'.args'))=='pin 1 188.114.97.1 4500 AMS');
-print('WARP like ZM LuCI: status, argument whitelist, job with JSON result, config/genkey/pin: OK\n');
+p.warpZmStatus=()=>({code:0,text:'{"ok":true,"keys":1,"autofix":{"minutes":5,"log":[{"at":100,"text":"починено"},{"at":"x"}]},"tunnels":[]}\n'});
+zs=m.warp_zm_status(); assert(zs.autofix.minutes==5 && length(zs.autofix.log)==1 && zs.autofix.log[0].text=='починено',zs);
+print('WARP like ZM LuCI: status, argument whitelist, job with JSON result: OK\n');
