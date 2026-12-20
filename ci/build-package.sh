@@ -84,18 +84,28 @@ if [[ "$format" != ipk ]]; then
     sign=()
     if [[ -n ${APK_SIGN_KEY:-} ]]; then sign=(--sign-key "$APK_SIGN_KEY"); fi
     # apk-tools v3 — статический бинарник: fakeroot (LD_PRELOAD) на него не действует, и без root владельцем
-    # файлов в пакете записывался пользователь сборки — на роутере это nobody. В своём пространстве имён
-    # пользователей (unshare -r) сборщик — uid 0, и все файлы пакета — root.
-    apk_owner=()
+    # файлов в пакете записывался пользователь сборки — на роутере это nobody. Без root: своё пространство
+    # имён пользователей (unshare -r, сборщик там uid 0), а где оно запрещено (раннеры Ubuntu 24.04,
+    # AppArmor) — копия дерева с владельцем root и mkpkg через sudo -n. APK_ROOT=sudo выбирает sudo сразу.
+    apk_run=() apk_files=$payload
     if [[ $(id -u) != 0 ]]; then
-        unshare -r true 2>/dev/null || { echo 'apk: без root нужен unshare -r (user namespaces), иначе владелец файлов — не root' >&2; exit 1; }
-        apk_owner=(unshare -r)
+        if [[ ${APK_ROOT:-} != sudo ]] && unshare -r true 2>/dev/null; then
+            apk_run=(unshare -r)
+        elif sudo -n true 2>/dev/null; then
+            apk_files=$tmp/apk-root apk_run=(sudo -n)
+            sudo -n cp -a "$payload" "$apk_files" && sudo -n chown -R 0:0 "$apk_files"
+        else
+            echo 'apk: без root нужен unshare -r или sudo -n, иначе владелец файлов в пакете — не root' >&2; exit 1
+        fi
     fi
-    "${apk_owner[@]}" "$apk" mkpkg --info "name:$STEER_NAME" --info "version:$version" --info arch:noarch \
+    "${apk_run[@]}" "$apk" mkpkg --info "name:$STEER_NAME" --info "version:$version" --info arch:noarch \
         --info "license:$STEER_LICENSE" --info 'description:Steer rules, output status and diagnostics for LuCI.' \
         --info "depends:$STEER_DEPENDS" --script "post-install:$tmp/postinst" --script "post-upgrade:$tmp/postinst" \
         --script "pre-deinstall:$tmp/postrm" --script "post-deinstall:$tmp/postrm" \
-        --files "$payload" --output "$tmp/$filename" "${sign[@]}"
+        --files "$apk_files" --output "$tmp/$filename" "${sign[@]}"
+    if [[ $apk_files != "$payload" ]]; then
+        sudo -n chown "$(id -u):$(id -g)" "$tmp/$filename"; sudo -n rm -rf -- "$apk_files"
+    fi
     mv "$tmp/$filename" "$out/$filename"
     printf '%s\n' "$out/$filename"
 fi

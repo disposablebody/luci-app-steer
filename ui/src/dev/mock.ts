@@ -276,20 +276,46 @@ export const bridge: Bridge = {
   },
   awg_status: async () => ({ ok: true, loaded: true, available: true, installed: { kmod: true, tools: true, luci: true }, board: { version: '25.12.6', arch: 'x86_64', target: 'x86/64' }, url_host: 'github.com' }),
   awg_install: async () => ({ ok: true, unchanged: true }),
-  warp_zm_status: async () => ({ ok: true, keys: 2, job: null, tunnels: [
-    { n: 1, device: 'suwarp1', endpoint: '188.114.97.1:4500', colo: 'AMS', up: true, handshake_age_s: 12, rx_bytes: 48234112, tx_bytes: 3120443 },
-    { n: 2, device: 'suwarp2', endpoint: '162.159.192.7:2408', colo: 'FRA', up: true, handshake_age_s: 41, rx_bytes: 9123000, tx_bytes: 802311 },
-  ], autofix: { minutes: afMinutes, log: [
-    { at: Math.floor(Date.now() / 1000) - 7200, text: 'suwarp2: нет ответа 3 проверки подряд — новый адрес 162.159.192.7:2408' },
-    { at: Math.floor(Date.now() / 1000) - 600, text: 'suwarp2: снова работает' },
-  ] } }),
+  warp_zm_status: async () => ({
+    ok: true, keys: 2, job: null,
+    config: {
+      mtu: 1280, keepalive: 25, ipv6: false, jc: 16, jmin: 40, jmax: 70, s1: 0, s2: 0, h1: 1, h2: 2, h3: 3, h4: 4,
+      i1_mode: 'auto', i1_host: '', i1_custom: '', no_santa: false, scan_mode: 'normal', ping_count: 10, port: 0,
+      targets: '', include_colos: '', exclude_colos: '', include_countries: '', exclude_countries: 'RU', auto_junk: true,
+    },
+    scan: {
+      at: Math.floor(Date.now() / 1000) - 900,
+      items: [
+        { endpoint: '188.114.97.1:4500', colo: 'AMS', city: 'Amsterdam', country: 'NL', seen: 'RU', rtt_ms: 42, loss: 0, status: 'ok' },
+        { endpoint: '162.159.192.7:2408', colo: 'FRA', city: 'Frankfurt', country: 'DE', seen: 'RU', rtt_ms: 51, loss: 0, status: 'ok' },
+        { endpoint: '188.114.98.12:500', colo: 'ARN', city: 'Stockholm', country: 'SE', seen: 'RU', rtt_ms: 68, loss: 10, status: 'ok' },
+        { endpoint: '162.159.195.44:2408', colo: 'DME', city: 'Moscow', country: 'RU', seen: 'RU', rtt_ms: 9, loss: 0, status: 'excluded' },
+      ],
+    },
+    tunnels: [
+      { n: 1, device: 'suwarp1', endpoint: '188.114.97.1:4500', colo: 'AMS', city: 'Amsterdam', country: 'NL', seen_country: 'RU', rtt_ms: 42, loss: 0, up: true, handshake_age_s: 12, rx_bytes: 48234112, tx_bytes: 3120443 },
+      { n: 2, device: 'suwarp2', endpoint: '162.159.192.7:2408', colo: 'FRA', city: 'Frankfurt', country: 'DE', seen_country: 'RU', rtt_ms: 51, loss: 0, up: true, handshake_age_s: 41, rx_bytes: 9123000, tx_bytes: 802311 },
+    ],
+    autofix: { minutes: afMinutes, log: [
+      { at: Math.floor(Date.now() / 1000) - 7200, text: 'suwarp2: нет ответа 3 проверки подряд — новый адрес 162.159.192.7:2408' },
+      { at: Math.floor(Date.now() / 1000) - 600, text: 'suwarp2: снова работает' },
+    ] },
+  }),
   spec_history: async () => ({ ok: true, items: [
     { id: `${hnow - 3600}-0`, at: hnow - 3600, outputs: 3, rules: 5 },
     { id: `${hnow - 86400}-0`, at: hnow - 86400, outputs: 2, rules: 4 },
     { id: `${hnow - 86400 * 3}-0`, at: hnow - 86400 * 3, outputs: 2, rules: 2 },
   ] }),
   spec_history_get: async () => ({ ok: true, spec: structuredClone(spec) }),
-  warp_zm: async (a) => { if (a?.cmd === 'autofix') { afMinutes = Number(a.minutes) || 0; return { ok: true } } return { ok: true, job: '00000000-0000-4000-8000-00000000zm01' } },
+  warp_zm: async (a) => {
+    if (a?.cmd === 'autofix') { afMinutes = Number(a.minutes) || 0; return { ok: true } }
+    if (a?.cmd === 'config' || a?.cmd === 'pin') return { ok: true }
+    if (a?.cmd === 'genkey') return {
+      ok: true, priv: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', pub: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=',
+      peer: 'bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=', v4: '172.16.0.2', v6: '2606:4700:110:8a00::2', source: 'api.cloudflareclient.com',
+    }
+    return { ok: true, job: '00000000-0000-4000-8000-00000000zm01' }
+  },
   write_access: async () => ({ access: true }),
   remote_status: async () => ({ ok: true, ...remote }),
   remote_journal: async () => ({ ok: true, rows: remoteStage === 'devices' ? [

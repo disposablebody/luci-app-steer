@@ -39,7 +39,48 @@ function warp_zm_status(p) {
     const r=p.warpZmStatus?.(), v=r?.code===0 ? decode(r.text) : null;
     if (!v?.ok) return fail('warp_zm','Не удалось прочитать состояние туннелей WARP (ZM).');
     const af=type(v.autofix)=='object' ? {minutes:type(v.autofix.minutes)=='int' ? v.autofix.minutes : 0,log:filter(v.autofix.log ?? [],x=>type(x?.at)=='int' && type(x?.text)=='string')} : {minutes:0,log:[]};
-    return {ok:true,keys:v.keys ?? 0,tunnels:v.tunnels ?? [],autofix:af,job:last_job(p,'warp_zm')};
+    return {ok:true,keys:v.keys ?? 0,tunnels:v.tunnels ?? [],autofix:af,
+        ...(type(v.config)=='object' ? {config:v.config} : {}),
+        ...(type(v.scan)=='object' ? {scan:v.scan} : {}),
+        job:last_job(p,'warp_zm')};
+}
+function warp_zm_cfg_args(cfg) {
+    if (type(cfg)!='object') return null;
+    const nums={mtu:[576,9000],keepalive:[0,600],jc:[0,128],jmin:[0,1280],jmax:[0,1280],s1:[0,1132],s2:[0,1188],h1:[1,4294967295],h2:[1,4294967295],h3:[1,4294967295],h4:[1,4294967295],ping_count:[5,25],port:[0,65535]};
+    const bools=['ipv6','no_santa','auto_junk'];
+    const enums={i1_mode:['auto','quic','quic2','dns','stun','sip','icloud','custom','none'],scan_mode:['fast','normal','deep']};
+    const out=['config'];
+    for (let k in keys(cfg)) {
+        const v=cfg[k];
+        if (k in nums) {
+            if (type(v)!='int' || v<nums[k][0] || v>nums[k][1]) return null;
+            push(out,k+'='+v);
+        } else if (index(bools,k)>=0) {
+            if (type(v)!='bool') return null;
+            push(out,k+'='+(v ? '1' : '0'));
+        } else if (k in enums) {
+            if (type(v)!='string' || index(enums[k],v)<0) return null;
+            push(out,k+'='+v);
+        } else if (k=='i1_host') {
+            if (type(v)!='string' || length(v)>253 || (length(v) && !match(v,/^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$/))) return null;
+            push(out,'i1_host='+v);
+        } else if (k=='i1_custom') {
+            if (type(v)!='string' || length(v)>=8192 || (length(v) && !match(v,/^<[a-zA-Z0-9 xX<>]+>$/))) return null;
+            push(out,'i1_custom='+v);
+        } else if (k=='targets') {
+            if (type(v)!='string' || length(v)>2048 || (length(v) && match(v,/[^0-9.,\/ ]/))) return null;
+            push(out,'targets='+v);
+        } else if (k=='include_colos' || k=='exclude_colos') {
+            if (type(v)!='string' || length(v)>256 || (length(v) && match(v,/[^A-Za-z, ]/))) return null;
+            push(out,k+'='+v);
+        } else if (k=='include_countries' || k=='exclude_countries') {
+            if (type(v)!='string' || length(v)>256 || (length(v) && match(v,/[^A-Za-z, ]/))) return null;
+            push(out,k+'='+v);
+        } else return null;
+    }
+    if ('jmin' in cfg && 'jmax' in cfg && cfg.jmin>cfg.jmax) return null;
+    if (cfg.ipv6===true && 'mtu' in cfg && cfg.mtu<1280) return null;
+    return length(out)>1 ? out : null;
 }
 function warp_zm_args(a) {
     if (type(a)!='object') return null;
@@ -131,6 +172,37 @@ export function api(p) {
                     if (panel_mode(p,source(p))[0]!='write') return error('readonly');
                     const r=p.command([p.warpZmWorker,'autofix',a.minutes ? ''+a.minutes : 'off'],15), v=decode(r?.text);
                     return v?.ok===true ? {ok:true} : fail(v?.code ?? 'warp_zm',v?.error ?? 'Не удалось изменить автопочинку WARP.');
+                },true);
+            }
+            if (a?.cmd=='config') {
+                const args=warp_zm_cfg_args(a.cfg);
+                if (!args) return bad();
+                if (!p.trustedBase()) return error('readonly');
+                return locked(p,()=>{
+                    if (panel_mode(p,source(p))[0]!='write') return error('readonly');
+                    const r=p.command([p.warpZmWorker,...args],15), v=decode(r?.text);
+                    return v?.ok===true ? {ok:true} : fail(v?.code ?? 'warp_zm',v?.error ?? 'Не удалось сохранить параметры WARP.');
+                },true);
+            }
+            if (a?.cmd=='genkey') {
+                if (!p.trustedBase()) return error('readonly');
+                return locked(p,()=>{
+                    if (panel_mode(p,source(p))[0]!='write') return error('readonly');
+                    const r=p.command([p.warpZmWorker,'genkey'],55), v=decode(r?.text);
+                    return v?.ok===true && type(v.priv)=='string' && type(v.peer)=='string'
+                        ? {ok:true,priv:v.priv,pub:v.pub ?? '',peer:v.peer,v4:v.v4 ?? '',v6:v.v6 ?? '',source:v.source ?? ''}
+                        : fail(v?.code ?? 'warp_zm',v?.error ?? 'Не удалось получить ключи WARP.');
+                },true);
+            }
+            if (a?.cmd=='pin') {
+                const c=a.cfg, ep=type(c?.endpoint)=='string' ? match(c.endpoint,/^([0-9.]+):([0-9]{1,5})$/) : null;
+                const n=c?.n, colo=type(c?.colo)=='string' && match(c.colo,/^[A-Z?]{1,4}$/) ? c.colo : '';
+                if (type(n)!='int' || n<1 || n>3 || !ep || !iptoarr(ep[1]) || int(ep[2])<1 || int(ep[2])>65535) return bad();
+                if (!p.trustedBase()) return error('readonly');
+                return locked(p,()=>{
+                    if (panel_mode(p,source(p))[0]!='write') return error('readonly');
+                    const r=p.command([p.warpZmWorker,'pin',''+n,ep[1],ep[2],colo],15), v=decode(r?.text);
+                    return v?.ok===true ? {ok:true} : fail(v?.code ?? 'warp_zm',v?.error ?? 'Не удалось закрепить точку входа WARP.');
                 },true);
             }
             const w=warp_zm_args(a); return !w ? bad() : !p.trustedBase() ? error('readonly') : locked(p,()=>panel_mode(p,source(p))[0]=='write' ? start_warp_zm_job(p,w) : error('readonly'),true); },
