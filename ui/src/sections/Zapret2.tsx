@@ -87,7 +87,7 @@ export default function Zapret2() {
   useEffect(() => { rpc.z2Access().then((r) => setAllow(r.access === true), () => setAllow(false)) }, [])
   return <Page title="Zapret2" sub={sub}>
     {error && <div class="sr-callout bad" role="alert">{error} <Btn sm onClick={refresh}>Повторить</Btn></div>}
-    {!st ? !error && <Spin /> : !st.installed ? <Install st={st} allow={allow} refresh={refresh} />
+    {!st ? !error && <div class="sr-empty"><Spin /></div> : !st.installed ? <Install st={st} allow={allow} refresh={refresh} />
       : st.format !== 'sections' ? <Legacy />
       : <Installed st={st} allow={allow} refresh={refresh} />}
   </Page>

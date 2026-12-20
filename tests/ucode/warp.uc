@@ -16,6 +16,8 @@ p.warpZmWorker=zw;
 function zpoll(job) { for (let i=0;i<200;i++) { const s=m.plugin_job({job}); if (s.state!='running') return s; sleep(25); } die('warp_zm job timed out'); }
 let zj=m.warp_zm({cmd:'up',count:2,repick:true}); assert(zj.ok && length(zj.job)==36,zj);
 let zr=zpoll(zj.job); assert(zr.ok && zr.state=='done',zr); assert(trim(fs.readfile(zw+'.args'))=='up 2 repick');
+p.warpZmStatus=()=>({code:0,text:'{"ok":true,"keys":2,"tunnels":[]}\n'});
+assert(m.warp_zm_status().job===null,'finished warp_zm job must not be returned as running');
 fs.writefile(zw,'#!/bin/sh\necho \'{"ok":false,"code":"none_up","error":"Туннель WARP не поднялся"}\'\nexit 1\n');
 zj=m.warp_zm({cmd:'down'}); zr=zpoll(zj.job); assert(zr.state=='failed' && index(sprintf('%J',zr),'не поднялся')>=0,zr);
 // Автопочинка: только 0/5/15/30, сразу и без задания; в статусе — интервал и журнал без мусора.

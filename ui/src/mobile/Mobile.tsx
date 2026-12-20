@@ -4,6 +4,7 @@ import type { Bridge } from '../rpc'
 import type { Pwa } from '../shell'
 import { Icon } from '../icons'
 import { Logo } from '../ui/Logo'
+import { Spin } from '../ui/kit'
 import { alive, bridge, login, logout, session, UbusError } from './ubus'
 
 /* Страница /mobile/: одна ссылка на всё. В браузере — инструкция, как добавить панель на экран «Домой».
@@ -87,7 +88,7 @@ function Login({ note, done }: { note?: string; done: () => void }) {
         <label class="sr-field"><span>Имя</span><input autocomplete="username" autocapitalize="off" value={user} onInput={(e) => setUser(e.currentTarget.value)} /></label>
         <label class="sr-field"><span>Пароль</span><input type="password" autocomplete="current-password" value={pass} onInput={(e) => setPass(e.currentTarget.value)} /></label>
         {err && <p class="sr-m-err" role="alert">{err}</p>}
-        <button type="submit" class="sr-btn primary sr-m-wide" disabled={busy || !user.trim()}>{busy ? <span class="sr-spin" /> : null}Войти</button>
+        <button type="submit" class="sr-btn primary sr-m-wide" disabled={busy || !user.trim()}>{busy ? <Spin decorative /> : null}Войти</button>
       </form>
     </main>
   )

@@ -198,7 +198,17 @@ export function ConfirmHost() {
   )
 }
 
-export const Spin = () => <span class="sr-spin" aria-label="Загрузка" />
+export const Spin = ({ size, decorative, style }: { size?: number; decorative?: boolean; style?: JSX.CSSProperties } = {}) => {
+  const px = size ?? 16
+  const sz = size ? { width: size, height: size, minWidth: size, minHeight: size, ...style } : style
+  return (
+    <svg class="sr-spin" width={px} height={px} viewBox="0 0 16 16" fill="none" style={sz}
+      aria-hidden={decorative ? 'true' : undefined} aria-label={decorative ? undefined : 'Загрузка'}>
+      <circle class="sr-spin-track" cx="8" cy="8" r="6.5" stroke-width="2" />
+      <path class="sr-spin-arc" d="M8 1.5A6.5 6.5 0 0 1 14.5 8" stroke-width="2" stroke-linecap="round" />
+    </svg>
+  )
+}
 export const Empty = ({ children }: { children: ComponentChildren }) => <div class="sr-empty">{children}</div>
 
 /** Поле для ссылки или профиля с секретами: ввод скрыт, вставленный многострочный профиль показан точками,

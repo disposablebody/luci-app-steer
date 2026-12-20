@@ -256,8 +256,12 @@
 
 .sr-empty { padding: 28px; text-align: center; color: var(--an-text-muted); }
 .sr-hero { display: flex; gap: 18px; align-items: center; }
-.sr .sr-spin { display: inline-block; flex: none; vertical-align: middle; box-sizing: border-box; width: 16px; height: 16px; padding: 0; margin: 0; line-height: 0; font-size: 0; background: none; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--an-text) 16%, transparent); border-top-color: var(--an-accent); animation: sr-spin .8s linear infinite; }
-.sr .sr-empty > .sr-spin { width: 22px; height: 22px; }
+.sr svg.sr-spin { display: inline-block !important; flex: none; vertical-align: middle; width: 16px; height: 16px; min-width: 16px; min-height: 16px; max-width: none; padding: 0; margin: 0; border: 0; background: none; overflow: visible; animation: sr-spin .8s linear infinite; }
+.sr svg.sr-spin .sr-spin-track { stroke: var(--an-glass-border); stroke: color-mix(in srgb, var(--an-text) 16%, transparent); }
+.sr svg.sr-spin .sr-spin-arc { stroke: var(--an-accent); }
+.sr .sr-empty > svg.sr-spin { width: 22px; height: 22px; min-width: 22px; min-height: 22px; }
+.sr span.sr-spin { display: inline-block !important; flex: none; vertical-align: middle; box-sizing: border-box; width: 16px !important; height: 16px !important; min-width: 16px !important; min-height: 16px !important; padding: 0 !important; margin: 0; line-height: 0; font-size: 0; background: none; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--an-text) 16%, transparent); border-top-color: var(--an-accent); animation: sr-spin .8s linear infinite; }
+.sr .sr-empty > span.sr-spin { width: 22px !important; height: 22px !important; min-width: 22px !important; min-height: 22px !important; }
 @keyframes sr-spin { to { transform: rotate(360deg); } }
 
 /* ── Узкий экран: рельс — нижняя панель ───────────────────────────────────── */
@@ -984,7 +988,7 @@ button.sr-svc:disabled { cursor: not-allowed; }
 .sr .sr-task-dot { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; color: var(--an-text-muted); }
 .sr .sr-task-steps li.is-ok .sr-task-dot { color: var(--an-success); }
 .sr .sr-task-steps li.is-fail .sr-task-dot { color: var(--an-danger); }
-.sr .sr-task-dot .sr-spin, .sr .sr-task-mark .sr-spin { width: 12px; height: 12px; }
+.sr .sr-task-dot .sr-spin, .sr .sr-task-mark .sr-spin { width: 12px; height: 12px; min-width: 12px; min-height: 12px; }
 .sr .sr-task-err { margin: 10px 0 0; font-size: 13px; color: var(--an-danger-ink, var(--an-danger)); white-space: pre-wrap; overflow-wrap: anywhere; }
 .sr .sr-task-more { margin-top: 8px; padding: 4px 0; border: 0; background: none; color: var(--an-accent); font: inherit; font-size: 13px; cursor: pointer; }
 .sr .sr-task-out { margin: 8px 0 0; padding: 8px 10px; max-height: 30vh; overflow: auto; border-radius: 8px; background: var(--an-glass-field); font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }

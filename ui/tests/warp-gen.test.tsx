@@ -123,6 +123,7 @@ describe('Warp section UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'AWG 3.1' }))
     fireEvent.click(screen.getByRole('button', { name: 'Добавить «warp-gen» в Steer' }))
     expect(getStore().draft?.outputs?.['warp-gen']).toEqual({ kind: 'awg', conf: 'awg/warp-gen.conf' })
+    expect((getStore().draft?.outputs?.['WARP'] as { members?: string[] } | undefined)?.members).toContain('warp-gen')
     expect(getStore().files['awg/warp-gen.conf']).toBeTruthy()
     fireEvent.click(await screen.findByRole('button', { name: 'Сохранить параметры' }))
     await waitFor(() => expect(warpZm).toHaveBeenCalledWith(expect.objectContaining({ cmd: 'config' })))
@@ -184,5 +185,27 @@ describe('Warp section UI', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Подобрать точку' })[0])
     await waitFor(() => expect(warpZm).toHaveBeenCalledWith({ cmd: 'fix', cfg: { n: 1, keys: false } }))
+  })
+
+  it('не мигает на завершённом задании и объединяет поднятые туннели в группу WARP', async () => {
+    const finishedJob = '00000000-0000-4000-8000-00000000done'
+    const pluginJob = vi.fn(async () => ({ ok: true, state: 'done', log_tail: 'Готово' }))
+    const warpZmStatus = vi.fn(async () => ({
+      ...((await bridge.warp_zm_status()) as Record<string, unknown>),
+      job: finishedJob,
+    }))
+    setBridge({ ...bridge, warp_zm_status: warpZmStatus, plugin_job: pluginJob })
+    await load()
+    render(<Warp />)
+    await waitFor(() => expect(pluginJob).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByText(/Идёт подбор…/)).toBeNull())
+    await waitFor(() => expect(warpZmStatus.mock.calls.length).toBeGreaterThanOrEqual(2))
+    expect(pluginJob).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/Идёт подбор…/)).toBeNull()
+    expect(getStore().draft?.outputs?.['WARP']).toEqual({
+      kind: 'group',
+      pick: 'order',
+      members: ['suwarp1', 'suwarp2'],
+    })
   })
 })

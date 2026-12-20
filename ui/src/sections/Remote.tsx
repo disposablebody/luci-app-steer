@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { rpc, RpcError, isRemote, type RemoteJournalRow, type RemotePairStart, type RemoteRole, type RemoteStatus, errText } from '../rpc'
-import { Block, Btn, Field, Group, Page, Seg, State, Switch, askConfirm } from '../ui/kit'
+import { Block, Btn, Field, Group, Page, Seg, Spin, State, Switch, askConfirm } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { startTask, type TaskHandle } from '../ui/tasks'
 import { qrSvg } from '../ui/qr'
@@ -58,7 +58,7 @@ export default function Remote() {
   const sub = 'Панель этого роутера с телефона вне дома — через ноду xsteer, со сквозным шифрованием'
   if (isRemote()) return <Page title="Удалённый доступ" sub={sub}><div class="sr-callout">Привязывать и отзывать устройства можно только из домашней сети.</div></Page>
   if (upgrade) return <Page title="Удалённый доступ" sub={sub}><div class="sr-callout">{upgrade}</div></Page>
-  if (!st) return <Page title="Удалённый доступ" sub={sub}>{err ? <div class="sr-callout bad">{err}</div> : <div class="sr-empty"><span class="sr-spin" /></div>}</Page>
+  if (!st) return <Page title="Удалённый доступ" sub={sub}>{err ? <div class="sr-callout bad">{err}</div> : <div class="sr-empty"><Spin /></div>}</Page>
   const online = st.devices.filter((d) => d.online)
   const pend = pairing ? st.pairings.find((p) => p.id === pairing.id) : undefined
   return (

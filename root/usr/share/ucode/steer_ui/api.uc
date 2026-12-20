@@ -6,7 +6,7 @@ import {apply,locked,error} from 'steer_ui.apply';
 import {put} from 'steer_ui.files';
 import {subs,sub_set,refresh} from 'steer_ui.subs';
 import {catalog,fetch_lists} from 'steer_ui.catalog';
-import {start_job,plugin_job,manage_plugins,start_warp_zm_job,last_job} from 'steer_ui.plugin_jobs';
+import {start_job,plugin_job,manage_plugins,start_warp_zm_job,active_job} from 'steer_ui.plugin_jobs';
 import {plugin_status} from 'steer_ui.plugin_catalog';
 import {node_settings} from 'steer_ui.node_settings';
 import {core_status,core_install} from 'steer_ui.core';
@@ -37,7 +37,7 @@ function select_member(p,spec,a) {
 // WARP как в ZM LuCI: туннели AmneziaWG через netifd (suwarpN).
 function warp_zm_status(p) {
     const r=p.warpZmStatus?.(), v=r?.code===0 ? decode(r.text) : null;
-    if (!v?.ok) return fail('warp_zm','Не удалось прочитать состояние туннелей WARP (ZM).');
+    if (!v?.ok) return fail('warp_zm','Не удалось прочитать состояние туннелей WARP.');
     const a=type(v.autofix)=='object' ? v.autofix : {};
     const af={
         minutes:type(a.minutes)=='int' ? a.minutes : 0,
@@ -47,10 +47,11 @@ function warp_zm_status(p) {
         dead:filter(type(a.dead)=='array' ? a.dead : [],x=>type(x?.n)=='int' && type(x?.device)=='string' && type(x?.since)=='int' && type(x?.tries)=='int' && type(x?.last)=='int' && type(x?.why)=='string'),
         log:filter(type(a.log)=='array' ? a.log : [],x=>type(x?.at)=='int' && type(x?.text)=='string')
     };
+    const act=active_job(p);
     return {ok:true,keys:v.keys ?? 0,awg_v3:v.awg_v3===true,awg_v30:v.awg_v30===true,tunnels:v.tunnels ?? [],autofix:af,
         ...(type(v.config)=='object' ? {config:v.config} : {}),
         ...(type(v.scan)=='object' ? {scan:v.scan} : {}),
-        job:last_job(p,'warp_zm')};
+        job:act && !act.error && act.op=='warp_zm' ? act.job : null};
 }
 function warp_zm_cfg_args(cfg) {
     if (type(cfg)!='object') return null;

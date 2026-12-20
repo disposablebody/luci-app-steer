@@ -16,7 +16,9 @@ import {
   type Awg30Key, type AwgProtocol, type WarpFormat, type WarpI1Mode,
 } from '../warpGen'
 
-const GEN_OUT = 'warp-gen'
+import { WARP_GEN_OUT, ZM_GROUP, syncWarpGroup } from './WarpZm'
+
+const GEN_OUT = WARP_GEN_OUT
 const GEN_CONF = `awg/${GEN_OUT}.conf`
 
 type Keys = { priv: string; peer: string; v4: string; v6: string; source?: string }
@@ -185,8 +187,8 @@ export function WarpGen({ bestEndpoint, pickedEndpoint }: { bestEndpoint?: strin
     if (!built?.ok) return
     const conf = buildSteerAwgConf({ ...opts, format: 'awg' })
     addFile({ path: GEN_CONF, text: conf })
-    edit((d) => { d.outputs ??= {}; d.outputs[GEN_OUT] = { kind: 'awg', conf: GEN_CONF } })
-    setFlash(`Профиль «${GEN_OUT}» добавлен в черновик. Нажмите «Сохранить и применить».`)
+    edit((d) => { d.outputs ??= {}; d.outputs[GEN_OUT] = { kind: 'awg', conf: GEN_CONF }; syncWarpGroup(d) })
+    setFlash(`Профиль «${GEN_OUT}» добавлен в группу «${ZM_GROUP}». Нажмите «Сохранить и применить».`)
   }
 
   const qr = useMemo(() => {

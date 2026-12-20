@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, useStore } from '../store'
 import { ago, arr, bytes, str } from '../model'
@@ -10,11 +10,14 @@ import { generateQuicI1, MASK_DOMAINS } from '../quicI1'
 import { AWG30_PARAMETERS, AWG_JUNK_PRESETS, randomAwg30Ranges } from '../warpGen'
 
 /* Туннели WARP (suwarpN) — AmneziaWG через netifd.
-   Роутер сам получает ключи и разведывает точки входа; панель собирает из туннелей группу «warp-zm»,
-   куда можно добавить и свой конфиг AmneziaWG. */
-export const ZM_GROUP = 'warp-zm'
-export const ZM_OWN = 'warp-zm-own'
-const zmOut = (n: number) => `warp-zm${n}`
+   Роутер сам получает ключи и разведывает точки входа; панель объединяет все туннели WARP,
+   свой конфиг и сгенерированный профиль в одну группу «WARP». */
+export const ZM_GROUP = 'WARP'
+export const LEGACY_ZM_GROUP = 'warp-zm'
+export const ZM_OWN = 'suwarp-own'
+export const LEGACY_ZM_OWN = 'warp-zm-own'
+export const WARP_GEN_OUT = 'warp-gen'
+const zmOut = (n: number) => `suwarp${n}`
 const ownConf = `awg/${ZM_OWN}.conf`
 
 export type ZmI1Mode = 'auto' | 'quic' | 'quic2' | 'dns' | 'stun' | 'sip' | 'sip_call' | 'icloud' | 'custom' | 'none'
@@ -148,21 +151,58 @@ const SCAN_STATUS: Record<string, [string, 'ok' | 'warn' | 'bad' | 'idle']> = {
   torn: ['обрыв DPI', 'bad'],
 }
 
-/* Выходы kind: interface на туннели и группа «warp-zm»: свой конфиг первым (pick order — он главнее), затем туннели WARP. */
-export function zmOutputs(d: { outputs?: Record<string, Obj> }, devices: string[]) {
-  d.outputs ??= {}
-  for (const [n, o] of Object.entries(d.outputs)) if (/^warp-zm[1-3]$/.test(n) && str(o.kind) === 'interface' && !devices.includes(str(o.device))) delete d.outputs[n]
-  for (const dev of devices) {
-    const n = Number(dev.replace('suwarp', ''))
-    d.outputs[zmOut(n)] = { kind: 'interface', device: dev }
+function renameOut(d: { outputs?: Record<string, Obj>; rules?: Obj[] }, from: string, to: string) {
+  const outs = d.outputs
+  if (!outs || !outs[from]) return
+  if (!outs[to]) outs[to] = outs[from]
+  for (const r of d.rules ?? []) if (str(r.out) === from) r.out = to
+  for (const [n, o] of Object.entries(outs)) {
+    if (str(o.kind) !== 'group' || n === from) continue
+    const m = arr(o.members)
+    if (m.includes(from)) o.members = [...new Set(m.map((x) => x === from ? to : x))]
   }
-  const own = d.outputs[ZM_OWN] ? [ZM_OWN] : []
-  const members = [...own, ...devices.map((dev) => zmOut(Number(dev.replace('suwarp', ''))))]
-  if (!members.length) return
-  const g = d.outputs[ZM_GROUP]
-  d.outputs[ZM_GROUP] = g && str(g.kind) === 'group' ? { ...g, members } : { kind: 'group', pick: 'order', members }
+  delete outs[from]
 }
-/* Правила с выходов kind: warp (в steer 2.8 их нет) — на группу «warp-zm»; сами выходы warp убираются. */
+
+/* Объединение всех выходов WARP (свой конфиг, сгенерированный профиль и suwarp1..3) в одну группу «WARP».
+ * Старые выходы «warp-zm», «warp-zm1..3» и «warp-zm-own» прозрачно переносятся в «WARP», «suwarp1..3» и «suwarp-own». */
+export function syncWarpGroup(d: { outputs?: Record<string, Obj>; rules?: Obj[] }, devices?: string[]) {
+  d.outputs ??= {}
+  const outs = d.outputs
+  if (outs[LEGACY_ZM_GROUP] && str(outs[LEGACY_ZM_GROUP].kind) === 'group') renameOut(d, LEGACY_ZM_GROUP, ZM_GROUP)
+  if (outs[LEGACY_ZM_OWN]) renameOut(d, LEGACY_ZM_OWN, ZM_OWN)
+  for (const n of [1, 2, 3]) {
+    const oldKey = `warp-zm${n}`
+    if (outs[oldKey] && str(outs[oldKey].kind) === 'interface') renameOut(d, oldKey, zmOut(n))
+  }
+  if (devices !== undefined) {
+    for (const [n, o] of Object.entries(outs)) if (/^(suwarp|warp-zm)[1-3]$/.test(n) && str(o.kind) === 'interface' && !devices.includes(str(o.device))) delete outs[n]
+    for (const dev of devices) {
+      const n = Number(dev.replace('suwarp', ''))
+      outs[zmOut(n)] = { kind: 'interface', device: dev }
+    }
+  }
+  const g = outs[ZM_GROUP]
+  const raw: string[] = []
+  if (outs[ZM_OWN]) raw.push(ZM_OWN)
+  if (outs[WARP_GEN_OUT]) raw.push(WARP_GEN_OUT)
+  const suMembers = devices !== undefined
+    ? devices.map((dev) => zmOut(Number(dev.replace('suwarp', ''))))
+    : Object.keys(outs).filter((n) => /^suwarp[1-3]$/.test(n)).sort()
+  raw.push(...suMembers)
+  if (g && str(g.kind) === 'group') {
+    for (const m of arr(g.members)) {
+      if (m !== ZM_GROUP && m !== LEGACY_ZM_GROUP && m !== LEGACY_ZM_OWN && !/^warp-zm[1-3]$/.test(m) && outs[m]) raw.push(m)
+    }
+  }
+  const members = [...new Set(raw.filter((m) => !!outs[m]))]
+  if (!members.length) return
+  outs[ZM_GROUP] = g && str(g.kind) === 'group' ? { ...g, members } : { kind: 'group', pick: 'order', members }
+}
+export function zmOutputs(d: { outputs?: Record<string, Obj>; rules?: Obj[] }, devices: string[]) {
+  syncWarpGroup(d, devices)
+}
+/* Правила с выходов kind: warp (в steer 2.8 их нет) — на группу «WARP»; сами выходы warp убираются. */
 export function zmTakeover(d: { outputs?: Record<string, Obj>; rules?: Obj[] }): number {
   const outs = d.outputs ?? {}
   const warps = Object.entries(outs).filter(([, o]) => str(o.kind) === 'warp').map(([n]) => n)
@@ -205,13 +245,24 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
   const [cfgLoaded, setCfgLoaded] = useState(false)
   const [cfgDirty, setCfgDirty] = useState(false)
   const [sending, setSending] = useState(false)
+  const doneJobs = useRef<Set<string>>(new Set())
+  const pendingCmd = useRef<'up' | 'fix' | 'down' | 'forget' | null>(null)
+  const autoSync = useRef(false)
 
   useEffect(() => {
     let stop = false
     rpc.warpZmStatus().then((r) => {
       if (stop) return
       setS(r); setErr('')
-      if (r.job && !job) setJob(r.job)
+      if (r.job && !job && !doneJobs.current.has(r.job)) setJob(r.job)
+      if (autoSync.current) {
+        autoSync.current = false
+        const nextDevices = (r.tunnels ?? []).filter((t) => t.up).map((t) => t.device)
+        if (w && nextDevices.length > 0) {
+          edit((d) => zmOutputs(d, nextDevices))
+          setNote('Туннели WARP объединены в группу «WARP». Нажмите «Сохранить и применить».')
+        }
+      }
       if (r.config && (!cfgLoaded || !cfgDirty)) {
         setCfg({ ...DEFAULT_CFG, ...r.config })
         setCfgLoaded(true)
@@ -224,10 +275,19 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
 
   useJobPoll(job, 2000, (r) => {
     if (r.state === 'running') { setLog(r.log_tail ?? ''); return }
+    if (job) doneJobs.current.add(job)
+    const cmd = pendingCmd.current
+    pendingCmd.current = null
     setJob(null); setLog(''); setNonce((x) => x + 1)
     if (r.state === 'failed') setErr([r.message, r.detail].filter(Boolean).join(': ') || 'Не удалось поднять WARP.')
-    else setNote('Туннели WARP готовы. Нажмите «Добавить в подключения», если группы ещё нет.')
-  }, (e) => { setJob(null); setLog(''); setErr(errText(e)); setNonce((x) => x + 1) })
+    else if (cmd === 'down') setNote('Туннели WARP убраны.')
+    else if (cmd === 'forget') setNote('Туннели и ключи WARP удалены.')
+    else { autoSync.current = true; setNote('Туннели WARP готовы.') }
+  }, (e) => {
+    if (job) doneJobs.current.add(job)
+    pendingCmd.current = null
+    setJob(null); setLog(''); setErr(errText(e)); setNonce((x) => x + 1)
+  })
 
   const patchCfg = (p: Partial<ZmConfig>) => { setCfg((c) => ({ ...c, ...p })); setCfgDirty(true) }
 
@@ -239,7 +299,10 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
       { title: cmd === 'forget' ? 'Удалить ключи WARP?' : 'Убрать туннели WARP?', ok: cmd === 'forget' ? 'Удалить' : 'Убрать', danger: true },
     ))) return
     setSending(true)
-    try { const r = await rpc.warpZm(cmd, Number(count), repick); if ('job' in r && r.job) setJob(r.job) } catch (e) { setErr(errText(e)) }
+    try {
+      const r = await rpc.warpZm(cmd, Number(count), repick)
+      if ('job' in r && r.job) { pendingCmd.current = cmd; doneJobs.current.delete(r.job); setJob(r.job) }
+    } catch (e) { setErr(errText(e)) }
     setSending(false)
   }
 
@@ -259,7 +322,7 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
       setNonce((x) => x + 1)
       if (repick) {
         const r = await rpc.warpZm('up', Number(count), true)
-        if ('job' in r && r.job) setJob(r.job)
+        if ('job' in r && r.job) { pendingCmd.current = 'up'; doneJobs.current.delete(r.job); setJob(r.job) }
       }
     } catch (e) { setErr(errText(e)) }
     setSending(false)
@@ -293,7 +356,7 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
     setSending(true)
     try {
       const r = await rpc.warpZmFix(n, keys)
-      if ('job' in r && r.job) setJob(r.job)
+      if ('job' in r && r.job) { pendingCmd.current = 'fix'; doneJobs.current.delete(r.job); setJob(r.job) }
     } catch (e) { setErr(errText(e)) }
     setSending(false)
   }
@@ -316,8 +379,10 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
   const afMax = af?.max ?? 4
   const outs = st.draft?.outputs ?? {}
   const devices = tunnels.filter((t) => t.up).map((t) => t.device)
-  const inGroup = !!outs[ZM_GROUP]
-  const groupOk = inGroup && devices.every((dev) => arr(outs[ZM_GROUP].members).includes(zmOut(Number(dev.replace('suwarp', '')))))
+  const hasLegacy = !!outs[LEGACY_ZM_GROUP] || !!outs[LEGACY_ZM_OWN] || Object.keys(outs).some((k) => /^warp-zm[1-3]$/.test(k))
+  const inGroup = !!outs[ZM_GROUP] && !hasLegacy
+  const groupMembers = arr(outs[ZM_GROUP]?.members)
+  const groupOk = inGroup && devices.every((dev) => groupMembers.includes(zmOut(Number(dev.replace('suwarp', ''))))) && (!outs[ZM_OWN] || groupMembers.includes(ZM_OWN)) && (!outs[WARP_GEN_OUT] || groupMembers.includes(WARP_GEN_OUT))
   const coreWarps = Object.entries(outs).filter(([, o]) => str(o.kind) === 'warp').map(([n]) => n)
   const coreRules = coreWarps.reduce((k, n) => k + rulesUsing(st.draft, n).length, 0)
   const ownOk = /\[Interface\]/i.test(own) && /\[Peer\]/i.test(own) && /PrivateKey/i.test(own)
@@ -374,6 +439,13 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
         {tunnels.length > 0 && <Btn kind="ghost" disabled={!w || !!job || sending} onClick={() => void run('down')}>Убрать</Btn>}
         {!tunnels.length && (s?.keys ?? 0) > 0 && <Btn kind="ghost" disabled={!w || !!job || sending} onClick={() => void run('forget')}>Удалить ключи</Btn>}
       </div>
+
+      {devices.length > 0 && !groupOk && (
+        <div class="sr-callout" style={{ marginTop: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span>{inGroup ? 'Не все поднятые туннели входят в группу «WARP».' : 'Туннели подняты, но ещё не объединены в группу «WARP» в подключениях Steer.'}</span>
+          <Btn sm kind="primary" disabled={!w} onClick={() => edit((d) => zmOutputs(d, devices))}>{inGroup ? 'Обновить группу «WARP»' : 'Объединить в группу «WARP»'}</Btn>
+        </div>
+      )}
 
       <details class="sr-details" style={{ marginTop: 14 }}>
         <summary><Icon name="chevron" size={14} />Параметры подбора и AmneziaWG</summary>
@@ -612,29 +684,28 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
         </div>
       )}
 
-      {devices.length > 0 && (
-        <div style={{ marginTop: 16, display: 'grid', gap: 12 }}>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <Btn disabled={!w || groupOk} onClick={() => edit((d) => zmOutputs(d, devices))}>{groupOk ? 'Группа «warp-zm» в подключениях' : inGroup ? 'Обновить группу «warp-zm»' : 'Добавить в подключения'}</Btn>
-            {inGroup && coreWarps.length > 0 && (
-              <Btn disabled={!w} onClick={() => { void askConfirm(`Правила с «${coreWarps.join('», «')}» (${coreRules}) перейдут на «warp-zm», а прежний WARP ядра (в steer 2.8 его нет) будет убран из подключений. Продолжить?`, { title: 'Перевести правила на warp-zm?', ok: 'Перевести' }).then((ok) => { if (ok) edit((d) => { zmTakeover(d) }) }) }}>
+      {devices.length > 0 && (groupOk || (inGroup && coreWarps.length > 0)) && (
+        <div style={{ marginTop: 16, display: 'grid', gap: 10 }}>
+          {groupOk && <p class="sr-small sr-muted">Группа «WARP» в подключениях — выберите «WARP» в правилах на вкладке «Правила и VPN» и нажмите «Сохранить и применить».</p>}
+          {inGroup && coreWarps.length > 0 && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Btn disabled={!w} onClick={() => { void askConfirm(`Правила с «${coreWarps.join('», «')}» (${coreRules}) перейдут на «WARP», а прежний WARP ядра (в steer 2.8 его нет) будет убран из подключений. Продолжить?`, { title: 'Перевести правила на WARP?', ok: 'Перевести' }).then((ok) => { if (ok) edit((d) => { zmTakeover(d) }) }) }}>
                 Перевести правила с WARP ядра
               </Btn>
-            )}
-          </div>
-          {inGroup && <p class="sr-small sr-muted">Выберите «warp-zm» в правилах на вкладке «Правила и VPN» и нажмите «Сохранить и применить».</p>}
+            </div>
+          )}
         </div>
       )}
 
       <div style={{ marginTop: 16 }}>
-        <Field label={outs[ZM_OWN] ? 'Свой конфиг в группе «warp-zm» — заменить' : 'Свой конфиг AmneziaWG или WireGuard в группу «warp-zm»'} hint="Встанет первым в группе: пока он работает, трафик идёт через него, иначе — через WARP">
+        <Field label={outs[ZM_OWN] ? 'Свой конфиг в группе «WARP» — заменить' : 'Свой конфиг AmneziaWG или WireGuard в группу «WARP»'} hint="Встанет первым в группе: пока он работает, трафик идёт через него, иначе — через WARP">
           <textarea rows={6} class="sr-mono" disabled={!w} value={own} placeholder={'[Interface]\nPrivateKey = …\nAddress = …\nJc = …\n\n[Peer]\nPublicKey = …\nEndpoint = …'} onInput={(e) => setOwn((e.target as HTMLTextAreaElement).value)} />
         </Field>
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <Btn disabled={!w || !ownOk} onClick={() => {
             addFile({ path: ownConf, text: own.trim() + '\n' })
             edit((d) => { d.outputs ??= {}; d.outputs[ZM_OWN] = { kind: 'awg', conf: ownConf }; zmOutputs(d, devices) })
-            setOwn(''); setNote('Свой конфиг добавлен в группу «warp-zm». Нажмите «Сохранить и применить».')
+            setOwn(''); setNote('Свой конфиг добавлен в группу «WARP». Нажмите «Сохранить и применить».')
           }}>{outs[ZM_OWN] ? 'Заменить конфиг' : 'Добавить в группу'}</Btn>
         </div>
       </div>

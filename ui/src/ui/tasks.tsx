@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { rpc } from '../rpc'
 import { Icon } from '../icons'
+import { Spin } from './kit'
 
 /* Окно хода задания: любое действие из нескольких шагов (установка, обновление, тест, перенос)
  * показывает шаги и вывод в плавающем окне. При успехе окно закрывается само, при ошибке
@@ -69,7 +70,7 @@ export function feed(h: TaskHandle, log?: string, message?: string) {
 export function tasksForTest() { return tasks }
 
 function Mark({ state }: { state: StepState }) {
-  if (state === 'run') return <span class="sr-spin" aria-hidden="true" />
+  if (state === 'run') return <Spin size={12} decorative />
   return <Icon name={state === 'ok' ? 'check' : 'x'} size={14} />
 }
 

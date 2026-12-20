@@ -62,7 +62,7 @@ export default function App() {
 
   const outs = st.draft?.outputs ?? {}
   const rulesN = st.draft?.rules?.length ?? 0
-  const warpN = Object.keys(outs).filter((n) => /^warp-zm[1-3]$/.test(n)).length
+  const warpN = Object.keys(outs).filter((n) => /^(suwarp|warp-zm)[1-3]$/.test(n)).length
   const fail = st.live?.diag.fail ?? 0
   const counts: Partial<Record<SectionId, { text: string; alarm?: boolean; title?: string }>> = {
     rules: rulesN ? { text: String(rulesN) } : undefined,

@@ -15,14 +15,14 @@ const spec: Spec = {
     nl: { kind: 'tunnel', protocol: 'vless', subscription: 'sub/stresskvn', active: 2, by: 'site', tags: ['Быстрый'] },
     wg0: { kind: 'interface', device: 'wg0', tags: ['LTE', 'Мобильный'] },
     home: { kind: 'awg', conf: 'awg/home.conf' },
-    'warp-zm1': { kind: 'interface', device: 'suwarp1' }, 'warp-zm2': { kind: 'interface', device: 'suwarp2' },
-    'warp-zm': { kind: 'group', pick: 'order', members: ['warp-zm1', 'warp-zm2'] },
+    'suwarp1': { kind: 'interface', device: 'suwarp1' }, 'suwarp2': { kind: 'interface', device: 'suwarp2' },
+    'WARP': { kind: 'group', pick: 'order', members: ['suwarp1', 'suwarp2'] },
     direct: { kind: 'direct' }, block: { kind: 'block' },
   },
   rules: [
     { name: 'Телевизор в зале', for: ['tv'], to: ['all'], out: 'wg0', scope: 'device' },
     { name: 'Видео и соцсети', to: ['cat_youtube', 'cat_meta', 'cat_discord'], out: 'nl', torrent: 'direct', x_unknown_field: 'сохраняется' },
-    { name: 'ИИ-сервисы', to: ['cat_anthropic'], out: 'warp-zm' },
+    { name: 'ИИ-сервисы', to: ['cat_anthropic'], out: 'WARP' },
     { name: 'Мои сайты', to: ['my_sites'], out: 'home', enabled: false },
   ],
 }
@@ -89,11 +89,11 @@ const live = () => {
     ok: true, at: Math.floor(Date.now() / 1000),
     status: {
       features: ['output_tags', 'group_tags', 'group_pin', 'exclude', 'node_only_name', 'node_names'],
-      outputs: withGroups({ nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443', exits: [{ node: 'nl-ams-3', ip: '203.0.113.41', cc: 'NL' }, { node: 'nl-ams-5', ip: '203.0.113.58', cc: 'NL' }] }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820', exit_ip: '198.51.100.7', exit_cc: 'DE' }, home: v27 ? { up: true, awg: { live: true, impl: 'userspace' } } : { up: false, failed: true, endpoint: 'home.example.org:51820' }, 'warp-zm1': { up: true, rtt_ms: 44 }, 'warp-zm2': { up: true, rtt_ms: 51 }, 'warp.1': { up: true, exit_ip: '104.28.40.17', exit_cc: 'NL' }, 'warp.2': { up: true }, }),
+      outputs: withGroups({ nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443', exits: [{ node: 'nl-ams-3', ip: '203.0.113.41', cc: 'NL' }, { node: 'nl-ams-5', ip: '203.0.113.58', cc: 'NL' }] }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820', exit_ip: '198.51.100.7', exit_cc: 'DE' }, home: v27 ? { up: true, awg: { live: true, impl: 'userspace' } } : { up: false, failed: true, endpoint: 'home.example.org:51820' }, 'suwarp1': { up: true, rtt_ms: 44 }, 'suwarp2': { up: true, rtt_ms: 51 }, 'warp.1': { up: true, exit_ip: '104.28.40.17', exit_cc: 'NL' }, 'warp.2': { up: true }, }),
       channels: [
         { name: 'nl_dom', out: 'nl', bytes: ctr('nu', 4.1e8, 9e5, k), down_bytes: ctr('nd', 6.2e10, 3e7, k), channels: ['Видео и соцсети'] },
         { name: 'wg0_dev', out: 'wg0', bytes: ctr('wu', 2.2e8, 1e5, k), down_bytes: ctr('wd', 3.9e9, 2e6, k), channels: ['Телевизор в зале'] },
-        { name: 'warp_dom', out: 'warp-zm', bytes: ctr('au', 3.4e6, 1e3, k), down_bytes: ctr('ad', 2.1e7, 9e3, k), channels: ['ИИ-сервисы'] },
+        { name: 'warp_dom', out: 'WARP', bytes: ctr('au', 3.4e6, 1e3, k), down_bytes: ctr('ad', 2.1e7, 9e3, k), channels: ['ИИ-сервисы'] },
       ],
     },
     diag: { warn: 0, fail: 1 }, hosts, ifaces: [{ name: 'suwarp1', up: true, kind: 'wireguard' }, { name: 'suwarp2', up: true, kind: 'wireguard' }, { name: 'wg0', up: true, kind: 'wireguard' }, { name: 'eth1', up: true }, { name: 'br-lan', up: true }],

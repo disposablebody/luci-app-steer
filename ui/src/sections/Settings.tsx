@@ -252,7 +252,7 @@ function Plugins() {
       {job && (
         <div class={`sr-callout${job.state === 'failed' ? ' bad' : ''}`} style={{ marginBottom: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {busy && <span class="sr-spin" />}
+            {busy && <Spin decorative />}
             <span><b>{VERB[job.verb]} {job.plugin === 'all' ? 'плагинов' : job.plugin}</b> — {busy ? 'идёт…' : job.state === 'done' ? `готово${job.updated ? `: ${job.updated}` : ''}` : `ошибка${job.message ? `: ${job.message}` : ''}`}</span>
             {!busy && job.action === 'plugin_migrate' && w && <Btn sm kind="primary" onClick={() => void start('net1', 'migrate')}>Обновить вместе</Btn>}
             {!busy && <span style={{ marginLeft: 'auto' }}><IconBtn icon="x" label="Скрыть" onClick={() => setJob(null)} /></span>}

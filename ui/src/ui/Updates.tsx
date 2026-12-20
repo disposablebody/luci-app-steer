@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { rpc, type UpdateStatus, errText } from '../rpc'
 import { canWrite, load } from '../store'
 import { jobTick, startTask, taskFor, useJobPoll } from './tasks'
+import { Spin } from './kit'
 
 const title = (t: 'core' | 'ui') => t === 'core' ? 'Обновление steer' : 'Обновление SteerUI'
 
@@ -80,7 +81,7 @@ export function Updates() {
         })}
       </div>
       {next && <button type="button" class="sr-update-btn" disabled={!w || !!job} onClick={() => void run(next.target)}
-        title={w ? (items.length > 1 ? `Сначала ${next.name}` : undefined) : 'Нужен вход в LuCI с правом записи'}>{job ? <span class="sr-spin" /> : error?.target === next.target ? 'Ещё раз' : 'Обновить'}</button>}
+        title={w ? (items.length > 1 ? `Сначала ${next.name}` : undefined) : 'Нужен вход в LuCI с правом записи'}>{job ? <Spin decorative /> : error?.target === next.target ? 'Ещё раз' : 'Обновить'}</button>}
     </div>
   )
 }

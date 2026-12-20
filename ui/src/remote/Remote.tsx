@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Bridge } from '../rpc'
 import type { Pwa } from '../shell'
 import { Logo } from '../ui/Logo'
+import { Spin } from '../ui/kit'
 import { connect, pair, parseCode, RemoteError, bridge, type Device, type Link, type Pairing } from './client'
 import { generateKey } from './noise'
 import { devices, keyMode } from './store'
@@ -344,7 +345,7 @@ function Request({ code, done, fail }: { code: Pairing; done: (d: Device) => voi
     <Shell sub="Заявка на удалённый доступ">
       <p class="sr-small" style={{ margin: 0, textAlign: 'center' }}>{step}</p>
       {sas ? <p class="sr-mono" style={{ fontSize: 34, fontWeight: 700, letterSpacing: '0.18em', margin: '8px 0', textAlign: 'center' }}>{sas.slice(0, 3)} {sas.slice(3)}</p>
-        : <span class="sr-spin" style={{ alignSelf: 'center' }} />}
+        : <Spin style={{ alignSelf: 'center' }} />}
       {sas && <p class="sr-small sr-muted">Если в панели роутера другой код — нажмите там «Отклонить»: заявку прислал кто-то другой.</p>}
     </Shell>
   )
