@@ -203,7 +203,13 @@ export const rpc = {
   z2Stop: () => call<{}>('zapret2_stop'),
   z2Apply: (a: { key: Z2Key; name: string } | { group: Z2Group; name: string }) => call<{}>('zapret2_apply', a),
   z2Auto: (a: { time: string; mode: Z2AutoMode; youtube: boolean; nochange: boolean } | { run: true }) => call<{}>('zapret2_auto', a),
-  z2Install: () => call<{}>('zapret2_install'),
+  z2Install: (update?: boolean) => call<{}>('zapret2_install', update ? { update: true } : {}),
+  z2Service: (action: 'start' | 'stop' | 'restart') => call<{ running: boolean; fw?: boolean; warn?: string }>('zapret2_service', { action }),
+  z2Log: () => call<{ lines: string[] }>('zapret2_log'),
+  z2Latest: (force?: boolean) => call<{ installed: string | null; latest: string; checked: number; newer: boolean }>('zapret2_latest', force ? { force: true } : {}),
+  z2Exclude: () => call<{ exists: boolean; text: string; count: number }>('zapret2_exclude'),
+  z2ExcludeSet: (a: { text: string } | { fetch: true }) => call<{ count: number; restarted?: boolean; warn?: string }>('zapret2_exclude_set', a),
+  z2Conf: (action: 'default' | 'undo') => call<{ restarted?: boolean; warn?: string }>('zapret2_conf', { action }),
   z2Clear: (key?: Z2Key) => call<{}>('zapret2_clear', key ? { key } : {}),
   z2Game: (a: { variant: Z2GameVariant | 'off'; fake?: string; xtreme?: boolean }) => call<{}>('zapret2_game', a),
   z2Discord: (on: boolean) => call<{ discord: boolean }>('zapret2_discord', { on }),
@@ -266,7 +272,7 @@ export type Z2Group = 'main' | 'youtube'
 export type Z2AutoMode = 'v' | 'flowseal' | 'v_flowseal' | 'youtube'
 export interface Z2Member { name: string; source: 'config' | 'catalog'; on: boolean; missing?: string }
 export interface Z2Progress {
-  running: boolean; kind: 'test' | 'auto' | 'install'; state: 'running' | 'done' | 'failed'; started?: number; finished?: number
+  running: boolean; kind: 'test' | 'auto' | 'install'; update?: boolean; state: 'running' | 'done' | 'failed'; started?: number; finished?: number
   phase?: string; key?: Z2Key; n?: number; total?: number; name?: string; outer?: string; message?: string; code?: string; log: string[]
 }
 export type Z2Result = 'applied' | 'kept' | 'close' | 'ctrl' | 'nochange' | 'none' | 'rollback' | 'error'

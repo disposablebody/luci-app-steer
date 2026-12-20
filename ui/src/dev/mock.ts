@@ -245,6 +245,7 @@ const remoteSecret = 'AWSxAMw1hhBNYZp2u1-PV5dXq9H8bA4vXcQ1lZK0yGmP0t9oEaWx3vNcLk
 
 let afMinutes = 15
 const hnow = Math.floor(Date.now() / 1000)
+const z2svc = { on: true, exclude: '# банки и госсервисы\ngosuslugi.ru\nsberbank.ru\n' }
 export const bridge: Bridge = {
   core_status: async () => ({ ok: true, installed: coreInstalled, ...(coreInstalled ? {version: coreVersion} : {}), arch: 'x86_64', mgr: 'apk', latest: '2.4.1', ...(coreJob ? {job: {...coreJob}} : {}) }),
   update_status: async () => ({ ok: true, core: { installed: coreInstalled, version: coreVersion, latest: '2.4.2', available: coreInstalled && !updDone.core },
@@ -309,7 +310,7 @@ export const bridge: Bridge = {
     const results: Record<string, any> = {}
     for (const [k, r] of Object.entries(z2.results)) results[k] = z2Summary(r)
     return { ok: true, installed: z2.installed, zapret1: false, busy: !!z2.progress?.running, format: !z2.installed ? 'none' : z2.legacy ? 'legacy' : 'sections',
-      version: z2.installed ? '1.0.9-r1' : null, service: true, groups: z2.installed ? { main: z2.main, youtube: z2.youtube } : { main: [], youtube: [] }, catalog: 31,
+      version: z2.installed ? '1.0.9-r1' : null, service: z2svc.on, groups: z2.installed ? { main: z2.main, youtube: z2.youtube } : { main: [], youtube: [] }, catalog: 31,
       tester: { nfqws: z2.installed, nft: true }, gvideo: z2.gvideo, gvideo_on: false, game: { ...z2.game, fakes: ['stun.bin', 'stun2.bin', 'quic_initial_4pda_to.bin', 'quic_initial_tencent_com.bin', 'tls_clienthello_sochi_park.bin', 'quic_initial_www_google_com.bin', 'quic_initial_steamcommunity_com.bin', 'quic_initial_5ka_ru.bin', 'quic_initial_rutube_ru.bin'], missing: ['stun2.bin', 'quic_initial_4pda_to.bin', 'quic_initial_tencent_com.bin', 'tls_clienthello_sochi_park.bin', 'quic_initial_steamcommunity_com.bin', 'quic_initial_5ka_ru.bin', 'quic_initial_rutube_ru.bin'], foreign: z2.game.variant ? [] : ['games_udp'] },
       progress: z2.progress, results, auto: z2.auto, domains: z2.domains, custom_domains: z2.custom_domains, custom: z2.custom }
   },
@@ -334,6 +335,16 @@ export const bridge: Bridge = {
     Object.assign(z2.auto, { time: a?.time, mode: a?.mode, youtube: a?.youtube, nochange: a?.nochange }); return { ok: true }
   },
   zapret2_install: async () => { z2.installPolls = 0; z2.started = Math.floor(Date.now() / 1000); z2.progress = { running: true, kind: 'install', started: z2.started, state: 'running', log: ['Ищем последний выпуск zapret2…'] }; return { ok: true } },
+  zapret2_service: async (a) => { await wait(400); z2svc.on = a?.action !== 'stop'; return { ok: true, running: z2svc.on, fw: z2svc.on } },
+  zapret2_log: async () => ({ ok: true, lines: ['Sat Dec 20 04:00:11 2026 daemon.notice zapret2: starting nfqws2', 'Sat Dec 20 04:00:12 2026 daemon.info nfqws2: queue 200 ready'] }),
+  zapret2_latest: async () => ({ ok: true, installed: '1.0.9-r1', latest: 'v1.1.0-r1', checked: Math.floor(Date.now() / 1000), newer: true }),
+  zapret2_exclude: async () => ({ ok: true, exists: true, text: z2svc.exclude, count: z2svc.exclude.split('\n').filter((l) => l.trim() && !l.startsWith('#')).length }),
+  zapret2_exclude_set: async (a) => {
+    if (a?.fetch) z2svc.exclude = 'gosuslugi.ru\nsberbank.ru\nvtb.ru\ntinkoff.ru\nnalog.gov.ru\n'
+    else z2svc.exclude = String(a?.text)
+    return { ok: true, count: z2svc.exclude.split('\n').filter((l) => l.trim() && !l.startsWith('#')).length, restarted: true }
+  },
+  zapret2_conf: async () => { await wait(400); return { ok: true, restarted: true } },
   zapret2_discord: async (a) => { (z2 as Record<string, unknown>).discord = !!a?.on; return { ok: true, discord: !!a?.on } },
   zapret2_game: async (a) => { z2.game = a?.variant === 'off' ? { variant: null } : { variant: String(a?.variant), fake: String(a?.fake || 'stun.bin'), xtreme: !!a?.xtreme }; return { ok: true } },
   zapret2_clear: async (a) => { if (a?.key) delete z2.results[String(a.key)]; else { z2.results = {}; z2.auto.log = []; z2.auto.last_main = null; z2.auto.last_youtube = null }; return { ok: true } },

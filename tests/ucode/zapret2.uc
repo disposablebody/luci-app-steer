@@ -682,4 +682,52 @@ assert(!worker('test'));
 lk.close(); fs.unlink(f+'/run/stop');
 assert(m.zapret2_clear({key:'custom'}).ok && m.zapret2_results({key:'custom'}).results===null && m.zapret2_results({key:'v'}).results);
 assert(m.zapret2_clear({}).ok && !length(keys(m.zapret2_status().results)) && !length(m.zapret2_status().auto.log));
-print('Zapret2: изоляция теста, режимы ZM, сортировка, источники, применение, автоподбор, cron и установка: OK\n');
+
+// ---------- Служба, журнал, обновление, исключения, конфиг (как в ZM) ----------
+let fwok=true; p.zapret2.ops.logread=n=>'Dec 20 zapret2: started\nDec 20 nfqws2: bad arg\n'; p.zapret2.ops.fw_ok=()=>fwok;
+for (let a in [{},{action:'reload'},{action:1}]) assert(m.zapret2_service(a).code=='invalid_args',a);
+calls=[]; r=m.zapret2_service({action:'stop'}); assert(r.ok && r.running===false && index(calls,'disable')>=0 && !running,r);
+calls=[]; r=m.zapret2_service({action:'start'}); assert(r.ok && r.running && r.fw && index(calls,'enable')>=0 && running,r);
+fwok=false; r=m.zapret2_service({action:'restart'}); assert(r.ok && !r.fw && index(r.warn,'inet zapret2')>=0,r); fwok=true;
+gw=uci.cursor(f+'/config',f+'/run/tg'); gw.set('zapret2','broken','strategy'); gw.set('zapret2','broken','enabled','1'); assert(gw.commit('zapret2'));
+r=m.zapret2_service({action:'restart'}); assert(r.code=='service' && index(r.detail,'zapret2: started\nDec 20 nfqws2: bad arg')>0,r);
+gw=uci.cursor(f+'/config',f+'/run/tg'); gw.delete('zapret2','broken'); assert(gw.commit('zapret2')); assert(m.zapret2_service({action:'start'}).ok);
+assert(join('|',m.zapret2_log().lines)=='Dec 20 zapret2: started|Dec 20 nfqws2: bad arg');
+// Список исключений: свой текст (проверка доменов), список ZM, копия прежнего.
+const ZP=z2.paths(p);
+assert(m.zapret2_exclude().ok && m.zapret2_exclude().text=='' && !m.zapret2_exclude().exists);
+assert(m.zapret2_exclude_set({}).code=='invalid_args' && m.zapret2_exclude_set({text:'a.ru',fetch:true}).code=='invalid_args');
+assert(m.zapret2_exclude_set({text:'good.ru\nbad domain/x\n'}).code=='invalid_args' && !fs.stat(ZP.excl));
+calls=[]; r=m.zapret2_exclude_set({text:'# мои\ngosuslugi.ru\n*.sber.ru'}); assert(r.ok && r.count==2 && r.restarted && index(calls,'restart')>=0,r);
+let ex=m.zapret2_exclude(); assert(ex.exists && ex.count==2 && ex.text=='# мои\ngosuslugi.ru\n*.sber.ru\n',ex);
+assert(m.zapret2_exclude_set({fetch:true}).code=='download' && fs.readfile(ZP.excl)==ex.text);
+downloads[ZP.excl_url]='<!DOCTYPE html><html>'; assert(m.zapret2_exclude_set({fetch:true}).code=='download');
+downloads[ZP.excl_url]='vk.com\nya.ru\nmail.ru\n'; r=m.zapret2_exclude_set({fetch:true});
+assert(r.ok && r.count==3 && fs.readfile(ZP.excl+'.old')==ex.text,r);
+// Стандартный конфиг ZM и откат к прежнему.
+const cbefore=fs.readfile(conf);
+assert(m.zapret2_conf({action:'x'}).code=='invalid_args' && m.zapret2_conf({action:'undo'}).code=='no_backup');
+assert(m.zapret2_conf({action:'default'}).code=='download');
+downloads[ZP.def_url]="config zapret2 'main'\n\toption x 'unclosed\n"; assert(m.zapret2_conf({action:'default'}).code=='download' && fs.readfile(conf)==cbefore);
+const DEF="config zapret2 'main'\n\toption run_on_boot '1'\n";
+downloads[ZP.def_url]=DEF; calls=[]; r=m.zapret2_conf({action:'default'});
+assert(r.ok && r.restarted && fs.readfile(conf)==DEF && fs.readfile(f+'/state/zapret2.prev')==cbefore && index(calls,'restart')>=0,r);
+r=m.zapret2_conf({action:'undo'}); assert(r.ok && fs.readfile(conf)==cbefore && fs.readfile(f+'/state/zapret2.prev')==DEF,r);
+const lk2=fs.open(f+'/run/lock','a',384); assert(lk2.lock('xn'));
+assert(m.zapret2_service({action:'start'}).code=='busy' && m.zapret2_conf({action:'undo'}).code=='busy' && m.zapret2_exclude_set({text:'a.ru'}).code=='busy');
+lk2.close();
+// Проверка обновления (кеш 6 часов) и обновление тем же установщиком.
+put(f+'/bin/opkg',`#!/bin/sh\necho "$*" >> ${f}/opkg.log\ncase "$1" in status) echo "Version: $(cat ${f}/ver)";; install) echo 1.0.9-r1 > ${f}/ver;; esac\n`);
+put(f+'/ver','1.0.8-r1\n');
+r=m.zapret2_latest({}); assert(r.ok && r.installed=='1.0.8-r1' && r.latest=='v1.0.9-r1' && r.newer,r);
+const api0=downloads[ZP.api]; delete downloads[ZP.api];
+assert(m.zapret2_latest({}).latest=='v1.0.9-r1' && m.zapret2_latest({force:true}).code=='download');
+downloads[ZP.api]=api0;
+spawned=[]; assert(m.zapret2_install({update:true}).ok && spawned[0][0]=='update');
+fs.unlink(f+'/run/starting'); calls=[];
+fs.writefile(f+'/release',"DISTRIB_ARCH='aarch64_cortex-a55'\nDISTRIB_RELEASE='24.10.4'\n");
+assert(worker('update'));
+s=m.zapret2_status(); assert(s.progress.state=='done' && index(s.progress.message,'обновлён')>=0 && index(calls,'restart')>=0 && index(calls,'enable')<0,s.progress);
+assert(!m.zapret2_latest({}).newer && m.zapret2_latest({}).installed=='1.0.9-r1');
+assert(worker('update') && index(m.zapret2_status().progress.message,'последняя')>=0);
+print('Zapret2: изоляция теста, режимы ZM, сортировка, источники, применение, автоподбор, cron, установка, служба, обновление, исключения и конфиг: OK\n');

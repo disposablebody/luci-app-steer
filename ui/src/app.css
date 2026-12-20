@@ -979,6 +979,8 @@ button.sr-svc:disabled { cursor: default; }
 .sr-z2-auto { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }
 .sr-z2-progress { display: flex; flex-direction: column; gap: 8px; }
 .sr-z2-progress p { overflow-wrap: anywhere; }
+.sr-z2-svc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sr-z2-syslog { margin: 0; max-height: 12rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: var(--an-text-secondary); }
 .sr-z2-log pre { margin: 8px 0 0; max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--an-text-secondary); }
 .sr-z2-meter { position: relative; display: block; height: 6px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--an-text) 9%, transparent); }
 .sr-z2-meter > span { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--an-text-muted); transition: width 240ms ease; }

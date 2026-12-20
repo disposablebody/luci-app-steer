@@ -167,3 +167,56 @@ test('Игры: вариант Gv из ZM, fake-файл и Xtreme уходят 
   await waitFor(() => expect(run).toHaveBeenCalledWith({ variant: '3', fake: 'stun.bin', xtreme: true }))
   expect(within(g).getByText(/games_udp/)).toBeTruthy()
 })
+
+test('Служба: остановка и запуск, при сбое — строки журнала', async () => {
+  const svc = vi.fn(async (a?: Record<string, unknown>) => a?.action === 'start'
+    ? { ok: false, code: 'service', message: 'zapret2 не запустился.', detail: 'nfqws2: bad arg\nzapret2: failed' } : { ok: true, running: false })
+  open({ zapret2_service: svc, zapret2_status: async () => ({ ...(await bridge.zapret2_status!()) as object, service: false }) })
+  const b = await screen.findByRole('button', { name: 'Запустить службу' })
+  await waitFor(() => expect(b.hasAttribute('disabled')).toBe(false))
+  fireEvent.click(b)
+  await screen.findByText('zapret2 не запустился.')
+  expect(svc).toHaveBeenCalledWith({ action: 'start' })
+  expect(screen.getByText(/nfqws2: bad arg/)).toBeTruthy()
+})
+
+test('Новая версия zapret2 ставится тем же установщиком', async () => {
+  const install = vi.fn(async () => ({ ok: true })); open({ zapret2_install: install })
+  const b = await screen.findByRole('button', { name: 'Обновить до v1.1.0-r1' })
+  await waitFor(() => expect(b.hasAttribute('disabled')).toBe(false))
+  fireEvent.click(b)
+  await waitFor(() => expect(install).toHaveBeenCalledWith({ update: true }))
+})
+
+test('Исключения: правка списка и список Zapret Manager', async () => {
+  const set = vi.fn(async (a?: Record<string, unknown>) => ({ ok: true, count: a?.fetch ? 5 : 3, restarted: true }))
+  vi.stubGlobal('confirm', () => true)
+  open({ zapret2_exclude_set: set })
+  await screen.findByText('Исключения')
+  const ex = block('Исключения')
+  fireEvent.click(within(ex).getByText(/^Список/))
+  fireEvent(within(ex).getByText(/^Список/).closest('details')!, new Event('toggle'))
+  const ta = await within(ex).findByRole('textbox') as HTMLTextAreaElement
+  await waitFor(() => expect(ta.value).toContain('gosuslugi.ru'))
+  fireEvent.input(ta, { target: { value: ta.value + 'vtb.ru\n' } })
+  fireEvent.click(within(ex).getByRole('button', { name: 'Сохранить' }))
+  await waitFor(() => expect(set).toHaveBeenCalledWith({ text: expect.stringContaining('vtb.ru') }))
+  await within(ex).findByText(/Сохранено: 3 доменов, zapret2 перезапущен/)
+  fireEvent.click(within(ex).getByRole('button', { name: 'Взять список Zapret Manager' }))
+  await waitFor(() => expect(set).toHaveBeenCalledWith({ fetch: true }))
+  vi.unstubAllGlobals()
+})
+
+test('Стандартный конфиг ZM — только после подтверждения', async () => {
+  const conf = vi.fn(async () => ({ ok: true, restarted: true }))
+  let answer = false; vi.stubGlobal('confirm', () => answer)
+  open({ zapret2_conf: conf })
+  await screen.findByText('Конфиг zapret2')
+  const c = block('Конфиг zapret2'), b = within(c).getByRole('button', { name: 'Стандартный конфиг' })
+  await waitFor(() => expect(b.hasAttribute('disabled')).toBe(false))
+  fireEvent.click(b); expect(conf).not.toHaveBeenCalled()
+  answer = true; fireEvent.click(b)
+  await waitFor(() => expect(conf).toHaveBeenCalledWith({ action: 'default' }))
+  await within(c).findByText(/Стандартный конфиг записан\. zapret2 перезапущен\./)
+  vi.unstubAllGlobals()
+})

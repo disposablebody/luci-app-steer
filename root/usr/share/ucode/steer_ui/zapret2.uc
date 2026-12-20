@@ -20,6 +20,8 @@ const SUITE='https://raw.githubusercontent.com/hyperion-cs/dpi-checkers/refs/hea
 // Источники Zapret Manager для zapret2: его набор стратегий (Z2_DEF_URL) и варианты gVideo (StrGVideo);
 // Flowseal — сам репозиторий Flowseal, он уже на zapret2 (winws2, --lua-desync), как в fs2.sh ZM.
 const ZM_RAW='https://raw.githubusercontent.com/StressOzz/Zapret-Manager/refs/heads/main/files/';
+// Список исключений и стандартный конфиг zapret2 — те же, что у Zapret Manager (EXCLUDE_URL, Z2_DEF_URL).
+const EXCL_URL='https://raw.githubusercontent.com/StressOzz/Zapret-Manager/refs/heads/main/zapret-hosts-user-exclude.txt';
 const FS_REPO='Flowseal/zapret-discord-youtube';
 const FS_TREE='https://api.github.com/repos/'+FS_REPO+'/git/trees/main?recursive=1';
 const FS_RAW='https://raw.githubusercontent.com/'+FS_REPO+'/refs/heads/main/';
@@ -66,7 +68,8 @@ export function paths(p) {
         blobdir:o.blobdir ?? '/tmp/steer-ui-zapret2-blobs',nfq_proc:o.nfq_proc ?? '/proc/net/netfilter/nfnetlink_queue',
         ports:o.ports ?? '30000-31999',qnum:o.qnum ?? 3270,
         suite:o.suite ?? SUITE,zm:o.zm ?? ZM_RAW,fs_tree:o.fs_tree ?? FS_TREE,fs_raw:o.fs_raw ?? FS_RAW,
-        api:o.api ?? API,dl:o.dl ?? DL,pages:o.pages ?? PAGES,seconds:o.seconds ?? 14400,wait:o.wait ?? 15,settle:o.settle ?? 2000,ready:o.ready ?? 300,
+        api:o.api ?? API,dl:o.dl ?? DL,pages:o.pages ?? PAGES,excl:o.excl ?? base+'/ipset/zapret_hosts_user_exclude.txt',
+        excl_url:o.excl_url ?? EXCL_URL,def_url:o.def_url ?? ZM_RAW+'Zapret2/zapret2',seconds:o.seconds ?? 14400,wait:o.wait ?? 15,settle:o.settle ?? 2000,ready:o.ready ?? 300,
         ops:o.ops ?? {}};
 };
 function proc_comm(pid) { return trim(fs.readfile('/proc/'+pid+'/comm',64) ?? ''); }
@@ -103,6 +106,9 @@ function ops(p,z) {
         kill:o.kill ?? ((pids,sig)=>{ if (length(pids)) system(['kill','-'+sig,...map(pids,x=>''+x)]); }),
         queues:o.queues ?? (()=>nfq_queues(z)),
         nfq_log:o.nfq_log ?? (()=>fs.readfile(dir+'/nfqws2.log',4096) ?? ''),
+        // Системный журнал службы (как _z2_log_tail в ZM) и таблица правил боевого zapret2 (_z2_fw_ok).
+        logread:o.logread ?? (n=>p.command(['/bin/sh','-c','logread -e zapret2 2>/dev/null | tail -n "$1"','sh',''+n],8)?.text ?? ''),
+        fw_ok:o.fw_ok ?? (()=>p.command([z.nft,'list','table','inet','zapret2'],10,true).code===0),
     };
 }
 const bad=m=>fail('invalid_args',m ?? 'Проверьте параметры запроса.');
@@ -1129,22 +1135,12 @@ function run_auto(p,z,o,js) {
 // ---------- Установка (_z2_core_install) ----------
 function release(p) { return release_field(p,'DISTRIB_RELEASE'); }
 function unzip_bin(z) { for (let b in z.unzip) if (fs.access(b,'x')) return b; return null; }
-function run_install(p,z,o,js) {
-    const step=(phase,message)=>js.set({phase},message);
-    const dir=z.run+'/install';
-    js.set({kind:'install'});
-    if (fs.stat(z.zapret1)) return fail('zapret1','Установлен zapret (первая версия). Он несовместим с zapret2 — сначала удалите его.');
-    if (fs.stat(z.init)) return fail('installed','zapret2 уже установлен.');
-    const a=arch(p), rel=release(p), apk=!!fs.stat(p.apk), mgr=apk ? p.apk : p.opkg;
-    if (!a) return fail('arch','Не удалось определить архитектуру роутера.');
-    if (!fs.access(mgr,'x')) return fail('manager','Не найден пакетный менеджер OpenWrt.');
-    if (rel && !match(rel,/^(24|25)\./) && !match(rel,/SNAPSHOT/i)) return fail('openwrt','Сборки zapret2 есть для OpenWrt 24 и 25, а здесь '+rel+'.');
-    if (!private_dir(p,dir)) return fail('io','Недоступен каталог задания.');
-    for (let f in fs.lsdir(dir) ?? []) fs.unlink(dir+'/'+f);
+// Последний выпуск: API GitHub, иначе страницы выпусков (как _z2_gh_tag/_z2_gh_files ZM). {ok,tag,names} или отказ.
+function find_release(z,o,dir,step,secs) {
     step('release','Ищем последний выпуск zapret2 на GitHub ('+REPO+')…');
     const tag_ok=t=>type(t)=='string' && !!match(t,/^v[0-9][0-9A-Za-z.+-]{0,40}$/);
     let tag=null, names=[], api=false;
-    if (o.download(z.api,dir+'/release.json',30)) {
+    if (o.download(z.api,dir+'/release.json',secs)) {
         const info=json_file(dir+'/release.json',4194304);
         api=true; tag=info?.tag_name; names=map(info?.assets ?? [],x=>x?.name);
     }
@@ -1152,12 +1148,41 @@ function run_install(p,z,o,js) {
         // Как _z2_gh_tag/_z2_gh_files в ZM: тег — из страницы последнего выпуска, файлы — из её списка сборок.
         step('release','API GitHub '+(api ? 'ответил непонятно' : 'не ответил')+' — читаем страницу выпусков…');
         tag=null; names=[];
-        if (o.download(z.pages+'latest',dir+'/latest.html',30,true))
+        if (o.download(z.pages+'latest',dir+'/latest.html',secs,true))
             tag=match(fs.readfile(dir+'/latest.html',4194304) ?? '',/\/releases\/tag\/(v[0-9][0-9A-Za-z.+-]{0,40})["\/?#]/)?.[1];
-        if (tag_ok(tag) && o.download(z.pages+'expanded_assets/'+tag,dir+'/assets.html',30,true))
+        if (tag_ok(tag) && o.download(z.pages+'expanded_assets/'+tag,dir+'/assets.html',secs,true))
             for (let m in match(fs.readfile(dir+'/assets.html',4194304) ?? '',/releases\/download\/[^"\/]+\/([^"\/]+\.zip)"/g) ?? [])
                 if (index(names,m[1])<0) push(names,m[1]);
         if (!tag_ok(tag)) return fail('download','GitHub не ответил ни через API, ни страницей выпусков. Проверьте интернет на роутере.');
+    }
+    return {ok:true,tag,names};
+}
+function pkg_version(p) {
+    if (fs.stat(p.apk)) {
+        const r=p.command([p.apk,'--no-network','--repositories-file','/dev/null','list','-I','zapret2'],10);
+        return match(r.text ?? '',/(^|\n)zapret2-([0-9][0-9A-Za-z.+_-]*)[ \t]/)?.[2];
+    }
+    const r=p.command([p.opkg,'status','zapret2'],10);
+    return match(r.text ?? '',/(^|\n)Version: *([0-9][0-9A-Za-z.+_-]*)/)?.[2];
+};
+function run_install(p,z,o,js,upd) {
+    const step=(phase,message)=>js.set({phase},message);
+    const dir=z.run+'/install';
+    js.set({kind:'install',update:!!upd});
+    if (fs.stat(z.zapret1)) return fail('zapret1','Установлен zapret (первая версия). Он несовместим с zapret2 — сначала удалите его.');
+    if (!upd && fs.stat(z.init)) return fail('installed','zapret2 уже установлен.');
+    if (upd && !fs.stat(z.init)) return fail('not_installed','Zapret2 не установлен.');
+    const a=arch(p), rel=release(p), apk=!!fs.stat(p.apk), mgr=apk ? p.apk : p.opkg;
+    if (!a) return fail('arch','Не удалось определить архитектуру роутера.');
+    if (!fs.access(mgr,'x')) return fail('manager','Не найден пакетный менеджер OpenWrt.');
+    if (rel && !match(rel,/^(24|25)\./) && !match(rel,/SNAPSHOT/i)) return fail('openwrt','Сборки zapret2 есть для OpenWrt 24 и 25, а здесь '+rel+'.');
+    if (!private_dir(p,dir)) return fail('io','Недоступен каталог задания.');
+    for (let f in fs.lsdir(dir) ?? []) fs.unlink(dir+'/'+f);
+    const found=find_release(z,o,dir,step,30); if (!found.ok) return found;
+    const tag=found.tag, names=found.names;
+    if (upd) {
+        const cur=pkg_version(p);
+        if (cur && version_cmp(tag,cur)<=0) return {ok:true,message:'Уже стоит последняя версия zapret2 ('+cur+').'};
     }
     const pick=pick_asset(names,tag,a,rel,apk);
     if (!pick) return fail('unavailable','В выпуске '+tag+' нет сборки для '+a+(rel ? ' под OpenWrt '+rel : '')+'.');
@@ -1194,10 +1219,11 @@ function run_install(p,z,o,js) {
     const failed=install_package(p,mgr,apk,file,'zapret2',step);
     if (failed) return failed;
     if (!fs.stat(z.init)) return fail('verify','Пакет поставился, но службы /etc/init.d/zapret2 нет.');
-    step('start','Включаем и запускаем zapret2…');
-    o.service('enable'); o.service('start');
+    if (upd) { step('start','Перезапускаем zapret2…'); if (svc_running(o)) o.service('restart'); }
+    else { step('start','Включаем и запускаем zapret2…'); o.service('enable'); o.service('start'); }
     for (let f in fs.lsdir(dir+'/x') ?? []) fs.unlink(dir+'/x/'+f);
-    return {ok:true,message:'zapret2 '+tag+' установлен'+(pick.arch!=a ? ' (сборка '+pick.arch+')' : '')+'.'};
+    fs.unlink(z.run+'/latest.json');
+    return {ok:true,message:'zapret2 '+tag+(upd ? ' — обновлён' : ' установлен')+(pick.arch!=a ? ' (сборка '+pick.arch+')' : '')+'.'};
 }
 
 // ---------- Точка входа фонового процесса ----------
@@ -1205,11 +1231,12 @@ function busy_starting(z) { const st=fs.stat(z.run+'/starting'); return !!st && 
 let lease=null;
 export function worker(p,argv) {
     const z=paths(p), o=ops(p,z), cmd=argv[0];
-    if (index(['test','auto','tick','install'],cmd)<0 || !private_dir(p,z.run)) return false;
+    if (index(['test','auto','tick','install','update'],cmd)<0 || !private_dir(p,z.run)) return false;
     lease=fs.open(z.run+'/lock','a',384);
     if (!lease?.lock('xn')) { fs.unlink(z.run+'/starting'); return false; }
     fs.unlink(z.run+'/starting');
-    if (cmd!='install') {
+    const inst=cmd=='install' || cmd=='update';
+    if (!inst) {
         if (leftovers(z)) cleanup(z,o);
         if (fs.stat(z.state+'/zapret2.backup')) restore_legacy(z,o);
     }
@@ -1219,10 +1246,10 @@ export function worker(p,argv) {
     }
     fs.unlink(z.run+'/stop');
     const js=job_state(p,z);
-    js.set({running:true,kind:cmd=='install' ? 'install' : cmd=='test' ? 'test' : 'auto',started:time(),state:'running'});
+    js.set({running:true,kind:inst ? 'install' : cmd=='test' ? 'test' : 'auto',started:time(),state:'running'});
     let r;
     try {
-        if (cmd=='install') r=run_install(p,z,o,js);
+        if (inst) r=run_install(p,z,o,js,cmd=='update');
         else if (cmd=='test') {
             const job=json_file(z.run+'/job.json',4096);
             r=type(job?.mode)=='string' && index(MODES,job.mode)>=0 ? run_test(p,z,o,job,js) : fail('invalid_args','Нет задания.');
@@ -1230,23 +1257,15 @@ export function worker(p,argv) {
     } catch (e) {
         r=fail('internal','Задание прервалось: '+substr(''+e,0,200));
     }
-    if (cmd!='install' && leftovers(z)) cleanup(z,o);
+    if (!inst && leftovers(z)) cleanup(z,o);
     js.set({running:false,state:r?.ok ? 'done' : 'failed',finished:time(),...(r?.ok ? {message:r.message ?? ''} : {code:r?.code,message:r?.message})},
-        r?.ok ? (cmd=='install' ? '==> '+r.message : null) : '!! '+(r?.message ?? 'Ошибка'));
+        r?.ok ? (inst ? '==> '+r.message : null) : '!! '+(r?.message ?? 'Ошибка'));
     fs.unlink(z.run+'/stop');
     lease.close();
     return !!r?.ok;
 };
 
 // ---------- RPC ----------
-function pkg_version(p) {
-    if (fs.stat(p.apk)) {
-        const r=p.command([p.apk,'--no-network','--repositories-file','/dev/null','list','-I','zapret2'],10);
-        return match(r.text ?? '',/(^|\n)zapret2-([0-9][0-9A-Za-z.+_-]*)[ \t]/)?.[2];
-    }
-    const r=p.command([p.opkg,'status','zapret2'],10);
-    return match(r.text ?? '',/(^|\n)Version: *([0-9][0-9A-Za-z.+_-]*)/)?.[2];
-};
 function summary(z,key) {
     const r=json_file(results_path(z,key)); if (type(r)!='object') return null;
     const b=best_of(r.items ?? []);
@@ -1569,8 +1588,9 @@ export function z2_auto(p,a) {
         return fail('io','Не удалось сохранить настройки автоподбора.');
     return {ok:true};
 };
-export function z2_install(p) {
+export function z2_install(p,a) {
     const z=paths(p), o=ops(p,z);
+    if (a?.update===true) return fs.stat(z.init) ? spawn(p,z,o,['update']) : fail('not_installed','Zapret2 не установлен.');
     if (fs.stat(z.init)) return fail('installed','zapret2 уже установлен.');
     if (fs.stat(z.zapret1)) return fail('zapret1','Установлен zapret (первая версия). Он несовместим с zapret2 — сначала удалите его.');
     return spawn(p,z,o,['install']);
@@ -1582,4 +1602,128 @@ export function z2_clear(p,a) {
     for (let k in a?.key ? [a.key] : result_keys(z)) fs.unlink(results_path(z,k));
     if (!a?.key) update_settings(p,z,s=>{ s.log=[]; delete s.last_main; delete s.last_youtube; });
     return {ok:true};
+};
+
+// ---------- Служба, обновление, исключения и конфиг (как в Zapret Manager) ----------
+// Короткие операции под той же блокировкой, что тест и установка: во время них zapret2 не трогаем.
+function with_lock(p,z,fn) {
+    if (!private_dir(p,z.run)) return fail('io','Недоступен каталог задания.');
+    const lk=fs.open(z.run+'/lock','a',384);
+    if (!lk?.lock('xn') || busy_starting(z)) { lk?.close(); return fail('busy','Сейчас идёт тест, установка или обновление zapret2 — дождитесь конца.'); }
+    let r;
+    try { r=fn(); } catch (e) { r=fail('internal','Операция с zapret2 прервалась: '+substr(''+e,0,200)); }
+    lk.close(); return r;
+}
+function log_lines(o,n) {
+    return slice(filter(map(split(o.logread(n),'\n'),l=>substr(replace(l,/[[:cntrl:]]/g,' '),0,300)),l=>trim(l)!=''),-n);
+}
+// Запуск включает автозапуск, остановка выключает: «Остановлена» значит, что и после перезагрузки она не поднимется.
+export function z2_service(p,a) {
+    const z=paths(p), o=ops(p,z), act=a?.action;
+    if (index(['start','stop','restart'],act)<0) return bad();
+    if (!fs.stat(z.init)) return fail('not_installed','Zapret2 не установлен.');
+    return with_lock(p,z,()=>{
+        if (act=='stop') {
+            o.service('stop'); o.service('disable');
+            return svc_running(o) ? {...fail('service','zapret2 не остановился.'),detail:join('\n',log_lines(o,15))} : {ok:true,running:false};
+        }
+        o.service('enable'); o.service(act);
+        let up=svc_running(o);
+        for (let i=0;i<z.wait && !up;i++) { o.sleep(1000); up=svc_running(o); }
+        if (!up) return {...fail('service','zapret2 не запустился. Последние строки журнала — ниже.'),detail:join('\n',log_lines(o,15))};
+        const fw=o.fw_ok();
+        return {ok:true,running:true,fw,...(fw ? {} : {warn:'Служба работает, но таблицы правил inet zapret2 нет: трафик в неё не попадает.'})};
+    });
+};
+export function z2_log(p) {
+    const z=paths(p), o=ops(p,z);
+    return {ok:true,lines:log_lines(o,40)};
+};
+// Последний выпуск — не чаще раза в 6 часов, если не попросили проверить сейчас.
+export function z2_latest(p,a) {
+    const z=paths(p), o=ops(p,z);
+    if (!fs.stat(z.init)) return fail('not_installed','Zapret2 не установлен.');
+    if (!private_dir(p,z.run) || !private_dir(p,z.run+'/latest')) return fail('io','Недоступен каталог задания.');
+    const cache=z.run+'/latest.json';
+    let c=json_file(cache,4096);
+    if (a?.force===true || type(c?.at)!='int' || type(c?.tag)!='string' || time()-c.at>6*3600 || c.at>time()) {
+        const r=find_release(z,o,z.run+'/latest',()=>null,15);
+        for (let f in fs.lsdir(z.run+'/latest') ?? []) fs.unlink(z.run+'/latest/'+f);
+        if (!r.ok) return r;
+        c={at:time(),tag:r.tag};
+        write(cache,sprintf('%J',c));
+    }
+    const cur=pkg_version(p) ?? null;
+    return {ok:true,installed:cur,latest:c.tag,checked:c.at,newer:!!cur && version_cmp(c.tag,cur)>0};
+};
+const EXCL_MAX=262144;
+function excl_bad(text) {
+    if (type(text)!='string' || length(text)>EXCL_MAX || index(text,chr(0))>=0) return 'Список слишком большой или не текст.';
+    let n=0;
+    for (let l in split(text,/\r?\n/)) {
+        l=trim(l); n++;
+        if (l=='' || substr(l,0,1)=='#') continue;
+        if (!match(l,/^[*.A-Za-z0-9_-]+$/) || length(l)>253) return 'Строка '+n+': «'+substr(l,0,60)+'» — нужен домен, по одному в строке.';
+    }
+    return null;
+}
+export function z2_exclude(p) {
+    const z=paths(p);
+    if (!fs.stat(z.init)) return fail('not_installed','Zapret2 не установлен.');
+    const text=fs.lstat(z.excl)?.type=='file' ? (fs.readfile(z.excl,EXCL_MAX) ?? '') : '';
+    return {ok:true,exists:fs.lstat(z.excl)?.type=='file',text,
+        count:length(filter(split(text,/\r?\n/),l=>trim(l)!='' && substr(trim(l),0,1)!='#'))};
+};
+// Сохранить свой список или взять список Zapret Manager. Прежний файл остаётся рядом как .old.
+export function z2_exclude_set(p,a) {
+    const z=paths(p), o=ops(p,z);
+    if (!fs.stat(z.init)) return fail('not_installed','Zapret2 не установлен.');
+    if ((a?.fetch===true)==(type(a?.text)=='string' && a.text!='')) return bad();
+    return with_lock(p,z,()=>{
+        let text=a.text;
+        if (a.fetch===true) {
+            const tmp=z.run+'/exclude.new';
+            if (!o.download(z.excl_url,tmp,60)) { fs.unlink(tmp); return fail('download','Список исключений не скачался — оставлен прежний.'); }
+            text=fs.readfile(tmp,EXCL_MAX+1) ?? ''; fs.unlink(tmp);
+            if (match(text,/^[[:space:]]*</)) return fail('download','Вместо списка пришла веб-страница — оставлен прежний.');
+        }
+        if (substr(text,-1)!='\n') text+='\n';
+        const why=excl_bad(text); if (why) return fail('invalid_args',why);
+        if (!fs.stat(fs.dirname(z.excl))) fs.mkdir(fs.dirname(z.excl),493);
+        if (fs.lstat(z.excl)?.type=='file') write(z.excl+'.old',fs.readfile(z.excl,EXCL_MAX) ?? '');
+        if (!write(z.excl,text)) return fail('io','Не удалось записать '+z.excl+'.');
+        const up=svc_running(o), ok=!up || restart(z,o);
+        return {ok:true,count:length(filter(split(text,'\n'),l=>trim(l)!='' && substr(trim(l),0,1)!='#')),restarted:up && ok,
+            ...(ok ? {} : {warn:'Список записан, но zapret2 не перезапустился.'})};
+    });
+};
+// Стандартный конфиг Zapret Manager (z2_conf_restore) и откат к прежнему. Прежний — в /etc/steer-ui/zapret2.prev.
+function conf_ok(text) {
+    if (type(text)!='string' || !match(text,/(^|\n)config zapret2 'main'/)) return false;
+    let q=0; for (let l in split(text,'\n')) if (!match(l,/^[[:space:]]*#/)) q+=length(split(l,"'"))-1;
+    return q%2==0;
+}
+export function z2_conf(p,a) {
+    const z=paths(p), o=ops(p,z), prev=z.state+'/zapret2.prev';
+    if (index(['default','undo'],a?.action)<0) return bad();
+    if (!fs.stat(z.init) || !fs.stat(z.conf)) return fail('not_installed','Zapret2 не установлен.');
+    return with_lock(p,z,()=>{
+        let text;
+        if (a.action=='undo') {
+            text=fs.lstat(prev)?.type=='file' ? fs.readfile(prev,1048576) : null;
+            if (!conf_ok(text)) return fail('no_backup','Прежнего конфига нет.');
+        } else {
+            const tmp=z.run+'/conf.new';
+            if (!o.download(z.def_url,tmp,60)) { fs.unlink(tmp); return fail('download','Не удалось скачать стандартный конфиг с GitHub.'); }
+            text=fs.readfile(tmp,1048576); fs.unlink(tmp);
+            if (!conf_ok(text)) return fail('download','Скачанный файл не похож на конфиг zapret2.');
+        }
+        const cur=fs.readfile(z.conf,1048576);
+        fs.mkdir(z.state,448);
+        if (cur!=null && !write(prev,cur)) return fail('io','Не удалось сохранить прежний конфиг.');
+        fs.chmod(prev,384);
+        if (!put_conf(z,text)) return fail('io','Не удалось записать '+z.conf+'.');
+        const up=svc_running(o), ok=!up || restart(z,o);
+        return {ok:true,restarted:up && ok,...(ok ? {} : {warn:'Конфиг записан, но zapret2 не перезапустился.'})};
+    });
 };

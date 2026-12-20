@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
-import { rpc, type Z2AutoMode, type Z2Group, type Z2Item, type Z2Key, type Z2LogEntry, type Z2Mode, type Z2Progress, type Z2Results, type Z2GameVariant, type Z2Status, type Z2Why, errText } from '../rpc'
+import { rpc, type Z2AutoMode, type Z2Group, type Z2Item, type Z2Key, type Z2LogEntry, type Z2Mode, type Z2Progress, type Z2Results, type Z2GameVariant, type Z2Status, type Z2Why, RpcError, errText } from '../rpc'
 import { Icon } from '../icons'
 import { Block, Btn, Field, Page, Row, Spin, State, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
@@ -46,12 +46,13 @@ const RESULT: Record<string, (e: Z2LogEntry) => string> = {
 const toneOf = (r: string) => r === 'applied' ? 'ok' : r === 'error' || r === 'rollback' ? 'bad' : 'idle'
 
 const Z2_TITLE = { install: 'Установка zapret2', test: 'Тест стратегий zapret2', auto: 'Автоподбор zapret2' } as const
+const z2Title = (p: Z2Progress) => p.kind === 'install' && p.update ? 'Обновление zapret2' : Z2_TITLE[p.kind]
 /** Ход задания zapret2 → окно задания. Окно открывается только для задания, которое застали идущим. */
 function z2Task(p: Z2Progress | null) {
   if (!p?.started) return
   const key = `z2:${p.kind}:${p.started}`
   if (!p.running && !taskOpen(key)) return
-  const h = taskFor(key, Z2_TITLE[p.kind])
+  const h = taskFor(key, z2Title(p))
   const log = p.log.filter((l) => !l.startsWith('!! '))
   // Шаг окна — строка ZM «[n/N] имя»; полный журнал («в стратегии», «результат: x из y») — в выводе задания.
   feed(h, log.join('\n'), p.running && p.phase === 'strategy' && p.total ? `${p.outer ? `${p.outer} · ` : ''}[${p.n ?? 0}/${p.total}] ${p.name ?? ''}`
@@ -139,18 +140,153 @@ function Installed({ st, allow, refresh }: { st: Z2Status; allow: boolean; refre
   return <>
     <Block title="Сейчас" note={st.version ? `zapret2 ${st.version}` : undefined}>
       <div>
-        <Row label="Служба"><State tone={st.service ? 'ok' : 'bad'} text={st.service ? 'Работает' : 'Остановлена'} /></Row>
+        <Service st={st} allow={allow} refresh={refresh} />
         <Row label="Основная стратегия" hint={`В переборе: ${st.groups.main.length}`}><span class="sr-mono">{main.join(' + ') || 'не выбрана'}</span></Row>
         <Row label="YouTube" hint={`В переборе: ${st.groups.youtube.length}`}><span class="sr-mono">{[...(st.gvideo_on ? ['steerui_gvideo'] : []), ...yt].join(' + ') || 'не выбрана'}</span></Row>
         {st.game && <Row label="Игры"><span class="sr-mono">{st.game.variant ? `Gv${st.game.variant}${st.game.xtreme ? ' Xtreme' : ''}` : 'выключены'}</span></Row>}
+        <Update st={st} allow={allow} refresh={refresh} />
       </div>
+      <SysLog />
     </Block>
     <Test st={st} allow={allow} refresh={refresh} />
     <Results st={st} allow={allow} refresh={refresh} />
     {st.discord !== undefined && <DiscordVoice st={st} allow={allow} refresh={refresh} />}
     {st.game && <Games st={st} allow={allow} refresh={refresh} />}
     <Auto st={st} allow={allow} refresh={refresh} />
+    <Exclude allow={allow} busy={st.busy} />
+    <Conf allow={allow} busy={st.busy} refresh={refresh} />
   </>
+}
+
+/* Служба, обновление, журнал, исключения и конфиг — как в Zapret Manager (_z2_start_task/_stop_task/_restart_task,
+ * _z2_upd_avail/_z2_core_update, _z2_log_tail, _z2_exclude_refresh, z2_conf_restore). */
+function Service({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh: () => Promise<void> }) {
+  const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [warn, setWarn] = useState(''), [log, setLog] = useState<string[]>([])
+  const run = async (action: 'start' | 'stop' | 'restart') => {
+    setBusy(action); setErr(''); setWarn(''); setLog([])
+    try { const r = await rpc.z2Service(action); setWarn(r.warn ?? ''); await refresh() }
+    catch (e) { setErr(msg(e)); if (e instanceof RpcError && e.code === 'service' && e.detail) setLog(e.detail.split('\n')) }
+    finally { setBusy('') }
+  }
+  const off = !allow || !!busy || st.busy
+  return <Row label="Служба" hint={st.service ? undefined : 'Не запустится и после перезагрузки, пока не нажмёте «Запустить службу»'}>
+    <div class="sr-stack">
+      <div class="sr-z2-svc">
+        <State tone={st.service ? 'ok' : 'bad'} text={st.service ? 'Работает' : 'Остановлена'} />
+        {st.service ? <>
+          <Btn sm kind="ghost" disabled={off} onClick={() => void run('restart')}>{busy === 'restart' && <Spin />}Перезапустить</Btn>
+          <Btn sm kind="ghost" disabled={off} onClick={() => void run('stop')}>{busy === 'stop' && <Spin />}Остановить службу</Btn>
+        </> : <Btn sm disabled={off} onClick={() => void run('start')}>{busy === 'start' && <Spin />}Запустить службу</Btn>}
+      </div>
+      {warn && <p class="sr-state warn">{warn}</p>}
+      {err && <p class="sr-state bad" role="alert">{err}</p>}
+      {log.length > 0 && <pre class="sr-mono sr-z2-syslog">{log.join('\n')}</pre>}
+    </div>
+  </Row>
+}
+
+function Update({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh: () => Promise<void> }) {
+  const [info, setInfo] = useState<{ latest: string; newer: boolean } | null>(null)
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const p = st.progress?.kind === 'install' ? st.progress : null
+  const running = !!p?.running
+  const check = async (force: boolean) => {
+    setBusy(true); setErr('')
+    try { const r = await rpc.z2Latest(force); setInfo({ latest: r.latest, newer: r.newer }) } catch (e) { if (force) setErr(msg(e)) } finally { setBusy(false) }
+  }
+  useEffect(() => { void check(false) }, [st.version])
+  const update = async () => {
+    setBusy(true); setErr('')
+    try { await rpc.z2Install(true); await refresh() } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
+  }
+  return <Row label="Обновление" hint={info ? `Последний выпуск: ${info.latest}` : undefined}>
+    <div class="sr-stack">
+      <div class="sr-z2-svc">
+        {running ? <State tone="idle" text="Обновляю…" />
+          : info?.newer ? <Btn sm kind="primary" disabled={!allow || busy || st.busy} onClick={() => void update()}>{busy && <Spin />}Обновить до {info.latest}</Btn>
+          : <>
+            <span class="sr-small sr-muted">{info ? 'Стоит последняя версия' : 'Не проверено'}</span>
+            <Btn sm kind="ghost" disabled={busy} onClick={() => void check(true)}>{busy && <Spin />}Проверить</Btn>
+          </>}
+      </div>
+      {p?.update && <Progress p={p} />}
+      {p?.update && p.state === 'failed' && !running && <p class="sr-state bad">{p.message}</p>}
+      {err && <p class="sr-state bad" role="alert">{err}</p>}
+    </div>
+  </Row>
+}
+
+function SysLog() {
+  const [lines, setLines] = useState<string[] | null>(null), [err, setErr] = useState('')
+  const load = async () => { setErr(''); try { setLines((await rpc.z2Log()).lines) } catch (e) { setErr(msg(e)) } }
+  return <details class="sr-details sr-z2-log" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) void load() }}>
+    <summary><Icon name="chevron" size={14} />Системный журнал zapret2</summary>
+    {err ? <p class="sr-state bad">{err}</p> : lines === null ? <Spin />
+      : <><pre class="sr-mono">{lines.length ? lines.join('\n') : 'В журнале нет строк zapret2.'}</pre><Btn sm kind="ghost" onClick={() => void load()}>Обновить</Btn></>}
+  </details>
+}
+
+const domainCount = (t: string) => t.split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith('#')).length
+
+function Exclude({ allow, busy: jobBusy }: { allow: boolean; busy: boolean }) {
+  const [text, setText] = useState<string | null>(null), [saved, setSaved] = useState('')
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [note, setNote] = useState('')
+  const load = async () => {
+    setErr('')
+    try { const r = await rpc.z2Exclude(); setText(r.text); setSaved(r.text) } catch (e) { setErr(msg(e)) }
+  }
+  const save = async (a: { text: string } | { fetch: true }) => {
+    setBusy(true); setErr(''); setNote('')
+    try {
+      const r = await rpc.z2ExcludeSet(a)
+      setNote(r.warn ?? `Сохранено: ${r.count} ${r.count === 1 ? 'домен' : 'доменов'}${r.restarted ? ', zapret2 перезапущен' : ''}.`)
+      await load()
+    } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
+  }
+  const off = !allow || busy || jobBusy
+  return <Block title="Исключения" note="Сайты, которые zapret2 не трогает: госуслуги, банки и другие, что ломаются от обхода. Файл zapret_hosts_user_exclude.txt — тот же, что правит Zapret Manager">
+    <details class="sr-details" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open && text === null) void load() }}>
+      <summary><Icon name="chevron" size={14} />Список{text !== null ? ` · ${domainCount(text)}` : ''}</summary>
+      {text === null ? (err ? <p class="sr-state bad">{err}</p> : <Spin />) : <div class="sr-stack">
+        <Field label="Домены" hint="По одному в строке; строки с # — комментарии. Прежний файл сохраняется рядом как .old.">
+          <textarea class="sr-mono" rows={8} spellcheck={false} disabled={off} value={text} placeholder={'gosuslugi.ru\nsberbank.ru'}
+            onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+        </Field>
+        <div class="sr-z2-svc">
+          <Btn sm kind="primary" disabled={off || text === saved || !text.trim()} onClick={() => void save({ text })}>{busy && <Spin />}Сохранить</Btn>
+          <Btn sm kind="ghost" disabled={off} onClick={() => { if (confirm('Заменить список исключений списком Zapret Manager с GitHub?')) void save({ fetch: true }) }}>Взять список Zapret Manager</Btn>
+        </div>
+        {note && <p class="sr-state ok">{note}</p>}
+        {err && <p class="sr-state bad" role="alert">{err}</p>}
+      </div>}
+    </details>
+  </Block>
+}
+
+function Conf({ allow, busy: jobBusy, refresh }: { allow: boolean; busy: boolean; refresh: () => Promise<void> }) {
+  const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [note, setNote] = useState('')
+  const run = async (action: 'default' | 'undo') => {
+    const q = action === 'default' ? 'Заменить /etc/config/zapret2 стандартным конфигом Zapret Manager? Ваши стратегии, игры и Discord пропадут; текущий конфиг можно будет вернуть.'
+      : 'Вернуть конфиг zapret2, который был до последней замены?'
+    if (!confirm(q)) return
+    setBusy(action); setErr(''); setNote('')
+    try {
+      const r = await rpc.z2Conf(action)
+      setNote(r.warn ?? (action === 'default' ? 'Стандартный конфиг записан.' : 'Прежний конфиг возвращён.') + (r.restarted ? ' zapret2 перезапущен.' : ''))
+      await refresh()
+    } catch (e) { setErr(msg(e)) } finally { setBusy('') }
+  }
+  const off = !allow || !!busy || jobBusy
+  return <Block title="Конфиг zapret2" note="Если после ручных правок zapret2 работает не так — верните стандартный конфиг Zapret Manager. Заменённый сохраняется, его можно вернуть">
+    <div class="sr-stack">
+      <div class="sr-z2-svc">
+        <Btn sm kind="ghost" disabled={off} onClick={() => void run('default')}>{busy === 'default' && <Spin />}Стандартный конфиг</Btn>
+        <Btn sm kind="ghost" disabled={off} onClick={() => void run('undo')}>{busy === 'undo' && <Spin />}Вернуть прежний</Btn>
+      </div>
+      {note && <p class="sr-state ok">{note}</p>}
+      {err && <p class="sr-state bad" role="alert">{err}</p>}
+    </div>
+  </Block>
 }
 
 const count = (text: string) => text.match(/^\s*#/gm)?.length ?? 0

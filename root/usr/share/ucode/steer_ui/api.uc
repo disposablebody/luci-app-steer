@@ -20,7 +20,7 @@ import {cleanup} from 'steer_ui.drafts';
 import {awg_options} from 'steer_ui.awg_options';
 import {amnezia} from 'steer_ui.amnezia';
 import {status as remote_status,set as remote_set,pair as remote_pair,confirm as remote_confirm,cancel as remote_cancel,revoke as remote_revoke,journal as remote_journal,home_url,push_set} from 'steer_ui.remote';
-import {z2_status,z2_results,z2_test,z2_stop,z2_apply,z2_auto,z2_install,z2_clear,z2_game,z2_discord} from 'steer_ui.zapret2';
+import {z2_status,z2_results,z2_test,z2_stop,z2_apply,z2_auto,z2_install,z2_clear,z2_game,z2_discord,z2_service,z2_log,z2_latest,z2_exclude,z2_exclude_set,z2_conf} from 'steer_ui.zapret2';
 import {history_list,history_get} from 'steer_ui.history';
 function bad() { return fail('invalid_args','Проверьте параметры запроса.'); }
 function id(s) { return type(s)=='string' && length(s)<=63 && index(s,chr(0))<0 && !!match(s,/^[a-zA-Z0-9_]/) && !match(s,/[^a-zA-Z0-9_.-]/); }
@@ -114,7 +114,9 @@ export function api(p) {
         plugin_migrate:a=>write(()=>manage_plugins(p,'migrate',a ?? {}),true),
         zapret2_status:()=>z2_status(p),zapret2_results:a=>z2_results(p,a),zapret2_test:a=>z2_test(p,a),
         zapret2_stop:()=>z2_stop(p),zapret2_apply:a=>z2_apply(p,a),zapret2_auto:a=>z2_auto(p,a),
-        zapret2_install:()=>z2_install(p),zapret2_clear:a=>z2_clear(p,a),zapret2_game:a=>z2_game(p,a),zapret2_discord:a=>z2_discord(p,a),
+        zapret2_install:a=>z2_install(p,a),zapret2_clear:a=>z2_clear(p,a),zapret2_game:a=>z2_game(p,a),zapret2_discord:a=>z2_discord(p,a),
+        zapret2_service:a=>z2_service(p,a),zapret2_log:()=>z2_log(p),zapret2_latest:a=>z2_latest(p,a),
+        zapret2_exclude:()=>z2_exclude(p),zapret2_exclude_set:a=>z2_exclude_set(p,a),zapret2_conf:a=>z2_conf(p,a),
         remote_status:()=>remote_status(p),remote_journal:a=>remote_journal(p,a),remote_set:a=>remote_set(p,a),
         remote_pair:a=>remote_pair(p,a),remote_confirm:a=>remote_confirm(p,a),remote_cancel:a=>remote_cancel(p,a),remote_revoke:a=>remote_revoke(p,a),home_url:()=>home_url(p),push_set:a=>push_set(p,a),
         catalog:()=>catalog(p),apply:a=>apply(p,a),

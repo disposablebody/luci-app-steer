@@ -33,6 +33,9 @@
           "awg_options",
           "zapret2_status",
           "zapret2_results",
+          "zapret2_log",
+          "zapret2_latest",
+          "zapret2_exclude",
           "remote_status",
           "remote_journal"
         ]
@@ -78,6 +81,9 @@
           "zapret2_clear",
           "zapret2_game",
           "zapret2_discord",
+          "zapret2_service",
+          "zapret2_exclude_set",
+          "zapret2_conf",
           "remote_set",
           "remote_pair",
           "remote_confirm",

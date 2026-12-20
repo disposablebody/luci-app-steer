@@ -592,8 +592,19 @@ files: [                                  // необязательно; пут�
   После применения — контрольная проба; открылось меньше прежнего — откат.
 - `zapret2_auto { time, mode, youtube, nochange }` — расписание автоподбора (`time` ЧЧ:ММ или пусто — снять);
   `{ run: true }` — запустить автоподбор сейчас.
-- `zapret2_install {}` — установить zapret2 из выпуска `alex0310/zapret2-openwrt` (API GitHub, при отказе — страница выпусков),
-  отказ при установленном zapret (`zapret1`) или уже стоящем zapret2 (`installed`).
+- `zapret2_install { update? }` — установить zapret2 из выпуска `alex0310/zapret2-openwrt` (API GitHub, при отказе — страница выпусков),
+  отказ при установленном zapret (`zapret1`) или уже стоящем zapret2 (`installed`). `update: true` — обновить стоящий тем же
+  установщиком (в ходе задания `progress.update: true`); если выпуск не новее — задание завершается без установки.
+- `zapret2_latest { force? }` → `{ ok, installed, latest, checked, newer }` — последний выпуск, кеш 6 часов (`force` — проверить сейчас).
+- `zapret2_service { action: start|stop|restart }` → `{ ok, running, fw?, warn? }` — служба zapret2. `start`/`restart` включают
+  автозапуск и ждут подъёма; `fw: false` — служба работает, но таблицы `inet zapret2` нет. `stop` и выключает автозапуск.
+  Не поднялась — `code: service`, в `detail` последние строки `logread -e zapret2`.
+- `zapret2_log {}` → `{ ok, lines }` — до 40 последних строк системного журнала по zapret2.
+- `zapret2_exclude {}` → `{ ok, exists, text, count }` и `zapret2_exclude_set { text } | { fetch: true }` — список исключений
+  `/opt/zapret2/ipset/zapret_hosts_user_exclude.txt`: свой текст (домены по строке, `#` — комментарии) или список Zapret Manager.
+  Прежний файл остаётся как `.old`; работающий zapret2 перезапускается.
+- `zapret2_conf { action: default|undo }` — заменить `/etc/config/zapret2` стандартным конфигом Zapret Manager или вернуть
+  прежний (`/etc/steer-ui/zapret2.prev`, `no_backup` — его нет). Скачанный файл должен начинаться с `config zapret2 'main'`.
 - `zapret2_clear { key? }` — удалить результаты одного режима или все вместе с журналом автоподбора.
 - `zapret2_game { variant: "1".."4"|"off", fake?, xtreme? }` и `zapret2_discord { on }` — игровой профиль и голос Discord.
 
