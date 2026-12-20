@@ -7,6 +7,8 @@ import {last_job,start_awg_job} from 'steer_ui.plugin_jobs';
 // Источники сборок по порядку, как в Zapret Manager: 2Grey свежее, Slava-Shchipunov — запасной.
 const repos=['https://github.com/2Grey/awg-openwrt/releases/download/v','https://github.com/Slava-Shchipunov/awg-openwrt/releases/download/v'];
 const kmod='kmod-amneziawg', tools='amneziawg-tools';
+// Модули ядра, без которых amneziawg.ko не грузится (как _awg_kmod_load в ZM).
+const kdeps=['kmod-udptunnel4','kmod-udptunnel6','kmod-crypto-lib-chacha20poly1305','kmod-crypto-lib-curve25519'];
 // LuCI-пакет переименован в 24.10.3 и 23.05.6: раньше он назывался luci-app-amneziawg.
 function luci_name(version) {
     const proto=version_cmp(version,'24.10.3')>=0 || (version_cmp(version,'23.05.6')>=0 && version_cmp(version,'24')<0);
@@ -123,10 +125,30 @@ export function install_worker(p,dir) {
         }
         if (!files) return fail('download','Не удалось скачать '+kmod+' и '+tools+'. Проверьте сеть и наличие пакета в релизе для платы.');
         step('Установка пакетов…');
-        if (p.command([c.manager,...(c.apk ? ['add','--allow-untrusted'] : ['install']),...files],180,true).code!==0) return fail('install','Пакетный менеджер отклонил установку. Проверьте совместимость ядра, свободное место и зависимости.');
+        const add=list=>p.command([c.manager,...(c.apk ? ['add','--allow-untrusted'] : ['install']),...list],180,true).code===0;
+        const rejected='Пакетный менеджер отклонил установку. Проверьте совместимость ядра, свободное место и зависимости.';
+        if (!add(files)) {
+            // Как _awg_kmod_pin_bad / _awg_kmod_manual ZM: прошивка собрана не так, как официальная, и opkg
+            // не пускает модуль из-за «kernel (= хеш)». Если модуль собран ровно под это ядро — ставим
+            // его в обход проверки; иначе модуль всё равно не загрузится, и об этом говорим прямо.
+            if (c.apk) return fail('install',rejected);
+            const sim=p.packageInstall([c.manager,'install','--noaction',files[0]]);
+            const pin=match(sim?.text ?? '',/kernel \(= *([^) ]+) *\)/)?.[1];
+            if (!pin) return fail('install',rejected);
+            const kv=p.kernelRelease(), kd=p.kmodKernel(files[0]);
+            if (!kv || kd!==kv) return fail('kernel','Модуль AmneziaWG собран под ядро '+(kd ?? 'другой сборки')+', а у роутера '+(kv || 'другое')+': прошивка отличается от официальной OpenWrt '+c.board.version+'. Поставьте официальную прошивку этой версии.');
+            step('Ядро прошивки собрано не как в официальной OpenWrt — ставим модуль в обход проверки версии ядра…');
+            if (p.command([c.manager,'install','--force-depends',files[0]],180,true).code!==0 || !add(slice(files,1))) return fail('install',rejected);
+        }
         step('Загрузка модуля ядра…');
         // Вывод modprobe не показываем: в журнал задания попадает только наш текст.
-        if (p.command([p.modprobe,'amneziawg'],10,true).code!==0 || !p.awgLoaded())
+        let up=p.command([p.modprobe,'amneziawg'],10,true).code===0 && p.awgLoaded();
+        const missing=up ? [] : filter(kdeps,d=>!installed(p,c,d));
+        if (length(missing)) {
+            step('Не хватает модулей ядра: '+join(', ',missing)+' — ставим…');
+            if (add(missing)) up=p.command([p.modprobe,'amneziawg'],10,true).code===0 && p.awgLoaded();
+        }
+        if (!up)
             return fail('modprobe','Не удалось загрузить модуль AmneziaWG: модуль не подходит к ядру прошивки или сборка для платы неверная. Подробности: dmesg | grep -i amnezia');
     }
     const running=p.engine('running');

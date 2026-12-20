@@ -390,6 +390,12 @@ export function adapter(opts) {
         },
         ghMirrors,
         packageInstall:argv=>run(argv,null,180),
+        // Ядро роутера и ядро, под которое собран amneziawg.ko в ipk (каталог lib/modules/<версия>).
+        kernelRelease:opts?.kernelRelease ?? (()=>trim(fs.readfile('/proc/sys/kernel/osrelease',256) ?? '')),
+        kmodKernel:opts?.kmodKernel ?? (file=>{
+            const r=run(['/bin/sh','-c','/bin/tar -xOzf "$1" ./data.tar.gz | /bin/tar -tzf - | sed -n "s#^\\./lib/modules/\\([^/]*\\)/amneziawg\\.ko\\$#\\1#p" | head -n1','steer-ui',file],null,30,false,'stdout');
+            return r.code===0 && length(trim(r.text ?? '')) ? trim(r.text) : null;
+        }),
         ipkControl:file=>run(['/bin/sh','-c','/bin/tar -xOzf "$1" ./control.tar.gz | /bin/tar -xOzf - ./control','steer-ui',file],null,30,false,'stdout'),
         awgWorker:opts?.awgWorker ?? '/usr/libexec/steer-ui-awg-install',
         warpZmWorker:opts?.warpZmWorker ?? '/usr/libexec/steer-ui-warp-zm',

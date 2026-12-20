@@ -44,6 +44,16 @@ fs.rmdir(base+'/module'); rm('stopped');
 for (let flag,code in {'no-index':'index','no-download':'download',reject:'install','no-module':'modprobe','no-reload':'reload'}) {
     put(flag,'1'); r=poll(start()); assert(r.state=='failed' && r.code==code && r.message,r); rm(flag);
 }
+// Как в ZM: прошивка собрана не как официальная (kernel pin). Модуль под это же ядро — ставится с
+// --force-depends; под другое — понятный отказ без попытки. Не хватает модулей ядра — доставляются.
+fs.rmdir(base+'/module'); put('pin','1'); rm('trace'); r=poll(start()); assert(r.ok,[r,trace()]);
+assert(match(trace(),/opkg install --noaction [^\n]*kmod-amneziawg\.ipk\n/) && match(trace(),/opkg install --force-depends [^\n]*kmod-amneziawg\.ipk\n/),trace());
+fs.rmdir(base+'/module'); put('kmod-kernel','6.6.70'); rm('trace'); r=poll(start());
+assert(r.state=='failed' && r.code=='kernel' && index(r.message,'6.6.70')>=0 && index(trace(),'--force-depends')<0,[r,trace()]);
+rm('pin'); rm('kmod-kernel');
+rm('has-kmod-udptunnel4'); put('needs-deps','1'); rm('trace'); r=poll(start()); assert(r.ok,[r,trace()]);
+assert(index(trace(),'opkg install kmod-udptunnel4 kmod-udptunnel6 kmod-crypto-lib-chacha20poly1305 kmod-crypto-lib-curve25519\n')>=0,trace());
+fs.rmdir(base+'/module'); rm('needs-deps'); rm('has-kmod-udptunnel4');
 // Первого источника нет — берётся второй целиком; LuCI-пакета нет — установка всё равно проходит.
 // До 24.10.3 LuCI-пакет называется luci-app-amneziawg.
 fs.rmdir(base+'/module'); put('has-luci-base','1'); put('no-2grey','1'); put('no-luci','1'); board('24.10.2','x86/64'); rm('trace');

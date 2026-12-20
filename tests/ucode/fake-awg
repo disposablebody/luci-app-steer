@@ -10,7 +10,13 @@ case "$cmd:$*" in
    for pkg do :; done
    if [ -f "$FIX/has-$pkg" ]; then echo 'Status: install ok installed'; elif [ "$cmd" = apk ]; then exit 1; fi;;
  *:update) while [ -e "$FIX/hold" ]; do sleep 0.05; done; test ! -f "$FIX/no-index";;
- apk:'add --allow-untrusted '*|opkg:'install '*) test ! -f "$FIX/reject";;
+ # pin: прошивка собрана не как официальная — opkg не пускает модуль из-за kernel (= …).
+ opkg:'install --noaction '*) if [ -f "$FIX/pin" ]; then printf ' * satisfy_dependencies_for: Cannot satisfy the following dependencies for kmod-amneziawg:\n *  kernel (= 6.6.73~1f2e3d-r1)\n'; exit 255; fi;;
+ opkg:'install --force-depends '*) test ! -f "$FIX/reject";;
+ apk:'add --allow-untrusted '*|opkg:'install '*)
+   test ! -f "$FIX/reject"
+   case "$*" in *kmod-amneziawg*) test ! -f "$FIX/pin";; esac
+   case "$*" in *kmod-udptunnel4*) : > "$FIX/has-kmod-udptunnel4";; esac;;
  curl:*)
    for url do :; done
    case "$url" in https://github.com/2Grey/awg-openwrt/releases/download/v*|https://github.com/Slava-Shchipunov/awg-openwrt/releases/download/v*) ;; *) exit 91;; esac
@@ -23,7 +29,10 @@ case "$cmd:$*" in
      *' --max-filesize 8388608 '*) test $gone = 0; while [ "$1" != -o ]; do shift; done; printf 'fake' > "$2"; test ! -e "$FIX/no-download";;
      *) exit 93;;
    esac;;
- modprobe:amneziawg) if [ ! -e "$FIX/no-module" ]; then mkdir -p "$FIX/module"; fi;;
+ modprobe:amneziawg)
+   # needs-deps: модуль грузится только после kmod-udptunnel4 и прочих зависимостей.
+   if [ -e "$FIX/needs-deps" ] && [ ! -e "$FIX/has-kmod-udptunnel4" ]; then exit 1; fi
+   if [ ! -e "$FIX/no-module" ]; then mkdir -p "$FIX/module"; fi;;
  init:running) test ! -e "$FIX/stopped";;
  init:reload) test ! -e "$FIX/no-reload";;
  *) exit 94;;
