@@ -65,5 +65,21 @@ assert(syncs==3);
     assert(m.apply({rev:p.rev(),patch:[],files:[{path:'lists/core/none.srs',url:'https://fail.test/none.srs'}]}).code=='download');
     p.seedList=keep;
 }
+// История: каждое успешное применение кладёт прежнюю спеку (0600), не больше пяти; xsteer в ответе скрыт.
+{
+    const hdir=p.uiState+'/history';
+    for (let f in fs.lsdir(hdir) ?? []) fs.unlink(hdir+'/'+f);
+    for (let i=0;i<7;i++) {
+        const r=m.apply({rev:p.rev(),patch:[{op:'set',path:['other','n'],value:i}]}); assert(r.ok,r);
+    }
+    const h=m.spec_history(); assert(h.ok && length(h.items)==5,h);
+    for (let f in fs.lsdir(hdir)) assert((fs.stat(hdir+'/'+f).mode & 511)==384,f);
+    const g=m.spec_history_get({id:h.items[0].id}); assert(g.ok && g.spec.other.n==5,g);
+    const before=length(fs.lsdir(hdir)); assert(m.apply({rev:p.rev(),patch:[]}).ok && length(fs.lsdir(hdir))==before);
+    for (let id in [null,'../x','1-1','12345678901-0']) assert(m.spec_history_get({id}).code=='invalid_args',id);
+    assert(m.spec_history_get({id:'1000000000-0'}).code=='not_found');
+    save(hdir+'/1999999999-0.json','{"version":2,"outputs":{"x":{"kind":"xsteer","provider_root":"SECRET","pin":"1"}}}');
+    const x=m.spec_history_get({id:'1999999999-0'}); assert(x.ok && x.spec.outputs.x.provider_root=='***' && index(sprintf('%J',x),'SECRET')<0,x);
+}
 save(base+'/lost-apply','true'); r=call({rev:p.rev(),patch:[],files:[{path:'awg/key',text:big}]}); assert(r.code=='unknown' && fs.stat(base+'/.steer-ui-pending') && m.state().mode=='readonly_unverified',r);
 print('RPC apply: patch, conflict, readonly, lock, unchanged check failure, rollback, retained unknown outcome, file policy and limits: OK\n');

@@ -21,6 +21,7 @@ import {awg_options} from 'steer_ui.awg_options';
 import {amnezia} from 'steer_ui.amnezia';
 import {status as remote_status,set as remote_set,pair as remote_pair,confirm as remote_confirm,cancel as remote_cancel,revoke as remote_revoke,journal as remote_journal,home_url,push_set} from 'steer_ui.remote';
 import {z2_status,z2_results,z2_test,z2_stop,z2_apply,z2_auto,z2_install,z2_clear,z2_game,z2_discord} from 'steer_ui.zapret2';
+import {history_list,history_get} from 'steer_ui.history';
 function bad() { return fail('invalid_args','Проверьте параметры запроса.'); }
 function id(s) { return type(s)=='string' && length(s)<=63 && index(s,chr(0))<0 && !!match(s,/^[a-zA-Z0-9_]/) && !match(s,/[^a-zA-Z0-9_.-]/); }
 function settings(p,name) {
@@ -259,6 +260,7 @@ export function api(p) {
         remote_pair:a=>remote_pair(p,a),remote_confirm:a=>remote_confirm(p,a),remote_cancel:a=>remote_cancel(p,a),remote_revoke:a=>remote_revoke(p,a),home_url:()=>home_url(p),push_set:a=>push_set(p,a),
         catalog:()=>catalog(p),plugin_get:a=>settings(p,a.id),apply:a=>apply(p,a),
         warp_zm_status:()=>warp_zm_status(p),
+        spec_history:()=>history_list(p),spec_history_get:a=>history_get(p,a),
         warp_zm:a=>{
             // Автопочинка: только интервал и строка cron, без задания — отвечает сразу.
             if (a?.cmd=='autofix') {

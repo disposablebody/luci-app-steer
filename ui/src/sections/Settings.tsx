@@ -1,10 +1,10 @@
 import { ResetClean, Takeover } from './Takeover'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
-import { canWrite, edit, load, useStore } from '../store'
-import { coreAtLeast, str } from '../model'
+import { canWrite, edit, load, setFlash, useStore } from '../store'
+import { coreAtLeast, plural, str } from '../model'
 import { hasMethod, rpc, RpcError, type Check, type Diag, type PluginRow, type PluginStatus, errText } from '../rpc'
-import { Block, Btn, Beta, IconBtn, Modal, Page, State, SvcIco } from '../ui/kit'
+import { Block, Btn, Beta, IconBtn, Modal, Page, Spin, State, SvcIco } from '../ui/kit'
 import type { Spec } from '../rpc'
 import { xsMasked, xsRestore } from '../xsteer'
 import pkg from '../../package.json'
@@ -51,6 +51,7 @@ export default function Settings({ onRemote, version }: { onRemote?: () => void;
           {st.state?.mode === 'write' && <Takeover block />}
           <Lists />
           <RawSpec />
+          <History />
           <ZmUndo />
           <ResetClean block />
           <Block title="SteerUI">
@@ -293,6 +294,48 @@ function CmdCopy({ cmd }: { cmd: string }) {
     <span class="sr-plugin-cmd" title={`Установить по SSH: ${cmd}`}>
       <IconBtn icon={ok ? 'check' : 'copy'} label={`Скопировать: ${cmd}`} onClick={() => { void navigator.clipboard?.writeText(cmd); setOk(true); setTimeout(() => setOk(false), 1500) }} />
     </span>
+  )
+}
+
+/* ── История настроек: прежние версии — в черновик, на роутер обычным «Применить» ── */
+function History() {
+  const st = useStore(), w = canWrite()
+  const [items, setItems] = useState<{ id: string; at: number; outputs: number; rules: number }[] | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState('')
+  const rev = st.state?.rev
+  useEffect(() => {
+    if (!hasMethod('spec_history')) return
+    let stop = false
+    rpc.specHistory().then((r) => { if (!stop) setItems(r.items) }, (e) => { if (!stop) setErr(errText(e)) })
+    return () => { stop = true }
+  }, [rev])
+  if (!hasMethod('spec_history') || (items !== null && !items.length && !err)) return null
+  const take = async (id: string, at: number) => {
+    if (busy || !st.draft) return
+    if (!confirm(`Положить в черновик настройки от ${new Date(at * 1000).toLocaleString('ru-RU')}? Текущие несохранённые правки заменятся; на роутер они попадут только после «Сохранить и применить».`)) return
+    setBusy(id); setErr('')
+    try {
+      const { spec } = await rpc.specHistoryGet(id)
+      if (st.draft) xsRestore(spec, st.draft)
+      edit((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, structuredClone(spec)) })
+      setFlash('Прежние настройки в черновике. Проверьте и нажмите «Сохранить и применить»')
+    } catch (e) { setErr(errText(e)) }
+    setBusy('')
+  }
+  return (
+    <Block title="История настроек" note="Перед каждым применением роутер сохраняет прежнюю версию, последние пять">
+      {err && <p class="sr-small sr-callout bad">{err}</p>}
+      {items === null ? <Spin /> : <div class="sr-list">
+        {items.map((h) => (
+          <div class="sr-row" key={h.id}>
+            <span>{new Date(h.at * 1000).toLocaleString('ru-RU')}</span>
+            <span class="sr-small sr-muted">{h.outputs} {plural(h.outputs, 'подключение', 'подключения', 'подключений')} · {h.rules} {plural(h.rules, 'правило', 'правила', 'правил')}</span>
+            {w && <Btn sm disabled={!!busy || !st.draft} onClick={() => void take(h.id, h.at)} style={{ marginLeft: 'auto' }}>{busy === h.id ? 'Загружаю…' : 'В черновик'}</Btn>}
+          </div>
+        ))}
+      </div>}
+    </Block>
   )
 }
 

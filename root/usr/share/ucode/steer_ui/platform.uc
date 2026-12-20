@@ -393,6 +393,7 @@ export function adapter(opts) {
         ipkControl:file=>run(['/bin/sh','-c','/bin/tar -xOzf "$1" ./control.tar.gz | /bin/tar -xOzf - ./control','steer-ui',file],null,30,false,'stdout'),
         awgWorker:opts?.awgWorker ?? '/usr/libexec/steer-ui-awg-install',
         warpZmWorker:opts?.warpZmWorker ?? '/usr/libexec/steer-ui-warp-zm',
+        uiState:opts?.uiState ?? '/etc/steer-ui',
         command:(argv,seconds,quiet)=>run(argv,null,seconds,false,quiet ? 'discard' : 'stdout'),
         cron:()=>run([opts?.cron ?? '/usr/libexec/steer-ui-sub-cron','install'],null,10).code===0,
         notifyCron:on=>run([opts?.notifyCron ?? '/usr/libexec/steer-ui-notify-cron',on ? 'install' : 'remove'],null,10).code===0,

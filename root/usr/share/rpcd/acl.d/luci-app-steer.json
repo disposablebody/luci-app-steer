@@ -25,6 +25,8 @@
           "recheck_catalog",
           "awg_status",
           "warp_zm_status",
+          "spec_history",
+          "spec_history_get",
           "core_status",
           "update_status",
           "xsteer_pending",

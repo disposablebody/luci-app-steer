@@ -56,3 +56,17 @@ test('Списки с разным сужением в одном правиле
   expect(mixedRule({ lists: { a: { domains_file: ['x'] }, p: { all: true, proto: 'udp', ports: ['3478'] } }, rules: [{ name: 'Звонки', to: ['a', 'p'] }] })).toBe('Звонки')
   expect(mixedRule({ lists: { a: { domains_file: ['x'], ports: ['443'] }, b: { srs: ['y'], ports: ['443'] } }, rules: [{ name: 'ok', to: ['a', 'b'] }] })).toBe('')
 })
+
+test('История настроек: прежняя версия уходит в черновик, а не на роутер', async () => {
+  const apply = vi.fn(async () => ({ ok: true }))
+  const old = { version: 2, outputs: {}, rules: [{ name: 'Старое правило', to: [], out: 'direct' }] }
+  setBridge({ ...bridge, apply,
+    spec_history: vi.fn(async () => ({ ok: true, items: [{ id: '1700000000-0', at: 1700000000, outputs: 0, rules: 1 }] })),
+    spec_history_get: vi.fn(async () => ({ ok: true, id: '1700000000-0', spec: old })) })
+  globalThis.confirm = vi.fn(() => true)
+  sessionStorage.setItem('steer-ui:section', 'settings'); render(<App />)
+  await waitFor(() => expect(getStore().draft).toBeTruthy())
+  fireEvent.click(await screen.findByRole('button', { name: 'В черновик' }))
+  await waitFor(() => expect(getStore().draft?.rules?.[0]?.name).toBe('Старое правило'))
+  expect(apply).not.toHaveBeenCalled()
+})

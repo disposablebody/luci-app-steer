@@ -10,6 +10,7 @@ import {sub_store,sub_refs,record,stage_store,rejection} from 'steer_ui.subs';
 import {active_job} from 'steer_ui.plugin_jobs';
 import {force as force_xdns,sync as sync_xdns} from 'steer_ui.xdns';
 import {absent,emptySpec,bootstrap_mode,coexist,idle_daemon,mode,source,untrusted} from 'steer_ui.read';
+import {history_push} from 'steer_ui.history';
 
 // Preserve original numeric tokens, including uint64/decimals outside VM precision.
 const token = /"([^"\\]|\\.)*"|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/g;
@@ -309,6 +310,7 @@ export function apply(p,a,prepare) {
         }
         if (uncertain) return error('unknown');
         tx.clean();
+        if (result?.ok && !boot) history_push(p,raw);
         if (privateOutput && result?.detail) delete result.detail;
         if (result?.ok && imported) commit_drafts(p,tree.data,true);
         if (result?.ok && changedProfile) commit_drafts(p,tree.data);

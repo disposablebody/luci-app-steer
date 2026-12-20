@@ -19,7 +19,7 @@ var methodArgs = {
 	zapret2_auto: ['time', 'mode', 'youtube', 'nochange', 'run'], zapret2_install: [], zapret2_clear: ['key'], zapret2_game: ['variant', 'fake', 'xtreme'], zapret2_discord: ['on'],
 	remote_status: [], remote_journal: ['limit'], remote_set: ['enabled', 'label', 'host', 'profile'], remote_pair: [],
 	remote_confirm: ['id', 'sas', 'role', 'days', 'name'], remote_cancel: ['id'], remote_revoke: ['id'],
-	warp_zm_status: [], warp_zm: ['cmd', 'count', 'repick', 'minutes'],
+	warp_zm_status: [], spec_history: [], spec_history_get: ['id'], warp_zm: ['cmd', 'count', 'repick', 'minutes'],
 	plugin_set: ['id', 'settings'], select: ['group', 'member', 'auto'], subs: [], sub_set: ['path', 'every'], sub_refresh: ['path'], fetch_lists: [], engine: ['action']
 };
 

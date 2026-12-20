@@ -127,6 +127,7 @@ usr/share/ucode/steer_ui/core.uc
 usr/share/ucode/steer_ui/dns_map.uc
 usr/share/ucode/steer_ui/drafts.uc
 usr/share/ucode/steer_ui/files.uc
+usr/share/ucode/steer_ui/history.uc
 usr/share/ucode/steer_ui/node_options.uc
 usr/share/ucode/steer_ui/node_settings.uc
 usr/share/ucode/steer_ui/notify.uc
