@@ -109,11 +109,11 @@ export function exitsOf(name: string, live: Live | null, seen = new Set<string>(
 
 const EYE_KEY = 'steer-ui:show-ip'
 function ExitIp({ name, live }: { name: string; live: Live | null }) {
-  const [show, setShow] = useState(() => sessionStorage.getItem(EYE_KEY) === '1')
-  useEffect(() => { const f = () => setShow(sessionStorage.getItem(EYE_KEY) === '1'); window.addEventListener(EYE_KEY, f); return () => window.removeEventListener(EYE_KEY, f) }, [])
+  const [show, setShow] = useState(() => { try { return sessionStorage.getItem(EYE_KEY) === '1' } catch { return false } })
+  useEffect(() => { const f = () => { try { setShow(sessionStorage.getItem(EYE_KEY) === '1') } catch { setShow(false) } }; window.addEventListener(EYE_KEY, f); return () => window.removeEventListener(EYE_KEY, f) }, [])
   const ex = exitsOf(name, live)
   if (!ex.length) return null
-  const toggle = (e: Event) => { e.stopPropagation(); const v = !show; setShow(v); sessionStorage.setItem(EYE_KEY, v ? '1' : '0'); window.dispatchEvent(new Event(EYE_KEY)) }
+  const toggle = (e: Event) => { e.stopPropagation(); const v = !show; setShow(v); try { sessionStorage.setItem(EYE_KEY, v ? '1' : '0') } catch { /* приватный режим */ } window.dispatchEvent(new Event(EYE_KEY)) }
   const all = ex.map((x) => `${x.ip}${x.cc ? ` (${x.cc})` : ''}`).join('\n')
   return (
     <span class="sr-exit-ip sr-above" title={show ? `IP выхода:\n${all}` : 'Показать IP выхода'}>

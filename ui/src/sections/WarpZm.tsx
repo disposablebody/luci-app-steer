@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { addFile, canWrite, edit, useStore } from '../store'
 import { ago, arr, bytes, str } from '../model'
 import { rpc, type Obj, errText } from '../rpc'
-import { Block, Btn, Dot, Field, Group, Seg } from '../ui/kit'
+import { Block, Btn, Dot, Field, Group, Seg, askConfirm } from '../ui/kit'
 import { rulesUsing } from '../route'
 import { useJobPoll } from '../ui/tasks'
 
@@ -77,7 +77,10 @@ export function WarpZm() {
   const run = async (cmd: 'up' | 'down' | 'forget', repick?: boolean) => {
     if (sending || job) return
     setErr(''); setNote('')
-    if (cmd !== 'up' && !confirm(cmd === 'forget' ? 'Убрать туннели WARP и удалить их ключи с роутера?' : 'Убрать интерфейсы WARP? Ключи останутся, поднять можно снова.')) return
+    if (cmd !== 'up' && !(await askConfirm(
+      cmd === 'forget' ? 'Убрать туннели WARP и удалить их ключи с роутера?' : 'Убрать интерфейсы WARP? Ключи останутся, поднять можно снова.',
+      { title: cmd === 'forget' ? 'Удалить ключи WARP?' : 'Убрать туннели WARP?', ok: cmd === 'forget' ? 'Удалить' : 'Убрать', danger: true },
+    ))) return
     setSending(true)
     try { const r = await rpc.warpZm(cmd, Number(count), repick); if ('job' in r && r.job) setJob(r.job) } catch (e) { setErr(errText(e)) }
     setSending(false)
@@ -103,16 +106,21 @@ export function WarpZm() {
       <p class="sr-small sr-sec" style={{ marginBottom: 12 }}>
         Роутер получает ключи WARP, поднимает интерфейсы <span class="sr-mono">suwarp1…3</span> (Jc 16, Jmin 40, Jmax 70, маска QUIC) и перебирает точки входа Cloudflare:
         рукопожатие, потери, HTTPS через туннель. Российские узлы не берёт, туннели разводит по разным городам. Логика — из Zapret Manager (StressOzz, Apache 2.0).
+        Если API Cloudflare недоступен напрямую, роутер может получить ключи через внешний генератор (<span class="sr-mono">santa-atmo.ru</span>).
       </p>
       {tunnels.length > 0 && (
         <div class="sr-list" style={{ marginBottom: 12 }}>
           {tunnels.map((t) => (
-            <div class="sr-row" key={t.device}>
-              <Dot tone={t.up && t.handshake_age_s != null && t.handshake_age_s < 180 ? 'ok' : 'bad'} label={t.up && t.handshake_age_s != null && t.handshake_age_s < 180 ? 'работает' : 'нет рукопожатия'} />
-              <b>WARP {t.n}</b>
-              <span class="sr-mono sr-small">{t.device}</span>
-              <span class="sr-small sr-sec">{t.endpoint || '—'}{t.colo ? ` · ${t.colo}` : ''}</span>
-              <span class="sr-small sr-muted" style={{ marginLeft: 'auto' }}>{shake(t.handshake_age_s)} · ↓{bytes(t.rx_bytes ?? 0)} ↑{bytes(t.tx_bytes ?? 0)}</span>
+            <div class="sr-row sr-warp-row" key={t.device}>
+              <div class="sr-row-label">
+                <div class="sr-warp-title">
+                  <Dot tone={t.up && t.handshake_age_s != null && t.handshake_age_s < 180 ? 'ok' : 'bad'} label={t.up && t.handshake_age_s != null && t.handshake_age_s < 180 ? 'работает' : 'нет рукопожатия'} />
+                  <b>WARP {t.n}</b>
+                  <span class="sr-mono sr-small sr-muted">{t.device}</span>
+                </div>
+                <small>{t.endpoint || '—'}{t.colo ? ` · ${t.colo}` : ''}</small>
+              </div>
+              <div class="sr-warp-meta sr-small sr-muted">{shake(t.handshake_age_s)} · ↓{bytes(t.rx_bytes ?? 0)} ↑{bytes(t.tx_bytes ?? 0)}</div>
             </div>
           ))}
         </div>
@@ -144,7 +152,7 @@ export function WarpZm() {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <Btn disabled={!w || groupOk} onClick={() => edit((d) => zmOutputs(d, devices))}>{groupOk ? 'Группа «warp-zm» в подключениях' : inGroup ? 'Обновить группу «warp-zm»' : 'Добавить в подключения'}</Btn>
             {inGroup && coreWarps.length > 0 && (
-              <Btn disabled={!w} onClick={() => { if (confirm(`Правила с «${coreWarps.join('», «')}» (${coreRules}) перейдут на «warp-zm», а прежний WARP ядра (в steer 2.8 его нет) будет убран из подключений. Продолжить?`)) edit((d) => { zmTakeover(d) }) }}>
+              <Btn disabled={!w} onClick={() => { void askConfirm(`Правила с «${coreWarps.join('», «')}» (${coreRules}) перейдут на «warp-zm», а прежний WARP ядра (в steer 2.8 его нет) будет убран из подключений. Продолжить?`, { title: 'Перевести правила на warp-zm?', ok: 'Перевести' }).then((ok) => { if (ok) edit((d) => { zmTakeover(d) }) }) }}>
                 Перевести правила с WARP ядра
               </Btn>
             )}

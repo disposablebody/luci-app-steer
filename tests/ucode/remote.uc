@@ -2,7 +2,7 @@
 // Удалённый доступ: включатель, привязка с кодом сверки, отзыв, журнал и помощник с ролями rpcd.
 import * as fs from 'fs';
 import {methods as m,p,base,save} from './fixture.uc';
-import {dispatcher,view_state} from 'steer_ui.remote_exec';
+import {dispatcher,view_state,view_filter} from 'steer_ui.remote_exec';
 import {b64u} from 'steer_ui.remote';
 import * as n from 'steer_ui.notify';
 const run=base+'/rrun', svc=[];
@@ -161,6 +161,12 @@ assert(x.line('nonsense')===null && x.line('{"op":"drop","dev":"d2"}')===null &&
 const rows=map(filter(split(fs.readfile(jf),'\n'),length),json);
 assert(length(filter(rows,r=>r.m=='steer-ui.dns_log' && r.ok===false && r.dev=='d1'))==1 && index(fs.readfile(jf),'NEVER')<0);
 assert(view_state({ok:true,spec:{subs:{a:'NEVER'}},token:'NEVER'}).spec.subs===null);
+{
+    const lv=view_filter('live',{ok:true,status:{outputs:{nl:{up:true,endpoint:'NEVER',exit_ip:'NEVER',geo_ip:'NEVER',exits:['NEVER'],geo:{ip:'NEVER'},awg:{live:true,endpoint:'NEVER'}}}}});
+    assert(index(sprintf('%J',lv),'NEVER')<0 && lv.status.outputs.nl.up===true && lv.status.outputs.nl.awg.live===true);
+    const wz=view_filter('warp_zm_status',{ok:true,tunnels:[{n:1,device:'suwarp1',endpoint:'NEVER',up:true}]});
+    assert(index(sprintf('%J',wz),'NEVER')<0 && wz.tunnels[0].device=='suwarp1' && wz.tunnels[0].up===true);
+}
 print('remote: ok\n');
 
 // Кнопка «Я дома»: ссылка на мобильную панель по адресу роутера в LAN, мусор не проходит.

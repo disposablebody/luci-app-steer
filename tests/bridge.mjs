@@ -50,4 +50,27 @@ bridge.update_status(); assert.deepEqual(calls.pop().args,[undefined]);
 bridge.write_access(); assert.deepEqual(calls.pop().args,['ubus','steer-ui','apply']);
 bridge.write_access({method:'no_such'}); assert.deepEqual(calls.pop().args,['ubus','steer-ui','apply']);
 for (const method of mutations) { bridge.write_access({method}); assert.deepEqual(calls.pop().args,['ubus','steer-ui',method]); }
-console.log('LuCI bridge: methods agree with rpcd and ACL, arguments in order OK');
+
+// Remote ACLs and OWN_ACCESS arrays must stay aligned with rpcd signatures and mutation rules.
+const mutSet = new Set(mutations);
+for (const aclName of ['steer-remote-full', 'steer-remote-view']) {
+    const r = JSON.parse(read(`root/usr/share/rpcd/acl.d/${aclName}.json`))[aclName];
+    const rRead = r.read?.ubus?.['steer-ui'] ?? [];
+    const rWrite = r.write?.ubus?.['steer-ui'] ?? [];
+    for (const m of [...rRead, ...rWrite]) {
+        assert(m in signatures, `${aclName} lists unknown method ${m}`);
+        assert(!m.startsWith('remote_'), `${aclName} must not grant ${m}`);
+    }
+    if (aclName === 'steer-remote-view') {
+        assert.equal(rWrite.length, 0, 'steer-remote-view must not have write methods');
+        for (const m of rRead) assert(!mutSet.has(m), `steer-remote-view grants mutation ${m}`);
+    }
+}
+for (const rel of ['ui/src/mobile/ubus.ts', 'ui/src/remote/client.ts']) {
+    const txt = read(rel);
+    const match = txt.match(/const OWN_ACCESS\s*=\s*(\[[\s\S]*?\])/);
+    assert(match, `${rel} is missing OWN_ACCESS`);
+    const list = new Function('return ' + match[1])();
+    for (const m of list) assert(m in signatures, `${rel} OWN_ACCESS lists unknown method ${m}`);
+}
+console.log('LuCI bridge: methods agree with rpcd, ACLs and OWN_ACCESS OK');

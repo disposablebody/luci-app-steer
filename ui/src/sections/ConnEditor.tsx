@@ -12,7 +12,7 @@ import { hasMethod, rpc, type Obj, type SubInfo, errText } from '../rpc'
 import { forgetNodes } from '../nodes'
 import { removalNote, removeConnection, rulesUsing } from '../route'
 import { VariantsBadge, viaBytes } from './ConnCard'
-import { Block, Btn, CheckedText, Field, Group as Labeled, IconBtn, Page, Row, Seg, Spin, State, Switch } from '../ui/kit'
+import { Block, Btn, CheckedText, Field, Group as Labeled, IconBtn, Page, Row, Seg, Spin, State, Switch, askConfirm } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Num } from '../ui/Num'
 import { Countries } from '../ui/Countries'
@@ -145,9 +145,9 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
   const kind = str(o.kind)
   const modernAwg = kind === 'awg' && coreAtLeast(st.state?.core.version, '2.7.0')
   const others = Object.entries(st.draft?.outputs ?? {}).filter(([n, x]) => n !== name && isConnection(x) && !isGenerated(n))
-  const remove = () => {
+  const remove = async () => {
     const note = removalNote(st.draft, st.live, name)
-    if (!confirm(`Удалить подключение «${outTitle(name, o)}»?${note}`)) return
+    if (!(await askConfirm(`Удалить подключение «${outTitle(name, o)}»?${note}`, { title: 'Удалить подключение?', ok: 'Удалить', danger: true }))) return
     edit((d) => { removeConnection(d, name) }); onBack()
   }
   const known = new Set(['kind', 'device', 'conf', 'protocol', 'subscription', 'on_fail', 'over', 'members', 'pick', 'active', 'by', 'title', 'nodes', 'only', 'exclude', 'only_name', 'exclude_name', 'tags', 'ipv6', 'prefix', 'tolerance', 'interval', 'silence', 'insecure', 'url', 'idle_timeout', 'default', 'weights', 'stream', 'stream_port'])

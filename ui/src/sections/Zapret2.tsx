@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { rpc, type Z2AutoMode, type Z2Group, type Z2Item, type Z2Key, type Z2LogEntry, type Z2Mode, type Z2Progress, type Z2Results, type Z2GameVariant, type Z2Status, type Z2Why, RpcError, errText } from '../rpc'
 import { Icon } from '../icons'
-import { Block, Btn, Field, Page, Row, Spin, State, Switch } from '../ui/kit'
+import { Block, Btn, Field, Page, Row, Spin, State, Switch, askConfirm } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { feed, startTask, taskFor, taskOpen } from '../ui/tasks'
 
@@ -175,7 +175,7 @@ function Service({ st, allow, refresh }: { st: Z2Status; allow: boolean; refresh
         <State tone={st.service ? 'ok' : 'bad'} text={st.service ? 'Работает' : 'Остановлена'} />
         {st.service ? <>
           <Btn sm kind="ghost" disabled={off} onClick={() => void run('restart')}>{busy === 'restart' && <Spin />}Перезапустить</Btn>
-          <Btn sm kind="ghost" disabled={off} onClick={() => void run('stop')}>{busy === 'stop' && <Spin />}Остановить службу</Btn>
+          <Btn sm kind="danger" disabled={off} onClick={() => void run('stop')}>{busy === 'stop' && <Spin />}Остановить службу</Btn>
         </> : <Btn sm disabled={off} onClick={() => void run('start')}>{busy === 'start' && <Spin />}Запустить службу</Btn>}
       </div>
       {warn && <p class="sr-state warn">{warn}</p>}
@@ -254,7 +254,7 @@ function Exclude({ allow, busy: jobBusy }: { allow: boolean; busy: boolean }) {
         </Field>
         <div class="sr-z2-svc">
           <Btn sm kind="primary" disabled={off || text === saved || !text.trim()} onClick={() => void save({ text })}>{busy && <Spin />}Сохранить</Btn>
-          <Btn sm kind="ghost" disabled={off} onClick={() => { if (confirm('Заменить список исключений списком Zapret Manager с GitHub?')) void save({ fetch: true }) }}>Взять список Zapret Manager</Btn>
+          <Btn sm kind="ghost" disabled={off} onClick={() => { void askConfirm('Заменить список исключений списком Zapret Manager с GitHub?', { title: 'Заменить список исключений?', ok: 'Заменить' }).then((ok) => { if (ok) void save({ fetch: true }) }) }}>Взять список Zapret Manager</Btn>
         </div>
         {note && <p class="sr-state ok">{note}</p>}
         {err && <p class="sr-state bad" role="alert">{err}</p>}
@@ -268,7 +268,7 @@ function Conf({ allow, busy: jobBusy, refresh }: { allow: boolean; busy: boolean
   const run = async (action: 'default' | 'undo') => {
     const q = action === 'default' ? 'Заменить /etc/config/zapret2 стандартным конфигом Zapret Manager? Ваши стратегии, игры и Discord пропадут; текущий конфиг можно будет вернуть.'
       : 'Вернуть конфиг zapret2, который был до последней замены?'
-    if (!confirm(q)) return
+    if (!(await askConfirm(q, { title: action === 'default' ? 'Заменить конфиг zapret2?' : 'Вернуть прежний конфиг?', ok: action === 'default' ? 'Заменить' : 'Вернуть', danger: action === 'default' }))) return
     setBusy(action); setErr(''); setNote('')
     try {
       const r = await rpc.z2Conf(action)

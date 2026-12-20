@@ -63,10 +63,11 @@ test('История настроек: прежняя версия уходит 
   setBridge({ ...bridge, apply,
     spec_history: vi.fn(async () => ({ ok: true, items: [{ id: '1700000000-0', at: 1700000000, outputs: 0, rules: 1 }] })),
     spec_history_get: vi.fn(async () => ({ ok: true, id: '1700000000-0', spec: old })) })
-  globalThis.confirm = vi.fn(() => true)
   sessionStorage.setItem('steer-ui:section', 'settings'); render(<App />)
   await waitFor(() => expect(getStore().draft).toBeTruthy())
   fireEvent.click(await screen.findByRole('button', { name: 'В черновик' }))
+  const dlg = await screen.findByRole('dialog', { name: 'Загрузить прежние настройки?' })
+  fireEvent.click(within(dlg).getByRole('button', { name: 'В черновик' }))
   await waitFor(() => expect(getStore().draft?.rules?.[0]?.name).toBe('Старое правило'))
   expect(apply).not.toHaveBeenCalled()
 })

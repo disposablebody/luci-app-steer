@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks'
 import { arr, clientLabel, safeId, str, uniqueKey } from '../model'
 import type { Obj, Spec } from '../rpc'
 import { canWrite, edit, useStore } from '../store'
-import { Block, Btn, Empty, Field, Group, IconBtn, Modal, Page, Row, Seg, Switch } from '../ui/kit'
+import { Block, Btn, Empty, Field, Group, IconBtn, Modal, Page, Row, Seg, Switch, askConfirm } from '../ui/kit'
+import { Select } from '../ui/Select'
 
 /* «Устройства»: откуда ядро забирает трафик клиентов (`lan`) и именованные группы клиентов (`clients`).
    Группа — по MAC или по адресам: ядро не принимает оба ключа в одной группе. */
@@ -152,15 +153,15 @@ function ClientEdit({ id, c, onClose }: { id: string; c: Obj; onClose: () => voi
           hint={by === 'mac' ? 'По одному в строке. MAC узнаёт устройство и по IPv4, и по IPv6' : 'IPv4 и IPv6: адрес, подсеть 192.168.1.64/26 или диапазон. Устройство из одних IPv4 по IPv6 не узнаётся'}>
           <textarea rows={4} class="sr-mono" disabled={!w} value={text} placeholder={by === 'mac' ? 'aa:bb:cc:dd:ee:ff' : '192.168.1.64/26'} onInput={(e) => setText(e.currentTarget.value)} />
         </Field>
-        {by === 'mac' && hosts.length > 0 && w && <Field label="Добавить из сети">
-          <select value="" onChange={(e) => { const m = e.currentTarget.value; if (m) setText([...items, m].join('\n')) }}>
+        {by === 'mac' && hosts.length > 0 && w && <Group label="Добавить из сети">
+          <Select aria-label="Добавить из сети" value="" onChange={(e) => { const m = e.currentTarget.value; if (m) setText([...items, m].join('\n')) }}>
             <option value="">выберите устройство…</option>
             {hosts.map((h) => <option key={h.mac} value={h.mac}>{h.name || h.ip} · {h.mac}</option>)}
-          </select>
-        </Field>}
+          </Select>
+        </Group>}
         {bad.length > 0 && <p role="alert" class="sr-small sr-callout bad">{by === 'mac' ? 'Не MAC' : 'Не адрес'}: {bad.join(', ')}</p>}
         <div class="sr-modal-actions">
-          {!isNew && <Btn kind="danger" disabled={!w || users.length > 0} title={users.length ? `Используют правила: ${users.join(', ')}` : undefined} onClick={() => { if (confirm(`Удалить группу «${id}»?`)) { remove(); onClose() } }}>Удалить</Btn>}
+          {!isNew && <Btn kind="danger" disabled={!w || users.length > 0} title={users.length ? `Используют правила: ${users.join(', ')}` : undefined} onClick={() => { void askConfirm(`Удалить группу «${id}»?`, { title: 'Удалить группу?', ok: 'Удалить', danger: true }).then((ok) => { if (ok) { remove(); onClose() } }) }}>Удалить</Btn>}
           <span style={{ flex: 1 }} />
           <Btn onClick={onClose}>Отмена</Btn>
           <Btn kind="primary" disabled={!w || !items.length || bad.length > 0 || taken || (isNew && !title.trim())} onClick={() => { save(); onClose() }}>Готово</Btn>

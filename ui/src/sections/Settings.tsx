@@ -4,7 +4,7 @@ import { Icon } from '../icons'
 import { canWrite, edit, load, setFlash, useStore } from '../store'
 import { coreAtLeast, plural, str } from '../model'
 import { hasMethod, rpc, RpcError, type Check, type Diag, type PluginRow, type PluginStatus, errText } from '../rpc'
-import { Block, Btn, IconBtn, Modal, Page, Spin, State, SvcIco } from '../ui/kit'
+import { Block, Btn, IconBtn, Modal, Page, Spin, State, SvcIco, askConfirm } from '../ui/kit'
 import type { Spec } from '../rpc'
 import { xsMasked, xsRestore } from '../xsteer'
 import pkg from '../../package.json'
@@ -141,7 +141,7 @@ function Engine() {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const act = async (a: 'start' | 'stop' | 'restart') => {
-    if (a === 'stop' && !confirm('Остановить steer? Правила перестанут работать, трафик пойдёт обычным путём.')) return
+    if (a === 'stop' && !(await askConfirm('Остановить steer? Правила перестанут работать, трафик пойдёт обычным путём.', { title: 'Остановить steer?', ok: 'Остановить', danger: true }))) return
     setBusy(a); setErr('')
     try { await rpc.engine(a); await load(true) } catch (e) { setErr(errText(e)) }
     setBusy('')
@@ -227,8 +227,8 @@ function Plugins() {
     return () => clearTimeout(t)
   }, [job])
   const start = async (id: string, verb: Verb) => {
-    if (verb === 'remove' && !confirm(`Удалить плагин «${id}»?`)) return
-    if (verb === 'migrate' && !confirm('Обновить библиотеку net1 и все плагины, которые от неё зависят, одним переходом? Подключения на пару секунд перезапустятся')) return
+    if (verb === 'remove' && !(await askConfirm(`Удалить плагин «${id}»?`, { title: 'Удалить плагин?', ok: 'Удалить', danger: true }))) return
+    if (verb === 'migrate' && !(await askConfirm('Обновить библиотеку net1 и все плагины, которые от неё зависят, одним переходом? Подключения на пару секунд перезапустятся', { title: 'Обновить net1 и плагины?', ok: 'Обновить' }))) return
     setJob({ id: '', plugin: id, verb, state: 'running' })
     try {
       const r = verb === 'install' ? await rpc.pluginInstall(id) : verb === 'remove' ? await rpc.pluginRemove(id)
@@ -309,7 +309,7 @@ function History() {
   if (!hasMethod('spec_history') || (items !== null && !items.length && !err)) return null
   const take = async (id: string, at: number) => {
     if (busy || !st.draft) return
-    if (!confirm(`Положить в черновик настройки от ${new Date(at * 1000).toLocaleString('ru-RU')}? Текущие несохранённые правки заменятся; на роутер они попадут только после «Сохранить и применить».`)) return
+    if (!(await askConfirm(`Положить в черновик настройки от ${new Date(at * 1000).toLocaleString('ru-RU')}? Текущие несохранённые правки заменятся; на роутер они попадут только после «Сохранить и применить».`, { title: 'Загрузить прежние настройки?', ok: 'В черновик' }))) return
     setBusy(id); setErr('')
     try {
       const { spec } = await rpc.specHistoryGet(id)

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from './icons'
 import { apply, canWrite, changes, discard, load, openPanel, setFlash, setNavigator, startLive, useStore } from './store'
 import { isRemote, rpc, errText } from './rpc'
-import { Btn, Dot, Spin, useLeave } from './ui/kit'
+import { Btn, ConfirmHost, Dot, Spin, useLeave } from './ui/kit'
 import { TaskDock } from './ui/tasks'
 import { Updates } from './ui/Updates'
 import { Logo } from './ui/Logo'
@@ -44,10 +44,12 @@ export default function App() {
   const [uiVer, setUiVer] = useState<string | undefined>()
   useEffect(() => { rpc.updateStatus().then((u) => setUiVer(u.ui?.version ?? undefined), () => {}) }, [])
   const st = useStore()
-  const [section, setSection] = useState<SectionId>(() => (sessionStorage.getItem('steer-ui:section') as SectionId) || 'rules')
+  const [section, setSection] = useState<SectionId>(() => {
+    try { return (sessionStorage.getItem('steer-ui:section') as SectionId) || 'rules' } catch { return 'rules' }
+  })
   const [again, setAgain] = useState(0)
   useEffect(() => { void openPanel(); return startLive() }, [])
-  useEffect(() => { sessionStorage.setItem('steer-ui:section', section) }, [section])
+  useEffect(() => { try { sessionStorage.setItem('steer-ui:section', section) } catch { /* приватный режим */ } }, [section])
   const [view, setView] = useState<RulesView>({ page: 'board' })
   const pwa = getPwa()
   const [drawer, setDrawer] = useState(false)
@@ -69,6 +71,12 @@ export default function App() {
     settings: fail ? { text: String(fail), alarm: true, title: `Диагностика: проблем — ${fail}. Подробности в «Настройках»` } : undefined,
   }
   const n = changes()
+  useEffect(() => {
+    if (!n) return
+    const onUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', onUnload)
+    return () => window.removeEventListener('beforeunload', onUnload)
+  }, [n > 0])
   const core = st.state?.core
   const noCore = st.state?.mode === 'no_core' && !core?.version
   const coreTone = noCore || (core && !core.running) ? 'bad' : core ? 'ok' : 'idle'
@@ -158,6 +166,7 @@ export default function App() {
       </nav>}
 
       <TaskDock />
+      <ConfirmHost />
       {(((n > 0 || st.applying || st.applyError) && canWrite()) || (st.flash && !n)) && (
         <ChangesBar>
           {st.flash && !n ? <span class="sr-changes-text" role={st.flashTone === 'bad' ? 'alert' : 'status'}><Icon name={st.flashTone === 'ok' || !st.flashTone ? 'check' : 'info'} size={16} style={{ verticalAlign: '-3px', color: st.flashTone === 'bad' ? 'var(--an-danger)' : st.flashTone === 'warn' ? 'var(--an-warn)' : 'var(--an-success)' }} /> {st.flash}</span> : (
@@ -226,6 +235,6 @@ function PushToggle({ push }: { push: NonNullable<Pwa['push']> }) {
     setBusy(false)
   }
   return <button type="button" class="sr-nav-item" disabled={busy} aria-pressed={on} onClick={() => void flip()}>
-    <Icon name="info" size={18} />{on ? 'Уведомления включены' : 'Включить уведомления'}
+    <Icon name="bell" size={18} />{on ? 'Уведомления включены' : 'Включить уведомления'}
   </button>
 }

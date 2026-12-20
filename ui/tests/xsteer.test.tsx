@@ -242,7 +242,7 @@ test('Состояние, замер, выбор страны с ревизие�
   expect(rebuild).not.toHaveBeenCalled()
   expect(confirm).toHaveBeenCalledWith(expect.stringContaining('выход «xs»'))
   fireEvent.click(button('Перестроить путь'))
-  expect(rebuild).toHaveBeenCalledWith({ out: 'xs', rev: state.rev })
+  await waitFor(() => expect(rebuild).toHaveBeenCalledWith({ out: 'xs', rev: state.rev }))
   expect(engine).not.toHaveBeenCalled()
   await screen.findByText(/Берлин · berlin.example.xst · DE/)
   fireEvent.click((await screen.findByRole('group', { name: 'Каталог нод' })).querySelector('button')!)

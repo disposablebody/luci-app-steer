@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { rpc, RpcError, isRemote, type RemoteJournalRow, type RemotePairStart, type RemoteRole, type RemoteStatus, errText } from '../rpc'
-import { Block, Btn, Field, Group, Page, Seg, State, Switch } from '../ui/kit'
+import { Block, Btn, Field, Group, Page, Seg, State, Switch, askConfirm } from '../ui/kit'
+import { Select } from '../ui/Select'
 import { startTask, type TaskHandle } from '../ui/tasks'
 import { qrSvg } from '../ui/qr'
-import { useStore } from '../store'
+import { setFlash, useStore } from '../store'
 import { coreAtLeast } from '../model'
 
 /* Удалённый доступ: панель роутера с телефона вне дома. Браузер держит WebSocket с нодой xsteer,
@@ -132,11 +133,11 @@ function Link({ st, write, onChange }: { st: RemoteStatus; write: boolean; onCha
           <input value={label} maxLength={64} disabled={!write} placeholder="Дом" onInput={(e) => setLabel((e.target as HTMLInputElement).value)} />
         </Field>
         {st.profiles.length > 1 && (
-          <Field label="Профиль xsteer" hint="Через него роутер держит служебную связь с нодой, даже если выход не выбран ни в одном правиле">
-            <select value={profile} disabled={!write} onChange={(e) => setProfile((e.target as HTMLSelectElement).value)}>
+          <Group label="Профиль xsteer" hint="Через него роутер держит служебную связь с нодой, даже если выход не выбран ни в одном правиле">
+            <Select aria-label="Профиль xsteer" value={profile} disabled={!write} onChange={(e) => setProfile(e.currentTarget.value)}>
               {st.profiles.map((p) => <option key={p} value={p}>{p.replace(/^.*\//, '').replace(/\.conf$/, '')}</option>)}
-            </select>
-          </Field>
+            </Select>
+          </Group>
         )}
         {write && dirty && <div><Btn kind="primary" disabled={busy} onClick={() => void save({ host, label, ...(profile ? { profile } : {}) })}>Сохранить</Btn></div>}
       </div>
@@ -174,6 +175,32 @@ function PairBox({ p, pend, onDone }: { p: RemotePairStart; pend?: RemoteStatus[
   const [role, setRole] = useState<RemoteRole>('view')
   const [days, setDays] = useState('30')
   const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const copyTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(copyTimer.current), [])
+  const copyUrl = async () => {
+    let ok = false
+    try {
+      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(p.url); ok = true }
+    } catch { ok = false }
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea')
+        ta.value = p.url
+        ta.style.position = 'fixed'
+        ta.style.opacity = '0'
+        document.body.appendChild(ta)
+        ta.select()
+        ok = document.execCommand('copy')
+        ta.remove()
+      } catch { ok = false }
+    }
+    if (ok) {
+      setCopied(true)
+      window.clearTimeout(copyTimer.current)
+      copyTimer.current = window.setTimeout(() => setCopied(false), 2000)
+    } else setFlash('Не удалось скопировать ссылку', 'bad')
+  }
   const req = pend?.pending
   // Ушли со страницы, не решив заявку: код отзывается, задача закрывается, а не крутится вечно.
   const settled = useRef(false)
@@ -218,7 +245,7 @@ function PairBox({ p, pend, onDone }: { p: RemotePairStart; pend?: RemoteStatus[
         </ol>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-        <Btn sm icon="copy" onClick={() => void navigator.clipboard?.writeText(p.url)}>Копировать ссылку</Btn>
+        <Btn sm icon={copied ? 'check' : 'copy'} onClick={() => void copyUrl()}>{copied ? 'Скопировано' : 'Копировать ссылку'}</Btn>
         <Btn sm kind="ghost" disabled={busy} onClick={() => void reject()}>Отменить</Btn>
       </div>
     </Block>
@@ -244,7 +271,7 @@ function PairBox({ p, pend, onDone }: { p: RemotePairStart; pend?: RemoteStatus[
 }
 
 async function revoke(id: string, name: string, after: () => Promise<void>) {
-  if (!confirm(`Отозвать доступ «${name}»? Устройство отключится, вернуть его можно только новой привязкой.`)) return
+  if (!(await askConfirm(`Отозвать доступ «${name}»? Устройство отключится, вернуть его можно только новой привязкой.`, { title: 'Отозвать доступ?', ok: 'Отозвать', danger: true }))) return
   const t = startTask(`Отзыв доступа «${name}»`, 'Устройство отключается')
   try { await rpc.remoteRevoke(id); t.done('Доступ отозван'); await after() } catch (e) { t.fail(errText(e)) }
 }

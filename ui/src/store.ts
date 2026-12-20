@@ -118,7 +118,8 @@ export async function openPanel() {
     if (type === 'az' && !coreAtLeast(s.state?.core.version, '2.7.0')) continue
     if (!hasMethod(type === 'az' ? 'amnezia_cleanup' : 'xsteer_cleanup')) continue
     const prefix = receiptPrefix[type]
-    const stale = Object.keys(sessionStorage).filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length))
+    const stale = (() => { try { return Object.keys(sessionStorage) } catch { return [] } })()
+      .filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length))
       .filter(id => /^[0-9a-f]{32}$/.test(id) && !imports.has(id))
     const allowed = await (type === 'az' ? rpc.amneziaAccess('amnezia_cleanup') : rpc.xsAccess('xsteer_cleanup')).catch(() => null)
     if (!allowed?.access) continue

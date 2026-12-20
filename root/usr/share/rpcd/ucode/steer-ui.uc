@@ -24,17 +24,20 @@ function handler(name) {
                 // call would block the event loop that must service the request.
                 if (sid!=null) {
                     const conn=ubus.connect(); if (!conn) return denied();
-                    return conn.defer('session','access',{ubus_rpc_session:sid,scope:'ubus',object:'steer-ui',function:name},(code,v)=>{
+                    const d=conn.defer('session','access',{ubus_rpc_session:sid,scope:'ubus',object:'steer-ui',function:name},(code,v)=>{
                         let result=denied();
                         try { if (code===0 && v?.access===true) result=invoke(); }
-                        catch (_) { result=fail('internal','Не удалось обработать запрос.'); }
-                        if (type(result)=='object') req.reply(result); // a nested deferred replies later
-                    }) ?? denied();
+                        catch (e) { warn(sprintf('steer-ui %s: %s\n',name,e)); result=fail('internal','Не удалось обработать запрос.'); }
+                        try { conn.disconnect(); } catch (_) {}
+                        req.reply(type(result)=='object' ? result : fail('internal','Не удалось обработать запрос.'));
+                    });
+                    if (!d) { try { conn.disconnect(); } catch (_) {} return denied(); }
+                    return d;
                 }
                 if (req.info?.acl?.user!=='root') return denied();
             }
             return invoke();
-        } catch (_) { return fail('internal','Не удалось обработать запрос.'); }
+        } catch (e) { warn(sprintf('steer-ui %s: %s\n',name,e)); return fail('internal','Не удалось обработать запрос.'); }
     };
 }
 for (let name in keys(signatures)) object[name]={args:signatures[name],call:handler(name)};

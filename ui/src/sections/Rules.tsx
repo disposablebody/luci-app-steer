@@ -5,7 +5,7 @@ import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
 import { arr, bytes, catalogServices, coreAtLeast, forLabel, isConnection, isGenerated, listLabel, outState, outTitle, ruleOn, str, sumBytes } from '../model'
 import { rpc, type Obj } from '../rpc'
-import { Block, Btn, Dot, IconBtn, Page, SvcIco, Switch } from '../ui/kit'
+import { Block, Btn, Dot, IconBtn, Page, SvcIco, Switch, askConfirm, useDismiss } from '../ui/kit'
 import RuleEditor from './RuleEditor'
 import ConnEditor from './ConnEditor'
 import { ConnCard } from './ConnCard'
@@ -32,8 +32,10 @@ function Board({ open }: { open: (v: RulesView) => void }) {
   const w = canWrite()
   const [drag, setDrag] = useState<number | null>(null)
   const [over, setOver] = useState<number | null>(null)
-  const [more, setMore] = useState<Record<string, boolean>>(() => JSON.parse(sessionStorage.getItem('steer-ui:more') || '{}'))
-  const toggleMore = (k: string) => { const m = { ...more, [k]: !more[k] }; setMore(m); sessionStorage.setItem('steer-ui:more', JSON.stringify(m)) }
+  const [more, setMore] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(sessionStorage.getItem('steer-ui:more') || '{}') } catch { return {} }
+  })
+  const toggleMore = (k: string) => { const m = { ...more, [k]: !more[k] }; setMore(m); try { sessionStorage.setItem('steer-ui:more', JSON.stringify(m)) } catch { /* приватный режим */ } }
   const connsShown = more.conns ? conns : conns.slice(0, 3)
   const rulesShown = more.rules ? rules : rules.slice(0, 3)
   const move = (from: number, to: number) => edit((d) => { const r = d.rules!; const [x] = r.splice(from, 1); r.splice(to, 0, x) })
@@ -81,7 +83,7 @@ function Board({ open }: { open: (v: RulesView) => void }) {
                   {w && <span class="sr-rule-tools sr-above">
                       <IconBtn icon="up" label="Выше" disabled={i === 0} onClick={() => move(i, i - 1)} />
                       <IconBtn icon="down" label="Ниже" disabled={i === rules.length - 1} onClick={() => move(i, i + 1)} />
-                      <IconBtn icon="trash" label="Удалить правило" onClick={() => { if (confirm(`Удалить правило «${str(r.name) || i + 1}»?`)) edit((d) => { d.rules!.splice(i, 1) }) }} />
+                      <IconBtn icon="trash" label="Удалить правило" onClick={() => { void askConfirm(`Удалить правило «${str(r.name) || i + 1}»?`, { title: 'Удалить правило?', ok: 'Удалить', danger: true }).then((ok) => { if (ok) edit((d) => { d.rules!.splice(i, 1) }) }) }} />
                     </span>}</div>
                             </div>
             )
@@ -160,6 +162,8 @@ function Explain() {
   const [q, setQ] = useState('')
   const [res, setRes] = useState<{ text: string } | { error: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const wrap = useRef<HTMLDivElement>(null)
+  useDismiss(!!res, () => setRes(null), wrap)
   const run = async (e: Event) => {
     e.preventDefault()
     if (!q.trim()) return
@@ -168,12 +172,17 @@ function Explain() {
     setBusy(false)
   }
   return (
-    <div style={{ position: 'relative' }}>
+    <div ref={wrap} style={{ position: 'relative' }}>
       <form class="sr-explain" onSubmit={run} title="Какое правило и подключение сработают для сайта или IP (по применённой настройке)">
         <div class="sr-search"><Icon name="search" size={16} /><input value={q} onInput={(e) => { setQ((e.target as HTMLInputElement).value); setRes(null) }} placeholder="Сайт или IP" aria-label="Куда пойдёт сайт или IP" /></div>
         <Btn type="submit" disabled={busy || !q.trim()}>Проверить</Btn>
       </form>
-      {res && <pre class="sr-mono sr-explain-res" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 6, zIndex: 5, minWidth: '100%', color: 'error' in res ? 'var(--an-danger-ink)' : undefined }} onClick={() => setRes(null)}>{'error' in res ? res.error : res.text}</pre>}
+      {res && (
+        <div class="sr-explain-pop" role={'error' in res ? 'alert' : 'status'}>
+          <IconBtn icon="x" label="Закрыть" onClick={() => setRes(null)} />
+          <pre class="sr-mono sr-explain-res" style={{ color: 'error' in res ? 'var(--an-danger-ink)' : undefined }}>{'error' in res ? res.error : res.text}</pre>
+        </div>
+      )}
     </div>
   )
 }

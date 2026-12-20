@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact'
 import { useState } from 'preact/hooks'
 import { afterEach, expect, test } from 'vitest'
-import { CheckedText, ListText, Modal } from '../src/ui/kit'
+import { CheckedText, ConfirmHost, ListText, Modal, askConfirm } from '../src/ui/kit'
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); sessionStorage.clear() })
 
 function Lists({ rows, seen }: { rows?: number; seen: (string[] | undefined)[] }) {
   const [v, setV] = useState<string[]>([])
@@ -75,4 +75,74 @@ test('Select is named by its label together with the chosen value', async () => 
   const { Select } = await import('../src/ui/Select')
   render(<Select aria-label="Режим" value="b"><option value="a">Первый</option><option value="b">Второй</option></Select>)
   expect(screen.getByRole('button', { name: 'Режим Второй' })).toBeTruthy()
+})
+
+test('ConfirmHost resolves true on ok, false on cancel and Escape', async () => {
+  render(<ConfirmHost />)
+  let p1!: Promise<boolean>
+  await act(async () => { p1 = askConfirm('Удалить?', { title: 'Точно?', ok: 'Да', danger: true }) })
+  const d1 = await screen.findByRole('dialog', { name: 'Точно?' })
+  const okBtn = screen.getByRole('button', { name: 'Да' })
+  expect(okBtn.className).toContain('danger')
+  expect(d1.textContent).toContain('Удалить?')
+  fireEvent.click(okBtn)
+  expect(await p1).toBe(true)
+
+  let p2!: Promise<boolean>
+  await act(async () => { p2 = askConfirm('Отмена кнопкой', { cancel: 'Нет' }) })
+  await screen.findByRole('dialog')
+  fireEvent.click(screen.getByRole('button', { name: 'Нет' }))
+  expect(await p2).toBe(false)
+
+  let p3!: Promise<boolean>
+  await act(async () => { p3 = askConfirm('Отмена Escape') })
+  await screen.findByRole('dialog')
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(await p3).toBe(false)
+})
+
+test('Explain popover stays open on text click and closes on Escape / close button', async () => {
+  const { default: App } = await import('../src/App')
+  const { bridge } = await import('../src/dev/mock')
+  const { setBridge } = await import('../src/rpc')
+  const { getStore } = await import('../src/store')
+  const { waitFor } = await import('@testing-library/preact')
+  setBridge({ ...bridge, explain: async () => ({ ok: true, text: 'route: direct' }) })
+  sessionStorage.setItem('steer-ui:section', 'rules')
+  render(<App />)
+  await waitFor(() => expect(getStore().draft).toBeTruthy())
+  fireEvent.input(screen.getByLabelText('Куда пойдёт сайт или IP'), { target: { value: 'example.com' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить' }))
+  const out = await screen.findByText('route: direct')
+  fireEvent.click(out)
+  expect(screen.getByText('route: direct')).toBeTruthy()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByText('route: direct')).toBeNull())
+
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить' }))
+  await screen.findByText('route: direct')
+  fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
+  await waitFor(() => expect(screen.queryByText('route: direct')).toBeNull())
+})
+
+test('App registers beforeunload handler when draft has unsaved changes', async () => {
+  const { default: App } = await import('../src/App')
+  const { bridge } = await import('../src/dev/mock')
+  const { setBridge } = await import('../src/rpc')
+  const { edit, discard, getStore } = await import('../src/store')
+  const { waitFor } = await import('@testing-library/preact')
+  setBridge({ ...bridge })
+  sessionStorage.setItem('steer-ui:section', 'rules')
+  render(<App />)
+  await waitFor(() => expect(getStore().draft).toBeTruthy())
+  const ev1 = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(ev1)
+  expect(ev1.defaultPrevented).toBe(false)
+  edit((d) => { d.rules ??= []; d.rules.push({ name: 'Tmp', to: [], out: 'direct' }) })
+  await waitFor(() => {
+    const ev2 = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(ev2)
+    expect(ev2.defaultPrevented).toBe(true)
+  })
+  discard()
 })

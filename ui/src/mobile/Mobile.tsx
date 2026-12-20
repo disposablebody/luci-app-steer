@@ -38,9 +38,12 @@ export function mobile(node: HTMLElement, mount: Mount) {
     const host = document.createElement('div')
     host.className = 'sr an-root sr-m'
     theme(host)
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
+    const onTheme = () => theme(host)
+    mq?.addEventListener?.('change', onTheme)
     node.appendChild(host)
     render(vnode, host)
-    dispose = () => { render(null, host); host.remove() }
+    dispose = () => { mq?.removeEventListener?.('change', onTheme); render(null, host); host.remove() }
   }
   const app = () => {
     clear(true)

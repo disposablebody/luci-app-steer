@@ -46,6 +46,32 @@ export function view_state(r) {
     return out;
 };
 
+// Фильтрация ответов для роли «только смотреть»: скрываем адреса/эндпоинты в live и warp_zm_status.
+const VIEW_HIDE_OUT=['endpoint','exit_ip','geo_ip','exits','geo'];
+export function view_filter(fn,r) {
+    if (type(r)!='object') return r;
+    if (fn==='state') return view_state(r);
+    if (fn==='live' && type(r.status?.outputs)=='object') {
+        const outputs={};
+        for (let name in keys(r.status.outputs)) {
+            const o=r.status.outputs[name];
+            if (type(o)!='object') { outputs[name]=o; continue; }
+            const row={...o};
+            for (let k in VIEW_HIDE_OUT) delete row[k];
+            if (type(o.awg)=='object') { const awg={...o.awg}; delete awg.endpoint; row.awg=awg; }
+            outputs[name]=row;
+        }
+        return {...r,status:{...r.status,outputs}};
+    }
+    if (fn==='warp_zm_status' && type(r.tunnels)=='array') {
+        return {...r,tunnels:map(r.tunnels,t=>{
+            if (type(t)!='object') return t;
+            const row={...t}; delete row.endpoint; return row;
+        })};
+    }
+    return r;
+};
+
 function acl(dir,group) {
     const v=json(fs.readfile(dir+'/'+group+'.json') ?? 'null');
     return type(v?.[group])=='object' ? v[group] : null;
@@ -117,7 +143,7 @@ export function dispatcher(conn,opts) {
         if (!s) { note(dev,obj+'.'+fn,false); return s===null ? error(id,-32002,'Access denied') : denied(id); }
         let data=conn.call(obj,fn,{...args,ubus_rpc_session:s.sid});
         const code=data==null ? (conn.error(true) ?? 4) : 0;
-        if (role==='view' && fn==='state' && data) data=view_state(data);
+        if (role==='view' && data) data=view_filter(fn,data);
         note(dev,obj+'.'+fn,code===0 && data?.ok!==false);
         return code===0 ? {jsonrpc:'2.0',id,result:[0,data]} : {jsonrpc:'2.0',id,result:[code]};
     }

@@ -113,17 +113,17 @@ export function install_worker(p,dir) {
             for (let pkg in [kmod,tools]) {
                 step('Скачивание '+pkg+'…');
                 const file=dir+'/'+pkg+'.'+c.ext;
-                if (!p.download(url(c,pkg,repo),file,45)) break;
+                if (!p.download(url(c,pkg,repo),file,45,false,true)) break;
                 push(got,file);
             }
             if (length(got)<2) { for (let f in got) fs.unlink(f); continue; }
             for (let pkg in extra) {
                 const file=dir+'/'+pkg+'.'+c.ext;
-                if (p.download(url(c,pkg,repo),file,45)) push(got,file); else fs.unlink(file);
+                if (p.download(url(c,pkg,repo),file,45,false,true)) push(got,file); else fs.unlink(file);
             }
             files=got; break;
         }
-        if (!files) return fail('download','Не удалось скачать '+kmod+' и '+tools+'. Проверьте сеть и наличие пакета в релизе для платы.');
+        if (!files) return fail('download','Не удалось скачать '+kmod+' и '+tools+' напрямую с GitHub (для модулей ядра зеркала не используются). Проверьте доступ к GitHub и наличие пакета в релизе для платы.');
         step('Установка пакетов…');
         const add=list=>p.command([c.manager,...(c.apk ? ['add','--allow-untrusted'] : ['install']),...list],180,true).code===0;
         const rejected='Пакетный менеджер отклонил установку. Проверьте совместимость ядра, свободное место и зависимости.';

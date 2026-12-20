@@ -6,7 +6,7 @@ import { hasMethod, rpc, RpcError, type Obj, type XsNode, type XsRate, type XsSt
 import { addFile, apply, beginImport, cancelImport, canWrite, changes, edit, finishImport, load, setFlash, useStore } from '../store'
 import { allowedSvc, rememberSub } from '../xsServices'
 import { xsError, xsKeys, xsTrust, xsUpgrade } from '../xsteer'
-import { Block, Btn, Field, FileTextBtn, Group, Row, SecretField, Seg, Spin, State, Switch } from '../ui/kit'
+import { Block, Btn, Field, FileTextBtn, Group, Row, SecretField, Seg, Spin, State, Switch, askConfirm } from '../ui/kit'
 import { Num } from '../ui/Num'
 import { Select } from '../ui/Select'
 
@@ -292,7 +292,7 @@ function XsSubBlock({ name, o }: { name: string; o: Obj }) {
   }
   const again = async () => {
     if (!st.state || changes() > 0) return
-    if (!confirm('Зарегистрировать роутер в подписке заново? Прежнее устройство будет отозвано, соединение через «' + outTitle(name, o) + '» ненадолго прервётся.')) return
+    if (!(await askConfirm('Зарегистрировать роутер в подписке заново? Прежнее устройство будет отозвано, соединение через «' + outTitle(name, o) + '» ненадолго прервётся.', { title: 'Зарегистрировать заново?', ok: 'Зарегистрировать' }))) return
     setBusy('reenroll'); setError('')
     try {
       const r = await rpc.xsSubReenroll(name, st.state.rev)
@@ -366,7 +366,7 @@ function XsLive({ name, o }: { name: string; o: Obj }) {
   const action = async (what: 'select' | 'probe' | 'rebuild') => {
     if (busy || !w || !st.state) return
     if (what !== 'probe' && changes()) return
-    if (!livePath && what === 'rebuild' && !confirm(`Перезапустить выход «${outTitle(name, o)}»? Соединения через него ненадолго прервутся. Панель изменит запись пути к тому же файлу профиля.`)) return
+    if (!livePath && what === 'rebuild' && !(await askConfirm(`Перезапустить выход «${outTitle(name, o)}»? Соединения через него ненадолго прервутся. Панель изменит запись пути к тому же файлу профиля.`, { title: 'Перезапустить выход?', ok: 'Перезапустить' }))) return
     setBusy(what); setError(''); setProbes([])
     try {
       if (what === 'probe') setProbes((await rpc.xsProbe(name)).results)

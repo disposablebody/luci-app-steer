@@ -85,7 +85,7 @@ function ops(p,z) {
         service:o.service ?? (act=>p.command([z.init,act],act=='status' ? 10 : 90,act!='status')),
         check:o.check ?? ((list,out,stop,n,ports)=>p.command([z.check,list,out,stop,ports ?? ''],int((n+7)/8)*9+15,true)),
         sleep:o.sleep ?? (ms=>sleep(ms)),
-        download:o.download ?? ((url,file,seconds,page)=>p.download(url,file,seconds,page)),
+        download:o.download ?? ((url,file,seconds,page,noMirror)=>p.download(url,file,seconds,page,noMirror)),
         spawn:o.spawn ?? (args=>system(['/bin/sh','-c','secs=$1; shift; ( umask 077; exec /usr/bin/timeout -k 5 "$secs" "$@" ) </dev/null >/dev/null 2>&1 &',
             'steer-ui-zapret2',''+z.seconds,z.worker,...args])===0),
         // Таблица nftables теста: одна транзакция nft -f, атомарная замена.
@@ -1190,7 +1190,7 @@ function run_install(p,z,o,js,upd) {
     let got=false;
     for (let i=0;i<3 && !got;i++) {
         if (i) step('download','Архив не докачался — попытка '+(i+1)+' из 3…');
-        got=o.download(z.dl+tag+'/'+pick.file,dir+'/pkg.zip',120);
+        got=o.download(z.dl+tag+'/'+pick.file,dir+'/pkg.zip',120,false,true);
     }
     if (!got) return fail('download','Архив zapret2 не скачался.');
     let uz=unzip_bin(z);
@@ -1714,7 +1714,7 @@ export function z2_conf(p,a) {
             if (!conf_ok(text)) return fail('no_backup','Прежнего конфига нет.');
         } else {
             const tmp=z.run+'/conf.new';
-            if (!o.download(z.def_url,tmp,60)) { fs.unlink(tmp); return fail('download','Не удалось скачать стандартный конфиг с GitHub.'); }
+            if (!o.download(z.def_url,tmp,60,false,true)) { fs.unlink(tmp); return fail('download','Не удалось скачать стандартный конфиг напрямую с GitHub.'); }
             text=fs.readfile(tmp,1048576); fs.unlink(tmp);
             if (!conf_ok(text)) return fail('download','Скачанный файл не похож на конфиг zapret2.');
         }

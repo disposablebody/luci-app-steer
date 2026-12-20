@@ -78,7 +78,6 @@
 .sr-nav-item:hover { background: var(--an-glass-hover); color: var(--an-text); }
 .sr-nav-item[aria-current=page] { background: var(--an-accent-soft); color: var(--an-accent); }
 .sr-nav-count { margin-left: auto; font-size: 11px; color: var(--an-text-muted); }
-.sr-nav-count.alarm { color: var(--an-warn-ink); font-weight: 600; }
 .sr-rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
 .sr-core { padding: 10px 12px; border-radius: 12px; font-size: 12px; }
 
@@ -196,7 +195,6 @@
 .sr-rule.drop { border-color: var(--an-accent); }
 
 /* Плитки сервисов в редакторе (ZM) */
-.sr-svc-grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
 .sr-svc { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 11px; border: 1px solid var(--an-glass-border); background: var(--an-glass-tint); min-width: 0; }
 .sr-svc.on { border-color: color-mix(in srgb, var(--an-accent) 55%, var(--an-glass-border)); background: color-mix(in srgb, var(--an-accent) 10%, var(--an-glass-tint)); }
 .sr-svc-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -290,7 +288,10 @@
 @media (hover: none) { .sr-rule-tools { opacity: 1; } }
 .sr-explain { display: flex; gap: 6px; align-items: center; }
 .sr-explain .sr-search { width: 260px; }
-.sr-explain-res { margin: -4px 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--an-glass-tint); border: 1px solid var(--an-glass-border); white-space: pre-wrap; }
+.sr-explain-res { margin: 0; padding: 8px 34px 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.sr-explain-pop { position: absolute; right: 0; top: 100%; margin-top: 6px; z-index: 20; min-width: 100%; max-width: min(460px, calc(100vw - 32px)); border-radius: 12px;
+  background: var(--an-surface-card); border: 1px solid var(--an-glass-border); box-shadow: 0 12px 30px rgba(0, 0, 0, .28); }
+.sr-explain-pop > .sr-icon-btn { position: absolute; top: 4px; right: 4px; }
 @media (max-width: 900px) { .sr-explain .sr-search { width: auto; flex: 1; } .sr-page-head { flex-wrap: wrap; } .sr-explain { width: 100%; } }
 .sr-rule .sr-tile-foot { min-height: 26px; }
 .sr-rule .sr-tile-top > div { flex: 1; }
@@ -342,7 +343,7 @@
 .sr-menu button { text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 13px; color: var(--an-text); }
 .sr-menu button:hover { background: var(--an-glass-hover); }
 .sr-conn2.on { border-color: color-mix(in srgb, var(--an-accent) 50%, var(--an-glass-border)); }
-.sr-conn2-facts .sr-warn-fact { background: color-mix(in srgb, var(--an-warning, #f59e0b) 18%, transparent); }
+.sr-conn2-facts .sr-warn-fact { background: color-mix(in srgb, var(--an-warn) 18%, transparent); }
 /* Вся карточка кликабельна: содержимое не перехватывает клик у .sr-open, кроме явных контролов */
 .sr-tile:has(> .sr-open) > :not(.sr-open) { pointer-events: none; }
 .sr-tile:has(> .sr-open) .sr-above, .sr-tile:has(> .sr-open) .sr-above * { pointer-events: auto; }
@@ -381,7 +382,7 @@
 .sr-kv b { font-weight: 600; text-align: right; }
 .sr-check-ico { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--an-glass-hover); color: var(--an-text-muted); }
 .sr-check-bad .sr-check-ico { background: color-mix(in srgb, var(--an-danger) 16%, transparent); }
-.sr-check-warn .sr-check-ico { background: color-mix(in srgb, var(--an-warning, #f59e0b) 18%, transparent); color: var(--an-warning, #f59e0b); }
+.sr-check-warn .sr-check-ico { background: color-mix(in srgb, var(--an-warn) 18%, transparent); color: var(--an-warn); }
 .sr-check-ok .sr-check-ico { background: color-mix(in srgb, var(--an-success) 14%, transparent); }
 .sr-plugins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 @media (max-width: 900px) { .sr-plugins { grid-template-columns: 1fr; } }
@@ -400,12 +401,6 @@
 .sr-nav-item { white-space: nowrap; }
 .sr-nav-item > svg { flex: none; }
 .sr-nav-count { flex: none; white-space: nowrap; }
-.sr-nav-count.alarm { padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center;
-  background: var(--an-danger); color: #fff; font-weight: 700; }
-.sr-nav-count.alarm { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 18px; min-width: 18px;
-  padding: 1px 5px 0; line-height: 1; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
-.sr-nav-count.alarm { font-family: var(--an-font-mono); font-size: 11px; padding: 0 4px; font-weight: 700; }
-.sr-nav-count.alarm { padding-top: 1.5px; }
 /* Индикатор проблем в рельсе: точка без цифры — нечего центрировать, одинаково на любой ОС */
 .sr-nav-alarm { flex: none; margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--an-danger);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--an-danger) 22%, transparent); }
@@ -418,12 +413,11 @@
   .sr .sr-root { --sr-w: min(1280px, calc(100vw - 160px)); }
 }
 .sr-plugin-cmd { flex: none; margin-left: auto; }
-/* Каталог сервисов: две колонки на ширине редактора, название целиком, вся плитка — переключатель */
-.sr-svc-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+/* Каталог сервисов: три колонки на ширине редактора, название целиком, вся плитка — переключатель */
 button.sr-svc { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; padding: 8px 10px; gap: 10px; min-height: 42px; }
 button.sr-svc:hover:not(:disabled) { border-color: color-mix(in srgb, var(--an-accent) 35%, var(--an-glass-border)); }
 button.sr-svc:focus-visible { outline: 2px solid var(--an-accent); outline-offset: 1px; }
-button.sr-svc:disabled { cursor: default; }
+button.sr-svc:disabled { cursor: not-allowed; }
 .sr-svc .sr-svc-name { font-weight: 500; font-size: 14px; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .sr-tick { flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--an-glass-border-strong, var(--an-text-muted)); display: grid; place-items: center; color: #fff; }
 .sr-svc.on .sr-tick { background: var(--an-accent); border-color: var(--an-accent); }
@@ -435,7 +429,7 @@ button.sr-svc:disabled { cursor: default; }
 .sr-chip-label:hover { text-decoration: underline; text-underline-offset: 2px; }
 .sr-svc-qual { font-weight: 400; color: var(--an-text-muted); }
 /* Каталог — три колонки (как плитки на главной); на узком — две и одна */
-.sr-svc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sr-svc-grid { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 1280px) { .sr-svc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Names in rule summaries retain their width; only the row scrolls when necessary. */
@@ -794,7 +788,7 @@ button.sr-svc:disabled { cursor: default; }
    Предупреждение (sr-warn-fact) остаётся цветным текстом: оно несёт смысл. */
 .sr .sr-conn2-facts { gap: 2px 12px; align-items: baseline; }
 .sr .sr-conn2-facts span, .sr .sr-conn2-facts .sr-proto, .sr .sr-conn2-facts .sr-variants-badge { padding: 0; border: 0; border-radius: 0; background: none; color: var(--an-text-muted); font-size: 12px; font-weight: 400; }
-.sr .sr-conn2-facts .sr-warn-fact { background: none; color: var(--an-warning-ink, #f59e0b); }
+.sr .sr-conn2-facts .sr-warn-fact { background: none; color: var(--an-warn-ink); }
 .sr .sr-core { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 8px 12px; color: var(--an-text-secondary); font-size: 13px; }
 
 .sr-xs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -1065,3 +1059,9 @@ button.sr-svc:disabled { cursor: default; }
 .sr .sr-takeover > .sr-btn { justify-self: start; }
 .sr .sr-takeover-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sr .sr-takeover-confirm > span { flex: 1 1 240px; }
+
+/* Строки туннелей WARP (ZM): аккуратно переносятся на 390 px */
+.sr .sr-warp-row { flex-wrap: wrap; gap: 4px 12px; }
+.sr .sr-warp-title { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sr .sr-warp-meta { margin-left: auto; white-space: nowrap; }
+@media (max-width: 520px) { .sr .sr-warp-meta { margin-left: 0; flex-basis: 100%; } }

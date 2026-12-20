@@ -112,7 +112,7 @@ export function CheckedText({ value, ok, onChange, ...rest }: { value: string; o
 }
 /** Закрыть всплывающее (меню, список) по клику вне ref и по Escape. */
 export function useDismiss(open: boolean, close: () => void, ref: { current: HTMLElement | null }) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     const out = (e: Event) => { if (!ref.current?.contains(e.target as Node)) close() }
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }
@@ -187,6 +187,60 @@ export function Modal({ title, onClose, children, wide }: { title: ComponentChil
   /* Портал в корень панели (а не в body): там живут токены темы и изоляция стилей. position: fixed
    * у окна — от окна браузера, потому что у предков нет transform/backdrop-filter. */
   return root ? createPortal(node, root) : node
+}
+
+export type ConfirmOpts = { title?: string; ok?: string; cancel?: string; danger?: boolean }
+let confirmRunner: ((text: string, opts?: ConfirmOpts) => Promise<boolean>) | null = null
+
+/** Диалог подтверждения в стиле панели (с фокусом и Esc). Вне смонтированного App — запасной window.confirm. */
+export function askConfirm(text: string, opts?: ConfirmOpts): Promise<boolean> {
+  if (confirmRunner) return confirmRunner(text, opts)
+  return Promise.resolve(window.confirm(text))
+}
+
+export function ConfirmHost() {
+  const [req, setReq] = useState<{ text: string; opts?: ConfirmOpts; resolve: (v: boolean) => void } | null>(null)
+  const active = useRef<{ resolve: (v: boolean) => void } | null>(null)
+  useLayoutEffect(() => {
+    const queue: { text: string; opts?: ConfirmOpts; resolve: (v: boolean) => void }[] = []
+    const next = () => {
+      if (active.current) return
+      const item = queue.shift() ?? null
+      active.current = item
+      setReq(item)
+    }
+    const prev = confirmRunner
+    confirmRunner = (text, opts) => new Promise<boolean>((resolve) => {
+      queue.push({ text, opts, resolve })
+      next()
+    })
+    // Связка с очередью через ref, чтобы закрытие переходило к следующему запросу.
+    doneRef.current = (v: boolean) => {
+      const cur = active.current
+      if (!cur) return
+      active.current = null
+      setReq(null)
+      cur.resolve(v)
+      next()
+    }
+    return () => {
+      confirmRunner = prev
+      doneRef.current = () => {}
+      if (active.current) { active.current.resolve(false); active.current = null }
+      while (queue.length) queue.shift()!.resolve(false)
+    }
+  }, [])
+  const doneRef = useRef<(v: boolean) => void>(() => {})
+  if (!req) return null
+  return (
+    <Modal title={req.opts?.title ?? 'Подтверждение'} onClose={() => doneRef.current(false)}>
+      <p class="sr-small" style={{ margin: '0 0 16px', whiteSpace: 'pre-line' }}>{req.text}</p>
+      <div class="sr-modal-actions">
+        <Btn kind="ghost" onClick={() => doneRef.current(false)}>{req.opts?.cancel ?? 'Отмена'}</Btn>
+        <Btn kind={req.opts?.danger ? 'danger' : 'primary'} onClick={() => doneRef.current(true)}>{req.opts?.ok ?? 'Продолжить'}</Btn>
+      </div>
+    </Modal>
+  )
 }
 
 export const Spin = () => <span class="sr-spin" aria-label="Загрузка" />

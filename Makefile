@@ -8,4 +8,4 @@ ipk apk:
 	./ci/build-package.sh $@
 
 test:
-	npm --prefix ui test
+	npm --prefix ui test && node tests/bridge.mjs && { ! command -v ucode >/dev/null 2>&1 || ./ci/test-ucode.sh; }

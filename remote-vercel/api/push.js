@@ -3,16 +3,20 @@
 // Ключи — в скрытых переменных: VAPID_PUBLIC, VAPID_PRIVATE. GET отдаёт публичный ключ приложению.
 // Открытый вход: отправить можно только на подписку, которую знаешь (её знает лишь роутер), и только
 // в службы push браузеров; частота ограничена.
+import { timingSafeEqual } from 'node:crypto'
 import * as webpush from 'web-push'
 
 const PUBLIC = process.env.VAPID_PUBLIC || ''
 const PRIVATE = process.env.VAPID_PRIVATE || ''
 const SUBJECT = process.env.VAPID_SUBJECT || 'https://remote.steerui.click'
+const PUSH_SECRET = process.env.PUSH_SECRET || ''
 const HOSTS = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/
 const KINDS = new Set(['core', 'core_up', 'down', 'up', 'update', 'test'])
 const B64U = /^[A-Za-z0-9_-]+$/
 const PER_HOUR = 30
+const PER_IP_HOUR = 120
 const seen = new Map()
+const seenIp = new Map()
 
 if (PUBLIC && PRIVATE) webpush.setVapidDetails(SUBJECT, PUBLIC, PRIVATE)
 
@@ -36,11 +40,33 @@ export function check(b) {
   return ''
 }
 
-export function allow(endpoint, now = Date.now()) {
+function clientIP(req) {
+  const real = String(req.headers['x-real-ip'] || '').trim()
+  if (real) return real
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()
+  return fwd || req.socket?.remoteAddress || ''
+}
+
+function authOk(req) {
+  if (!PUSH_SECRET) return true
+  const got = Buffer.from(String(req.headers['x-steer-push'] || ''))
+  const want = Buffer.from(PUSH_SECRET)
+  return got.length === want.length && timingSafeEqual(got, want)
+}
+
+function allowKey(map, key, limit, now = Date.now()) {
   const hour = Math.floor(now / 3600000)
-  const r = seen.get(endpoint)
-  if (!r || r.hour !== hour) { if (seen.size > 10000) seen.clear(); seen.set(endpoint, { hour, n: 1 }); return true }
-  return ++r.n <= PER_HOUR
+  const r = map.get(key)
+  if (!r || r.hour !== hour) { if (map.size > 10000) map.clear(); map.set(key, { hour, n: 1 }); return true }
+  return ++r.n <= limit
+}
+
+export function allow(endpoint, now = Date.now()) {
+  return allowKey(seen, endpoint, PER_HOUR, now)
+}
+
+function allowIp(ip, now = Date.now()) {
+  return !ip || allowKey(seenIp, ip, PER_IP_HOUR, now)
 }
 
 async function body(req) {
@@ -54,6 +80,8 @@ export default async function handler(req, res) {
   if (!PUBLIC || !PRIVATE) return json(res, 503, { ok: false, error: 'vapid' })
   if (req.method === 'GET') return json(res, 200, { ok: true, key: PUBLIC })
   if (req.method !== 'POST') return json(res, 405, { ok: false })
+  if (!authOk(req)) return json(res, 403, { ok: false, error: 'auth' })
+  if (!allowIp(clientIP(req))) return json(res, 429, { ok: false, error: 'rate' })
   let b
   try { b = await body(req) } catch { return json(res, 400, { ok: false, error: 'json' }) }
   const bad = check(b)
