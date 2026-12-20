@@ -83,7 +83,15 @@ if [[ "$format" != ipk ]]; then
     filename="$STEER_NAME-$version.apk"
     sign=()
     if [[ -n ${APK_SIGN_KEY:-} ]]; then sign=(--sign-key "$APK_SIGN_KEY"); fi
-    "${owner[@]}" "$apk" mkpkg --info "name:$STEER_NAME" --info "version:$version" --info arch:noarch \
+    # apk-tools v3 — статический бинарник: fakeroot (LD_PRELOAD) на него не действует, и без root владельцем
+    # файлов в пакете записывался пользователь сборки — на роутере это nobody. В своём пространстве имён
+    # пользователей (unshare -r) сборщик — uid 0, и все файлы пакета — root.
+    apk_owner=()
+    if [[ $(id -u) != 0 ]]; then
+        unshare -r true 2>/dev/null || { echo 'apk: без root нужен unshare -r (user namespaces), иначе владелец файлов — не root' >&2; exit 1; }
+        apk_owner=(unshare -r)
+    fi
+    "${apk_owner[@]}" "$apk" mkpkg --info "name:$STEER_NAME" --info "version:$version" --info arch:noarch \
         --info "license:$STEER_LICENSE" --info 'description:Steer rules, output status and diagnostics for LuCI.' \
         --info "depends:$STEER_DEPENDS" --script "post-install:$tmp/postinst" --script "post-upgrade:$tmp/postinst" \
         --script "pre-deinstall:$tmp/postrm" --script "post-deinstall:$tmp/postrm" \

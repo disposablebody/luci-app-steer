@@ -28,6 +28,11 @@ for artifact in "$@"; do
             if [[ -z ${APK:-} && -x $repo/build/apk ]]; then apk=$repo/build/apk; fi
             "$apk" --allow-untrusted extract --destination "$payload" "$artifact"
             "$apk" adbdump --format json "$artifact" > "$tmp/adb"
+            # Владелец всех файлов — root: иначе на роутере они nobody, и rpcd не видит steer-ui.
+            "$apk" adbdump "$artifact" > "$tmp/adb.txt"
+            if grep -E '^ +(user|group): ' "$tmp/adb.txt" | grep -v ': root$' > "$tmp/owners"; [[ -s $tmp/owners ]]; then
+                echo 'apk: в пакете есть файлы не root' >&2; exit 1
+            fi
             dependencies=$(python3 - "$tmp/adb" "$STEER_NAME" "$base-r$STEER_RELEASE" "$tmp" <<'PY'
 import json, sys
 from pathlib import Path
