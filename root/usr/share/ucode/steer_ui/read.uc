@@ -195,8 +195,9 @@ function traffic_chain(out,outputs) {
     }
     return seen;
 }
+const TRAFFIC_STEP=10;
 function traffic_empty(now) {
-    return {since:now,at:0,prev_ch:{},tot_ch:{},tot_out:{},hist:{}};
+    return {since:now,at:0,mark:now,pend:{},prev_ch:{},tot_ch:{},tot_out:{},hist:{}};
 }
 export function traffic_record(p,status) {
     const file=p.trafficFile ?? '/tmp/steer-ui-traffic.json', now=time();
@@ -206,7 +207,6 @@ export function traffic_record(p,status) {
     if (!st.since) st.since=now;
     if (st.at>0 && now>=st.at && now-st.at<2)
         return {since:st.since,outputs:st.tot_out,channels:st.tot_ch,series:st.hist};
-    const dt=now<st.at ? 0 : (st.at>0 ? max(1,now-st.at) : 0);
     const outs=type(status?.outputs)=='object' ? status.outputs : {};
     const chs=type(status?.channels)=='array' ? status.channels : [];
     const out_dd={}, out_du={};
@@ -235,12 +235,24 @@ export function traffic_record(p,status) {
             out_du[o]=(out_du[o] ?? 0)+du;
         }
     }
-    if (dt>0) {
+    // Точка истории — не чаще раза в TRAFFIC_STEP с, скорость за весь шаг. live зовут часто и как попало:
+    // точка на каждый вызов давала неровный шаг по времени и шумные скорости за 2–3 с.
+    if (type(st.pend)!='object') st.pend={};
+    for (let o in keys(out_dd)) {
+        const q=st.pend[o] ?? {d:0,u:0};
+        st.pend[o]={d:q.d+out_dd[o],u:q.u+(out_du[o] ?? 0)};
+    }
+    if (!st.mark || now<st.mark) st.mark=now;
+    const step=now-st.mark;
+    if (step>=TRAFFIC_STEP) {
         for (let o in keys(outs)) {
             if (type(st.hist[o])!='array') st.hist[o]=[];
-            push(st.hist[o],[now,int((out_dd[o] ?? 0)/dt+0.5),int((out_du[o] ?? 0)/dt+0.5)]);
+            const q=st.pend[o] ?? {d:0,u:0};
+            push(st.hist[o],[now,int(q.d/step+0.5),int(q.u/step+0.5)]);
             if (length(st.hist[o])>40) st.hist[o]=slice(st.hist[o],length(st.hist[o])-40);
         }
+        st.pend={};
+        st.mark=now;
     }
     st.at=now;
     const tmp=file+'.tmp';
@@ -300,7 +312,7 @@ function node_ping(p,a) {
         const res=p.tcpPing?.(targets) ?? {};
         return {ok:true,out,results:map(probed,n=>{
             const r=res[''+n.index];
-            return {index:n.index,name:node_label(n.name,n.host),ok:!!r?.ok,rtt_ms:r?.rtt_ms ?? null,method:r?.method ?? (n.type=='hysteria2' ? 'udp' : 'tcp')};
+            return {index:n.index,name:node_label(n.name,n.host),ok:!!r?.ok,rtt_ms:r?.rtt_ms ?? null,method:'server'};
         })};
     }
     const sv=p.ctl('status'), liveOut=(sv?.code===0 && !sv.error ? decode(sv.stdout)?.outputs : null) ?? {};
@@ -310,17 +322,20 @@ function node_ping(p,a) {
         const o=outs[name], k=o?.kind, lo=liveOut[name] ?? {};
         if (!o || k=='direct' || k=='block' || match(name,/^(auto|fast|bal|man|loc)_[0-9a-z]{6}$/)) continue;
         if (k=='group') { push(groups,name); continue; }
-        if (k=='interface' && type(o.device)=='string' && o.device) {
-            push(targets,{id:name,dev:o.device,proto:'icmp'});
-        } else if (k=='awg') {
+        // Работу выхода проверяем через него самого: устройство из живого статуса ядра (у интерфейса — и из спеки).
+        // Опущенный выход — не работает, сколько бы ни отвечал его сервер.
+        if (lo.up===false) { results[name]={ok:false,rtt_ms:null,method:'down'}; continue; }
+        const dev=type(lo.device)=='string' && lo.device ? lo.device : k=='interface' && type(o.device)=='string' ? o.device : '';
+        if (dev) { push(targets,{id:name,dev,proto:'tun'}); continue; }
+        // Устройства не знаем — остаётся доступность сервера: method 'server', не «через туннель».
+        if (k=='awg') {
             let ep=parse_ep(lo.endpoint ?? lo.awg?.endpoint);
             if (!ep && type(o.conf)=='string') {
                 const txt=local_text(p.base+'/'+o.conf,65536) ?? '';
                 const m=match(txt,/(^|\n)[ \t]*Endpoint[ \t]*=[ \t]*([^\r\n]+)/i);
                 if (m) ep=parse_ep(m[2]);
             }
-            if (ep) push(targets,{id:name,host:ep.host,proto:'icmp'});
-            else if (type(o.device)=='string' && o.device) push(targets,{id:name,dev:o.device,proto:'icmp'});
+            if (ep) push(targets,{id:name,host:ep.host,proto:'icmp',server:true});
         } else if (k=='tunnel') {
             let ep=parse_ep(lo.endpoint);
             if (!ep) {
@@ -335,24 +350,30 @@ function node_ping(p,a) {
                     break;
                 }
             }
-            if (ep) push(targets,{id:name,host:ep.host,port:ep.port,proto:o.protocol=='hysteria2' ? 'udp' : 'tcp'});
+            if (ep) push(targets,{id:name,host:ep.host,port:ep.port,proto:o.protocol=='hysteria2' ? 'udp' : 'tcp',server:true});
         } else if (k=='xsteer') {
             if (type(lo.rtt_us)=='int' && lo.rtt_us>0) results[name]={ok:true,rtt_ms:max(1,int(lo.rtt_us/1000+0.5)),method:'tcp'};
             else {
                 const ep=parse_ep(lo.entry ?? lo.endpoint);
-                if (ep) push(targets,{id:name,host:ep.host,port:ep.port,proto:'tcp'});
+                if (ep) push(targets,{id:name,host:ep.host,port:ep.port,proto:'tcp',server:true});
             }
         }
     }
     const pinged=p.tcpPing?.(targets) ?? {};
-    for (let k in keys(pinged)) results[k]=pinged[k];
+    for (let t in targets) {
+        const r=pinged[t.id];
+        if (r) results[t.id]=t.server ? {...r,method:'server'} : r;
+    }
     for (let g in groups) {
         let best=null;
         for (let m in (type(outs[g]?.members)=='array' ? outs[g].members : [])) {
             const r=results[m];
             if (r?.ok && type(r.rtt_ms)=='int' && (best===null || r.rtt_ms<best)) best=r.rtt_ms;
         }
-        results[g]={ok:best!==null,rtt_ms:best,method:'tcp'};
+        // Группа — лучший из участников, и проверена так же, как он (через туннель или только до сервера).
+        let how='tun';
+        for (let m in (type(outs[g]?.members)=='array' ? outs[g].members : [])) if (results[m]?.ok && results[m].rtt_ms===best) { how=results[m].method; break; }
+        results[g]={ok:best!==null,rtt_ms:best,method:best!==null ? how : 'down'};
     }
     return {ok:true,out,outputs:results};
 }

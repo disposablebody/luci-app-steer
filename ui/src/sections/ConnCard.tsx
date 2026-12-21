@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
-import { arr, bytes, kindLabel, outState, outTitle, plural, str, sumBytes } from '../model'
+import { arr, bytes, kindLabel, outState, outTitle, pingHow, plural, str, sumBytes } from '../model'
 import type { Live, NodePingResult, Obj } from '../rpc'
 import { useStore } from '../store'
 import { useNodes, variantCount, variantsText } from '../nodes'
@@ -161,25 +161,77 @@ export function smoothPath(pts: { x: number; y: number }[], baselineY?: number):
 }
 
 const peakMap = new Map<string, number>()
-function Spark({ id, data, tone }: { id: string; data: { down: number; up: number }[]; tone: string }) {
-  const W = 200, H = 32, n = 40, base = H - 2
-  const slice = data.slice(-n)
-  const pts = [...Array(Math.max(0, n - slice.length)).fill({ down: 0, up: 0 }), ...slice]
-  const rawMax = Math.max(1, ...pts.map((p) => p.down), ...pts.map((p) => p.up))
+type Pt = { down: number; up: number }
+const SPARK_N = 40, SPARK_MS = 900
+const sameRates = (a: Pt[], b: Pt[]) => a.length === b.length && a.every((p, i) => p.down === b[i].down && p.up === b[i].up)
+const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+/** Ряд ровно из SPARK_N точек: недостающие слева — нули. */
+const padRates = (data: Pt[]) => { const s = data.slice(-SPARK_N); return [...Array(Math.max(0, SPARK_N - s.length)).fill({ down: 0, up: 0 }), ...s] as Pt[] }
+
+/* Новая точка приходит раз в 10 с. Без анимации кривая перескакивала на шаг влево, а масштаб — на новую высоту.
+ * Теперь при новой точке график за SPARK_MS плавно съезжает на шаг (рисуется ряд с ушедшей точкой слева),
+ * а масштаб по высоте и значения при полной замене ряда переходят от старых к новым. */
+function useSparkTween(id: string, data: Pt[]) {
+  const target = padRates(data)
+  const rawMax = Math.max(1, ...target.map((p) => p.down), ...target.map((p) => p.up))
   const prevPeak = peakMap.get(id) ?? rawMax
   const max = rawMax >= prevPeak ? rawMax : Math.max(rawMax, prevPeak * 0.85)
-  peakMap.set(id, max)
+  const st = useRef<{ from: Pt[]; to: Pt[]; fromMax: number; toMax: number; shift: boolean; t0: number } | null>(null)
+  const [, tick] = useState(0)
+  const cur = st.current
+  if (!cur || !sameRates(cur.to, target) || cur.toMax !== max) {
+    peakMap.set(id, max)
+    if (!cur || reduced()) st.current = { from: target, to: target, fromMax: max, toMax: max, shift: false, t0: 0 }
+    else {
+      const p = cur.t0 ? Math.min(1, (performance.now() - cur.t0) / SPARK_MS) : 1
+      const shown = cur.shift && p < 1 ? cur.to : cur.from.map((a, i) => ({ down: a.down + (cur.to[i].down - a.down) * ease(p), up: a.up + (cur.to[i].up - a.up) * ease(p) }))
+      const shownMax = cur.fromMax + (cur.toMax - cur.fromMax) * ease(p)
+      // Сдвиг на точку ищем по настоящим точкам ряда, без нулей слева: окно роутера бывает короче SPARK_N.
+      const real = Math.min(data.length, SPARK_N) - 1
+      const shift = real >= 2 && sameRates(shown.slice(1).slice(-real), target.slice(0, -1).slice(-real)) && !sameRates(shown, target)
+      st.current = { from: shown, to: target, fromMax: shownMax, toMax: max, shift, t0: performance.now() }
+    }
+  }
+  const now = st.current!
+  const running = now.t0 > 0 && performance.now() - now.t0 < SPARK_MS
+  useEffect(() => {
+    if (!running) return
+    let raf = requestAnimationFrame(function step() {
+      tick((x) => x + 1)
+      if (st.current && performance.now() - st.current.t0 < SPARK_MS) raf = requestAnimationFrame(step)
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [now.t0, running])
+  const p = now.t0 ? ease(Math.min(1, (performance.now() - now.t0) / SPARK_MS)) : 1
+  const scale = now.fromMax + (now.toMax - now.fromMax) * p
+  // Сдвиг: ряд из ушедшей слева точки и нового ряда, смещённый на долю шага; иначе — переход значений.
+  if (now.shift && p < 1) return { pts: [now.from[0], ...now.to], offset: p, max: scale, last: now.to[now.to.length - 1] }
+  const pts = now.from.map((a, i) => ({ down: a.down + (now.to[i].down - a.down) * p, up: a.up + (now.to[i].up - a.up) * p }))
+  return { pts, offset: 0, max: scale, last: now.to[now.to.length - 1] }
+}
+
+function Spark({ id, data, tone }: { id: string; data: Pt[]; tone: string }) {
+  const W = 200, H = 32, n = SPARK_N, base = H - 2
+  const { pts, offset, max, last: lastRate } = useSparkTween(id, data)
+  const step = W / (n - 1)
+  // При сдвиге в ряду n+1 точка: при offset=0 картинка совпадает со старым рядом, новая точка — за правым краем;
+  // к offset=1 всё уезжает на шаг влево, ушедшая точка — за левый край.
+  const shifting = pts.length > n
   const mapPts = (k: 'down' | 'up') => pts.map((p, i) => ({
-    x: (i / (n - 1)) * W,
+    x: (i - (shifting ? offset : 0)) * step,
     y: base - (Math.max(0, p[k]) / max) * (H - 6),
   }))
   const downPts = mapPts('down')
   const upPts = mapPts('up')
   const downPath = smoothPath(downPts, base)
   const upPath = smoothPath(upPts, base)
-  const areaPath = `${downPath} L${W},${base} L0,${base} Z`
-  const last = downPts[downPts.length - 1]
-  const hasNow = (slice[slice.length - 1]?.down ?? 0) >= 1
+  const end = downPts[downPts.length - 1]
+  const areaPath = `${downPath} L${end.x.toFixed(1)},${base} L${downPts[0].x.toFixed(1)},${base} Z`
+  // Точка «сейчас» — на кривой у правого края: при сдвиге между последней видимой и входящей точкой.
+  const prev = downPts[downPts.length - 2]
+  const last = shifting && prev ? { x: W, y: prev.y + (end.y - prev.y) * offset } : end
+  const hasNow = (lastRate?.down ?? 0) >= 1
   const color = tone === 'bad' ? 'var(--an-danger)' : 'var(--an-accent)'
   const gid = `sr-sp-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
   return (
@@ -314,8 +366,8 @@ export function ConnCard({ name, o, live, used, names, ping, onOpen }: { name: s
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <State tone={s.tone} text={rtt ? `${s.text} · ${rtt} мс` : s.text} />
           {ping && (
-            <span class={`sr-rtt ${rttTone(ping.rtt_ms, ping.ok)}`} title={ping.method ? `Проверка: ${ping.method.toUpperCase()}` : undefined}>
-              {ping.ok && ping.rtt_ms != null ? `${ping.rtt_ms} мс` : 'таймаут'}
+            <span class={`sr-rtt ${rttTone(ping.rtt_ms, ping.ok)}`} title={pingHow(ping.method)}>
+              {ping.ok && ping.rtt_ms != null ? `${ping.method === 'server' ? 'сервер ' : ''}${ping.rtt_ms} мс` : ping.method === 'down' ? 'не поднят' : 'таймаут'}
             </span>
           )}
         </span>

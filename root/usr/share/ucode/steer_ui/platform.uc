@@ -282,7 +282,7 @@ export function adapter(opts) {
         const clean=[];
         for (let t in (type(targets)=='array' ? slice(targets,0,40) : [])) {
             if (type(t)!='object' || type(t.id)!='string' || !match(t.id,/^[a-zA-Z0-9_.:-]{1,64}$/)) continue;
-            const proto=index(['tcp','udp','icmp'],t.proto)>=0 ? t.proto : 'tcp';
+            const proto=index(['tcp','udp','icmp','tun'],t.proto)>=0 ? t.proto : 'tcp';
             // Ни адрес, ни устройство не начинаются с «-»: иначе ping принял бы их за ключ (адреса приходят из подписок).
             const host=type(t.host)=='string' && match(t.host,/^[a-zA-Z0-9.:][a-zA-Z0-9.:-]{0,252}$/) ? t.host : '';
             const port=type(t.port)=='int' && t.port>=1 && t.port<=65535 ? t.port : 443;
@@ -302,7 +302,18 @@ EOF
 	method="$proto"
 	url_h="$host"
 	case "$url_h" in *:*) url_h="[$url_h]" ;; esac
-	if [ "$proto" = icmp ]; then
+	if [ "$proto" = tun ]; then
+		# Через сам выход: HTTP-запрос, привязанный к устройству туннеля (проходит и через прокси, не
+		# пропускающие ICMP). Задержка — от установленного соединения до первого байта ответа.
+		out=$(${curl} -s -o /dev/null --interface "$dev" --connect-timeout 3 --max-time 4 -w '%{http_code} %{time_connect} %{time_starttransfer}' "http://1.1.1.1/" 2>/dev/null || true)
+		rtt=$(printf '%s\n' "$out" | awk '$1+0 > 0 { d = ($3 - $2) * 1000; if (d < 1) d = 1; printf "%d", (d + 0.5) }')
+		method="tun"
+		if [ -z "$rtt" ]; then
+			out=$(ping -I "$dev" -c 1 -W 2 1.1.1.1 2>/dev/null || true)
+			rtt=$(printf '%s\n' "$out" | sed -n 's/.*time=\([0-9.]*\).*/\1/p' | head -n1 | awk '{ printf "%d", ($1 + 0.5) }')
+			[ "$rtt" = 0 ] && rtt=1
+		fi
+	elif [ "$proto" = icmp ]; then
 		if [ -n "$dev" ]; then
 			out=$(ping -I "$dev" -c 1 -W 2 1.1.1.1 2>/dev/null || true)
 		else

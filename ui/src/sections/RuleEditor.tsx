@@ -374,7 +374,7 @@ function Variants({ base, o, members, disabled, onToggle }: { base: string; o: O
                     <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
                     <span class="sr-flag" aria-hidden="true">{flagOf(f.cc)}</span>
                     <span class={`sr-variant-name${x.name ? '' : ' sr-muted'}`}>{f.name}</span>
-                    {p && <span class={`sr-rtt ${rttTone(p.rtt_ms, p.ok)}`}>{p.ok && p.rtt_ms != null ? `${p.rtt_ms} мс` : 'таймаут'}</span>}
+                    {p && <span class={`sr-rtt ${rttTone(p.rtt_ms, p.ok)}`} title="До сервера узла: узлы подписки по отдельности через туннель не проверить">{p.ok && p.rtt_ms != null ? `${p.rtt_ms} мс` : 'таймаут'}</span>}
                     {x.type && <span class="sr-pick-meta sr-small sr-muted">{x.type}</span>}
                   </button>
                 </div>

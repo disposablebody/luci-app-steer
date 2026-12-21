@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {methods as m,p,base,save,spec,manifest} from './fixture.uc';
-import {opkg_state,bootstrap_mode} from 'steer_ui.read';
+import {opkg_state,bootstrap_mode,traffic_record} from 'steer_ui.read';
 import {scheduled} from 'steer_ui.api';
 const db='Package: libc\nStatus: install ok installed\n';
 assert(opkg_state(db)===false && opkg_state(db+'\nPackage: x\nProvides: splify2\nStatus: install ok installed\n')===true && opkg_state('')===null);
@@ -41,10 +41,24 @@ assert(m.live().ok && fs.readfile(base+'/diags')=='hit\n'); assert(m.diag().ok &
     // live() не вызывает resolve и накапливает трафик в RAM-файле.
     resolved=0; p.resolve=n=>{ resolved++; return {code:1}; };
     const lv=m.live(); assert(resolved==0 && type(lv.traffic)=='object' && type(lv.traffic.channels)=='object');
+    // История трафика: точка — не чаще раза в 10 с, скорость за весь шаг, сколько бы раз ни звали live.
+    {
+        const tf=base+'/traffic.json', tp={trafficFile:tf}, now=time();
+        const stat=n=>({outputs:{nl:{}},channels:[{name:'c',out:'nl',down_bytes:n,bytes:0}]});
+        save(tf,sprintf('%J',{since:now-60,at:now-5,mark:now-20,pend:{nl:{d:1000,u:0}},prev_ch:{c:{d:0,u:0}},tot_ch:{},tot_out:{},hist:{}}));
+        const r1=traffic_record(tp,stat(19000));
+        assert(length(r1.series.nl)==1 && r1.series.nl[0][1]==1000,r1.series);
+        const r2=traffic_record(tp,stat(29000));
+        assert(length(r2.series.nl)==1,r2.series);
+        fs.unlink(tf);
+    }
     // TCP-ping выходов.
     save(spec,'{"version":2,"outputs":{"wg0":{"kind":"interface","device":"wg0"}}}');
-    p.tcpPing=ts=>({wg0:{ok:true,rtt_ms:21,method:'icmp'}});
-    const pr=m.node_ping({}); assert(pr.ok && pr.outputs.wg0.ok && pr.outputs.wg0.rtt_ms==21,pr);
+    // Выход проверяется через своё устройство (proto tun), а не пингом сервера.
+    let seen=null;
+    p.tcpPing=ts=>{ seen=ts; return {wg0:{ok:true,rtt_ms:21,method:'tun'}}; };
+    const pr=m.node_ping({}); assert(pr.ok && pr.outputs.wg0.ok && pr.outputs.wg0.rtt_ms==21 && pr.outputs.wg0.method=='tun',pr);
+    assert(length(seen)==1 && seen[0].proto=='tun' && seen[0].dev=='wg0' && !seen[0].host,seen);
     save(spec,keep);
 }
 for (let t in ['example.org','xn--e1afmkfd.xn--p1ai','2001:db8::1','192.0.2.3']) assert(m.explain({target:t}).text=='route '+t,t);

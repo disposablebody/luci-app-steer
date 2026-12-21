@@ -534,24 +534,24 @@ export const bridge: Bridge = {
       return {
         ok: true, out,
         results: [
-          { index: 0, name: 'Амстердам', ok: true, rtt_ms: 42, method: 'tcp' },
-          { index: 1, name: 'Франкфурт', ok: true, rtt_ms: 36, method: 'tcp' },
-          { index: 2, name: 'Хельсинки', ok: true, rtt_ms: 29, method: 'tcp' },
-          { index: 3, name: 'Мобильный #4', ok: true, rtt_ms: 148, method: 'tcp' },
-          { index: 4, name: 'Мобильный #9', ok: false, rtt_ms: null, method: 'tcp' },
-          { index: 5, name: 'Быстрые до 1 Гбит', ok: true, rtt_ms: 51, method: 'tcp' },
+          { index: 0, name: 'Амстердам', ok: true, rtt_ms: 42, method: 'server' },
+          { index: 1, name: 'Франкфурт', ok: true, rtt_ms: 36, method: 'server' },
+          { index: 2, name: 'Хельсинки', ok: true, rtt_ms: 29, method: 'server' },
+          { index: 3, name: 'Мобильный #4', ok: true, rtt_ms: 148, method: 'server' },
+          { index: 4, name: 'Мобильный #9', ok: false, rtt_ms: null, method: 'server' },
+          { index: 5, name: 'Быстрые до 1 Гбит', ok: true, rtt_ms: 51, method: 'server' },
         ],
       }
     }
     return {
       ok: true, out,
       outputs: {
-        nl: { ok: true, rtt_ms: 39, method: 'tcp' },
-        wg0: { ok: true, rtt_ms: 14, method: 'icmp' },
-        home: { ok: true, rtt_ms: 118, method: 'icmp' },
-        suwarp1: { ok: true, rtt_ms: 44, method: 'icmp' },
-        suwarp2: { ok: true, rtt_ms: 51, method: 'icmp' },
-        WARP: { ok: true, rtt_ms: 44, method: 'tcp' },
+        nl: { ok: true, rtt_ms: 39, method: 'tun' },
+        wg0: { ok: true, rtt_ms: 14, method: 'tun' },
+        home: { ok: false, rtt_ms: null, method: 'down' },
+        suwarp1: { ok: true, rtt_ms: 44, method: 'tun' },
+        suwarp2: { ok: true, rtt_ms: 51, method: 'tun' },
+        WARP: { ok: true, rtt_ms: 44, method: 'tun' },
       },
     }
   },

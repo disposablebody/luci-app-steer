@@ -262,3 +262,9 @@ export function coreAtLeast(version: string | null | undefined, want: string): b
   for (let i = 0; i < b.length; i++) { if ((a[i] ?? 0) !== b[i]) return (a[i] ?? 0) > b[i] }
   return true
 }
+
+/** Как проверен выход: через сам туннель или только доступность его сервера (тогда работа туннеля не доказана). */
+export const pingHow = (method?: string) =>
+  method === 'tun' || method === 'icmp' ? 'Проверено через сам выход' :
+  method === 'server' ? 'Только доступность сервера: работа туннеля не проверена' :
+  method === 'down' ? 'Выход не поднят' : method ? `Проверка: ${method.toUpperCase()}` : undefined
