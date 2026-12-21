@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {methods as m,p,base,save,spec,manifest} from './fixture.uc';
-import {opkg_state,bootstrap_mode,traffic_record} from 'steer_ui.read';
+import {opkg_state,bootstrap_mode,traffic_record,traffic_read} from 'steer_ui.read';
 import {scheduled} from 'steer_ui.api';
 const db='Package: libc\nStatus: install ok installed\n';
 assert(opkg_state(db)===false && opkg_state(db+'\nPackage: x\nProvides: splify2\nStatus: install ok installed\n')===true && opkg_state('')===null);
@@ -50,6 +50,9 @@ assert(m.live().ok && fs.readfile(base+'/diags')=='hit\n'); assert(m.diag().ok &
         assert(length(r1.series.nl)==1 && r1.series.nl[0][1]==1000,r1.series);
         const r2=traffic_record(tp,stat(29000));
         assert(length(r2.series.nl)==1,r2.series);
+        // Свежий файл сборщика live только читает: счётчики не трогает.
+        const r3=traffic_read(tp,stat(99000));
+        assert(r3.series.nl[0][1]==1000 && sprintf('%J',r3)==sprintf('%J',traffic_read(tp,stat(5))),r3);
         fs.unlink(tf);
     }
     // TCP-ping выходов.

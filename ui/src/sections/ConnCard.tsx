@@ -174,13 +174,15 @@ const padRates = (data: Pt[]) => { const s = data.slice(-SPARK_N); return [...Ar
  * а масштаб по высоте и значения при полной замене ряда переходят от старых к новым. */
 function useSparkTween(id: string, data: Pt[]) {
   const target = padRates(data)
-  const rawMax = Math.max(1, ...target.map((p) => p.down), ...target.map((p) => p.up))
-  const prevPeak = peakMap.get(id) ?? rawMax
-  const max = rawMax >= prevPeak ? rawMax : Math.max(rawMax, prevPeak * 0.85)
   const st = useRef<{ from: Pt[]; to: Pt[]; fromMax: number; toMax: number; shift: boolean; t0: number } | null>(null)
   const [, tick] = useState(0)
   const cur = st.current
-  if (!cur || !sameRates(cur.to, target) || cur.toMax !== max) {
+  // Всё пересчитываем только на новом ряде, не на каждом кадре: иначе затухание масштаба шло покадрово
+  // и само перезапускало анимацию без конца.
+  if (!cur || !sameRates(cur.to, target)) {
+    const rawMax = Math.max(1, ...target.map((p) => p.down), ...target.map((p) => p.up))
+    const prevPeak = peakMap.get(id) ?? rawMax
+    const max = rawMax >= prevPeak ? rawMax : Math.max(rawMax, prevPeak * 0.85)
     peakMap.set(id, max)
     if (!cur || reduced()) st.current = { from: target, to: target, fromMax: max, toMax: max, shift: false, t0: 0 }
     else {
@@ -243,7 +245,7 @@ function Spark({ id, data, tone }: { id: string; data: Pt[]; tone: string }) {
         </linearGradient>
       </defs>
       <path d={areaPath} fill={`url(#${gid})`} />
-      <path d={upPath} fill="none" stroke="var(--an-text-muted)" stroke-width="1" stroke-dasharray="3 3" stroke-linecap="round" stroke-linejoin="round" opacity=".75" vector-effect="non-scaling-stroke" />
+      <path d={upPath} fill="none" stroke="var(--an-text-muted)" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity=".45" vector-effect="non-scaling-stroke" />
       <path d={downPath} fill="none" stroke={color} stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
       {hasNow && last && <circle cx={last.x.toFixed(1)} cy={last.y.toFixed(1)} r="2.2" fill={color} />}
     </svg>

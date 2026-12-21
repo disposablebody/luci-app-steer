@@ -195,7 +195,7 @@ function traffic_chain(out,outputs) {
     }
     return seen;
 }
-const TRAFFIC_STEP=10;
+const TRAFFIC_STEP=3;
 function traffic_empty(now) {
     return {since:now,at:0,mark:now,pend:{},prev_ch:{},tot_ch:{},tot_out:{},hist:{}};
 }
@@ -262,6 +262,14 @@ export function traffic_record(p,status) {
     } catch (_) {}
     return {since:st.since,outputs:st.tot_out,channels:st.tot_ch,series:st.hist};
 };
+// Для live: пишет историю фоновый сборщик (sample_loop), live её только читает. Если бы писали оба, они затирали бы
+// файл друг другу и теряли байты. Сам live пишет, лишь когда сборщик молчит дольше 15 с (не запущен, упал).
+export function traffic_read(p,status) {
+    const st=decode(fs.readfile(p.trafficFile ?? '/tmp/steer-ui-traffic.json',262144)), now=time();
+    if (type(st)=='object' && type(st.tot_out)=='object' && type(st.hist)=='object' && st.at>0 && now>=st.at && now-st.at<15)
+        return {since:st.since,outputs:st.tot_out,channels:st.tot_ch,series:st.hist};
+    return traffic_record(p,status);
+};
 export function sample_loop(opts) {
     const p=adapter(opts);
     while (true) {
@@ -269,7 +277,7 @@ export function sample_loop(opts) {
             const v=p.ctl('status'), st=decode(v?.stdout);
             if (v?.code===0 && !v.error && type(st)=='object') traffic_record(p,st);
         } catch (_) {}
-        sleep(10000);
+        sleep(TRAFFIC_STEP*1000);
     }
 };
 function parse_ep(ep) {
@@ -504,7 +512,7 @@ export function reads(p) {
             if (v?.code!==0 || v.error || type(status)!='object') return core_error('status',v);
             if (!last || time()<last.at || time()-last.at>=60) { const d=diag(); if (!d.ok) return d; }
             const devices=p.devices(); if (type(devices)!='object') return fail('netifd','Нет ответа netifd.');
-            return {ok:true,at:time(),status,traffic:traffic_record(p,status),diag:last.counts,hosts:hosts(p.leases(),p.ethers()),ifaces:map(keys(devices),name=>({name,up:devices[name].up===true,kind:devices[name].devtype ?? devices[name].type ?? 'unknown'}))};
+            return {ok:true,at:time(),status,traffic:traffic_read(p,status),diag:last.counts,hosts:hosts(p.leases(),p.ethers()),ifaces:map(keys(devices),name=>({name,up:devices[name].up===true,kind:devices[name].devtype ?? devices[name].type ?? 'unknown'}))};
         },
         nodes:a=>subscription_nodes(p,a?.out),
         node_ping:a=>node_ping(p,a ?? {}),
