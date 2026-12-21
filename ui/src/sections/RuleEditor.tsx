@@ -3,14 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
 import { CATEGORIES, countryName, arr, narrowOf, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
-import { hasMethod, rpc, RpcError, type Obj, type Spec, type XsNode, errText } from '../rpc'
+import { hasMethod, rpc, RpcError, type NodePingResult, type Obj, type Spec, type XsNode, errText } from '../rpc'
 import { connections, ensureLoc, fitsLatency, isLocation, locBase, locName, matchesWords, routeOf, setRoute, type Mode, type Route } from '../route'
 import { flagOf, splitFlag, useNodes, variantCount, variantsText } from '../nodes'
 import { Words } from '../ui/Words'
 import { Num } from '../ui/Num'
-import { exitsOf } from './ConnCard'
+import { exitsOf, rttTone } from './ConnCard'
 import { Countries } from '../ui/Countries'
-import { Block, Btn, Dot, Field, Group, ListText, Modal, Seg, State, SvcIco, Switch } from '../ui/kit'
+import { Block, Btn, Dot, Field, Group, ListText, Modal, Seg, Spin, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { allowedSvc, useSubServices } from '../xsServices'
 
@@ -304,6 +304,20 @@ function Variants({ base, o, members, disabled, onToggle }: { base: string; o: O
   const [q, setQ] = useState('')
   const [cc, setCc] = useState('')
   const [all, setAll] = useState(false)
+  const [pings, setPings] = useState<Record<number, NodePingResult>>({})
+  const [pingBusy, setPingBusy] = useState(false)
+  const runPing = async () => {
+    if (pingBusy) return
+    setPingBusy(true)
+    try {
+      const r = await rpc.nodePing(base)
+      const map: Record<number, NodePingResult> = {}
+      for (const item of r.results ?? []) map[item.index] = { ok: item.ok, rtt_ms: item.rtt_ms, method: item.method }
+      setPings(map)
+    } catch { /* позже */ }
+    setPingBusy(false)
+  }
+  const hasPings = Object.keys(pings).length > 0
   const pending = !!st.files[str(o.subscription) || `sub/${base}`]
   const list = useNodes(base, !pending)
   const byName = (st.live?.status?.features ?? []).includes('node_names')
@@ -313,7 +327,13 @@ function Variants({ base, o, members, disabled, onToggle }: { base: string; o: O
   const countries = [...nodes.reduce((m, { f }) => f.cc ? m.set(f.cc, (m.get(f.cc) ?? 0) + 1) : m, new Map<string, number>())].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   const keyOf = (x: { name: string; index: number }) => byName ? x.name : x.index
   const isOn = (x: { name: string; index: number }) => members.includes(locName(o, keyOf(x)))
-  const found = nodes.filter(({ x, f }) => (!cc || f.cc === cc) && (!q || (label(x) + ' ' + f.cc).toLowerCase().includes(q.toLowerCase())))
+  const rawFound = nodes.filter(({ x, f }) => (!cc || f.cc === cc) && (!q || (label(x) + ' ' + f.cc).toLowerCase().includes(q.toLowerCase())))
+  const found = hasPings ? [...rawFound].sort((a, b) => {
+    const pa = pings[a.x.index], pb = pings[b.x.index]
+    const sa = pa?.ok && pa.rtt_ms != null ? pa.rtt_ms : pa ? 99998 : 99999
+    const sb = pb?.ok && pb.rtt_ms != null ? pb.rtt_ms : pb ? 99998 : 99999
+    return sa - sb || a.x.index - b.x.index
+  }) : rawFound
   const folded = !all && !q && !cc && found.length > VARIANTS_FOLD
   const shown = folded ? found.filter(({ x }, i) => i < VARIANTS_FOLD || isOn(x)) : found
   const note = <>{picked ? `Отмечено ${picked}` : 'Можно отметить конкретные'}{n !== null ? ` из ${variantsText(n)}` : ''} · без отметок правило берёт подписку целиком</>
@@ -325,7 +345,15 @@ function Variants({ base, o, members, disabled, onToggle }: { base: string; o: O
         : list.ok === false ? <p class="sr-small sr-muted">{list.code === 'no_subscription' ? 'Подписка ещё не скачана — нажмите «Сохранить и применить».' : list.message}</p>
         : <>
           <div class="sr-variants-tools">
-            <input aria-label="Найти узел" class="sr-nodes-q" value={q} placeholder="Найти: страна, слово…" onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input aria-label="Найти узел" class="sr-nodes-q" style={{ flex: 1, minWidth: 160 }} value={q} placeholder="Найти: страна, слово…" onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+              {hasMethod('node_ping') && (
+                <Btn sm kind="ghost" disabled={pingBusy} onClick={() => void runPing()}>
+                  {pingBusy ? <Spin size={13} decorative /> : <Icon name="refresh" size={14} />}
+                  TCP-ping
+                </Btn>
+              )}
+            </div>
             {countries.length > 1 && <div class="sr-cat-bar" role="group" aria-label="Страна">
               <button type="button" aria-pressed={!cc} onClick={() => setCc('')}>Все</button>
               {countries.map(([c, k]) => (
@@ -339,12 +367,14 @@ function Variants({ base, o, members, disabled, onToggle }: { base: string; o: O
           <div class="sr-pick sr-variants-grid">
             {shown.map(({ x, f }) => {
               const on = isOn(x)
+              const p = pings[x.index]
               return (
                 <div key={x.index} class={`sr-pick-row${on ? ' on' : ''}`}>
                   <button type="button" role="checkbox" aria-checked={on} disabled={disabled} onClick={() => onToggle(keyOf(x))} title={label(x)}>
                     <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
                     <span class="sr-flag" aria-hidden="true">{flagOf(f.cc)}</span>
                     <span class={`sr-variant-name${x.name ? '' : ' sr-muted'}`}>{f.name}</span>
+                    {p && <span class={`sr-rtt ${rttTone(p.rtt_ms, p.ok)}`}>{p.ok && p.rtt_ms != null ? `${p.rtt_ms} мс` : 'таймаут'}</span>}
                     {x.type && <span class="sr-pick-meta sr-small sr-muted">{x.type}</span>}
                   </button>
                 </div>

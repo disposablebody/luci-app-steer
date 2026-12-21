@@ -4,8 +4,8 @@ import { rulesUsing } from '../route'
 import { Icon } from '../icons'
 import { canWrite, edit, useStore } from '../store'
 import { arr, bytes, catalogServices, coreAtLeast, forLabel, isConnection, isGenerated, isGroupedWarp, listLabel, outState, outTitle, ruleOn, str, sumBytes } from '../model'
-import { rpc, type Obj } from '../rpc'
-import { Block, Btn, Dot, IconBtn, Page, SvcIco, Switch, askConfirm, useDismiss } from '../ui/kit'
+import { hasMethod, rpc, type NodePingResult, type Obj } from '../rpc'
+import { Block, Btn, Dot, IconBtn, Page, Spin, SvcIco, Switch, askConfirm, useDismiss } from '../ui/kit'
 import RuleEditor from './RuleEditor'
 import ConnEditor from './ConnEditor'
 import { ConnCard } from './ConnCard'
@@ -33,6 +33,14 @@ function Board({ open }: { open: (v: RulesView) => void }) {
   const w = canWrite()
   const [drag, setDrag] = useState<number | null>(null)
   const [over, setOver] = useState<number | null>(null)
+  const [pings, setPings] = useState<Record<string, NodePingResult>>({})
+  const [pingBusy, setPingBusy] = useState(false)
+  const pingAll = async () => {
+    if (pingBusy) return
+    setPingBusy(true)
+    try { const r = await rpc.nodePing(); if (r.outputs) setPings(r.outputs) } catch { /* позже */ }
+    setPingBusy(false)
+  }
   const [more, setMore] = useState<Record<string, boolean>>(() => {
     try { return JSON.parse(sessionStorage.getItem('steer-ui:more') || '{}') } catch { return {} }
   })
@@ -44,9 +52,12 @@ function Board({ open }: { open: (v: RulesView) => void }) {
   return (
     <Page title="Правила и VPN" sub="Правила проверяются сверху вниз — срабатывает первое совпавшее" actions={<Explain />}>
       {(needsModule || kernelOnly) && <AwgNeed kernelOnly={kernelOnly && !needsModule} />}
-      <Block title="Подключения" count={conns.length} actions={w && <Btn sm icon="plus" title="WireGuard, AmneziaWG, xsteer, VLESS, подписка, группа" aria-label="Добавить подключение" onClick={() => open({ page: 'conn', name: null })}>Добавить</Btn>}>
+      <Block title="Подключения" count={conns.length} actions={<>
+        {hasMethod('node_ping') && conns.length > 0 && <Btn sm kind="ghost" disabled={pingBusy} onClick={() => void pingAll()} aria-label="Проверить задержку подключений">{pingBusy ? <Spin size={13} decorative /> : <Icon name="refresh" size={14} />}Пинг</Btn>}
+        {w && <Btn sm icon="plus" title="WireGuard, AmneziaWG, xsteer, VLESS, подписка, группа" aria-label="Добавить подключение" onClick={() => open({ page: 'conn', name: null })}>Добавить</Btn>}
+      </>}>
         <div class="sr-grid sr-grid-3">
-          {connsShown.map(([name, o]) => <ConnCard key={name} name={name} o={o} live={st.live} names={allConns.map(([n]) => n)} used={rulesUsing(st.draft, name).length} onOpen={() => open({ page: 'conn', name })} />)}
+          {connsShown.map(([name, o]) => <ConnCard key={name} name={name} o={o} live={st.live} names={allConns.map(([n]) => n)} used={rulesUsing(st.draft, name).length} ping={pings[name]} onOpen={() => open({ page: 'conn', name })} />)}
           {!conns.length && w && <Ghost label="Добавить подключение" onClick={() => open({ page: 'conn', name: null })} />}
         </div>
         {conns.length > 3 && <button type="button" class="sr-more-row" onClick={() => toggleMore('conns')}><Icon name={more.conns ? 'up' : 'down'} size={14} />{more.conns ? 'Свернуть' : `Показать ещё ${conns.length - 3}`}</button>}
@@ -156,7 +167,20 @@ function RuleServiceStrip({ items }: { items: ({ id: string } & ReturnType<typeo
 
 function channelBytes(r: Obj, _i: number, st: ReturnType<typeof useStore>) {
   const name = str(r.name)
-  return name ? sumBytes(st.live, (c) => !!c.channels?.includes(name)) : null
+  if (!name) return null
+  const saved = st.live?.traffic?.channels
+  if (saved) {
+    let down = 0, up = 0, any = false
+    for (const c of st.live?.status?.channels ?? []) {
+      if (!c.channels?.includes(name)) continue
+      any = true
+      const t = saved[c.name]
+      down += t ? t.d : (c.down_bytes ?? 0)
+      up += t ? t.u : (c.bytes ?? 0)
+    }
+    if (any) return { down, up }
+  }
+  return sumBytes(st.live, (c) => !!c.channels?.includes(name))
 }
 
 function Explain() {

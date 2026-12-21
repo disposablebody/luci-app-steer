@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {zm_source} from 'steer_ui.zm_source';
-import {decode,fail,core_version} from 'steer_ui.platform';
+import {decode,fail,core_version,local_text,adapter} from 'steer_ui.platform';
 import {installed,inventory} from 'steer_ui.plugin_catalog';
 import {mask_xsteer} from 'steer_ui.xsteer';
 import {dns_map} from 'steer_ui.dns_map';
@@ -184,6 +184,178 @@ function subscription_nodes(p,out) {
     return {ok:true,out,usable:d.usable,skipped:d.skipped,foreign:d.foreign,skipped_reasons,nodes,
         ...('skipped_other' in d ? {skipped_other:d.skipped_other} : {})};
 }
+// Накопление трафика и короткой истории скоростей в tmpfs (живёт до перезагрузки роутера).
+function traffic_chain(out,outputs) {
+    const seen=[];
+    let cur=out;
+    while (type(cur)=='string' && cur && index(seen,cur)<0 && length(seen)<8) {
+        push(seen,cur);
+        const g=outputs?.[cur]?.group;
+        cur=type(g)=='object' ? (g.selected ?? g.active ?? g.current) : null;
+    }
+    return seen;
+}
+function traffic_empty(now) {
+    return {since:now,at:0,prev_ch:{},tot_ch:{},tot_out:{},hist:{}};
+}
+export function traffic_record(p,status) {
+    const file=p.trafficFile ?? '/tmp/steer-ui-traffic.json', now=time();
+    let st=decode(fs.readfile(file,262144));
+    if (type(st)!='object' || type(st.tot_out)!='object' || type(st.tot_ch)!='object' || type(st.prev_ch)!='object' || type(st.hist)!='object')
+        st=traffic_empty(now);
+    if (!st.since) st.since=now;
+    if (st.at>0 && now>=st.at && now-st.at<2)
+        return {since:st.since,outputs:st.tot_out,channels:st.tot_ch,series:st.hist};
+    const dt=now<st.at ? 0 : (st.at>0 ? max(1,now-st.at) : 0);
+    const outs=type(status?.outputs)=='object' ? status.outputs : {};
+    const chs=type(status?.channels)=='array' ? status.channels : [];
+    const out_dd={}, out_du={};
+    for (let idx=0; idx<length(chs); idx++) {
+        const c=chs[idx];
+        if (type(c)!='object') continue;
+        const cname=type(c.name)=='string' && c.name ? c.name : 'ch_'+idx;
+        const cur_d=max(0,int(c.down_bytes ?? 0)), cur_u=max(0,int(c.bytes ?? 0));
+        const prev=st.prev_ch[cname], old=st.tot_ch[cname];
+        let dd=0, du=0;
+        if (type(prev)!='object') {
+            st.tot_ch[cname]={d:max(type(old?.d)=='int' ? old.d : 0,cur_d),u:max(type(old?.u)=='int' ? old.u : 0,cur_u)};
+        } else {
+            dd=cur_d>=prev.d ? cur_d-prev.d : cur_d;
+            du=cur_u>=prev.u ? cur_u-prev.u : cur_u;
+            st.tot_ch[cname]={d:(type(old?.d)=='int' ? old.d : prev.d)+dd,u:(type(old?.u)=='int' ? old.u : prev.u)+du};
+        }
+        st.prev_ch[cname]={d:cur_d,u:cur_u};
+        const hit=[];
+        for (let o in traffic_chain(c.out,outs)) if (index(hit,o)<0) push(hit,o);
+        for (let o in keys(outs)) if (type(c.out)=='string' && index(c.out,o+'.')===0 && index(hit,o)<0) push(hit,o);
+        for (let o in hit) {
+            if (type(st.tot_out[o])!='object') st.tot_out[o]={d:cur_d,u:cur_u};
+            else if (type(prev)=='object') st.tot_out[o]={d:int(st.tot_out[o].d ?? 0)+dd,u:int(st.tot_out[o].u ?? 0)+du};
+            out_dd[o]=(out_dd[o] ?? 0)+dd;
+            out_du[o]=(out_du[o] ?? 0)+du;
+        }
+    }
+    if (dt>0) {
+        for (let o in keys(outs)) {
+            if (type(st.hist[o])!='array') st.hist[o]=[];
+            push(st.hist[o],[now,int((out_dd[o] ?? 0)/dt+0.5),int((out_du[o] ?? 0)/dt+0.5)]);
+            if (length(st.hist[o])>40) st.hist[o]=slice(st.hist[o],length(st.hist[o])-40);
+        }
+    }
+    st.at=now;
+    const tmp=file+'.tmp';
+    try {
+        if (fs.writefile(tmp,sprintf('%J',st))) fs.rename(tmp,file);
+        else fs.unlink(tmp);
+    } catch (_) {}
+    return {since:st.since,outputs:st.tot_out,channels:st.tot_ch,series:st.hist};
+};
+export function sample_loop(opts) {
+    const p=adapter(opts);
+    while (true) {
+        try {
+            const v=p.ctl('status'), st=decode(v?.stdout);
+            if (v?.code===0 && !v.error && type(st)=='object') traffic_record(p,st);
+        } catch (_) {}
+        sleep(10000);
+    }
+};
+function parse_ep(ep) {
+    if (type(ep)!='string') return null;
+    let m=match(trim(ep),/^\[([0-9a-fA-F:]+)\]:([0-9]{1,5})$/);
+    if (m) return {host:m[1],port:int(m[2],10)};
+    m=match(trim(ep),/^([a-zA-Z0-9.-]+):([0-9]{1,5})$/);
+    if (m) return {host:m[1],port:int(m[2],10)};
+    return null;
+}
+function node_ping(p,a) {
+    const out=type(a?.out)=='string' ? a.out : '';
+    if (out && (length(out)>63 || out=='.' || out=='..' || substr(out,0,1)=='-' || index(out,chr(0))>=0 || match(out,/[^A-Za-z0-9_.-]/)))
+        return fail('invalid_args','Недопустимое имя выхода.');
+    const s=source(p);
+    if (!s.spec) return fail('no_source',s.spec_error);
+    const outs=s.spec.outputs ?? {};
+    if (out && outs[out]?.kind=='tunnel') {
+        const proto=outs[out].protocol;
+        const cmd=index(proxyProtocols,proto)>=0 ? 'proxy-nodes' : proto==='hysteria2' ? 'hysteria2-nodes' : proto==='vless' ? 'vless-nodes' : null;
+        if (!cmd) return fail('unsupported_protocol','У этого протокола нет команды списка узлов.');
+        const v=p.nodeList(cmd,out), d=v?.code===0 ? decode(v.text) : null;
+        if (!d || type(d.nodes)!='array') return fail('nodes','Не удалось получить список узлов.');
+        const targets=[], probed=[];
+        for (let n in d.nodes) {
+            if (n?.excluded===true || length(targets)>=40) continue;
+            let host='', port=443;
+            if (type(n.host)=='string' && n.host) {
+                const ep=parse_ep(n.host);
+                if (ep) { host=ep.host; port=ep.port; }
+                else host=trim(n.host);
+            } else if (type(n.server)=='string' && n.server) host=trim(n.server);
+            const np=n.port ?? n.server_port;
+            if (type(np)=='int' && np>=1 && np<=65535) port=np;
+            if (!host || !match(host,/^[a-zA-Z0-9.:-]{1,253}$/)) continue;
+            const id=''+n.index;
+            push(targets,{id,host,port,proto:n.type=='hysteria2' ? 'udp' : 'tcp'});
+            push(probed,n);
+        }
+        const res=p.tcpPing?.(targets) ?? {};
+        return {ok:true,out,results:map(probed,n=>{
+            const r=res[''+n.index];
+            return {index:n.index,name:node_label(n.name,n.host),ok:!!r?.ok,rtt_ms:r?.rtt_ms ?? null,method:r?.method ?? (n.type=='hysteria2' ? 'udp' : 'tcp')};
+        })};
+    }
+    const sv=p.ctl('status'), liveOut=(sv?.code===0 && !sv.error ? decode(sv.stdout)?.outputs : null) ?? {};
+    const names=out ? (out in outs ? [out] : []) : keys(outs);
+    const targets=[], results={}, groups=[];
+    for (let name in names) {
+        const o=outs[name], k=o?.kind, lo=liveOut[name] ?? {};
+        if (!o || k=='direct' || k=='block' || match(name,/^(auto|fast|bal|man|loc)_[0-9a-z]{6}$/)) continue;
+        if (k=='group') { push(groups,name); continue; }
+        if (k=='interface' && type(o.device)=='string' && o.device) {
+            push(targets,{id:name,dev:o.device,proto:'icmp'});
+        } else if (k=='awg') {
+            let ep=parse_ep(lo.endpoint ?? lo.awg?.endpoint);
+            if (!ep && type(o.conf)=='string') {
+                const txt=local_text(p.base+'/'+o.conf,65536) ?? '';
+                const m=match(txt,/(^|\n)[ \t]*Endpoint[ \t]*=[ \t]*([^\r\n]+)/i);
+                if (m) ep=parse_ep(m[2]);
+            }
+            if (ep) push(targets,{id:name,host:ep.host,proto:'icmp'});
+            else if (type(o.device)=='string' && o.device) push(targets,{id:name,dev:o.device,proto:'icmp'});
+        } else if (k=='tunnel') {
+            let ep=parse_ep(lo.endpoint);
+            if (!ep) {
+                const proto=o.protocol;
+                const cmd=index(proxyProtocols,proto)>=0 ? 'proxy-nodes' : proto==='hysteria2' ? 'hysteria2-nodes' : proto==='vless' ? 'vless-nodes' : null;
+                const v=cmd ? p.nodeList(cmd,name) : null, d=v?.code===0 ? decode(v.text) : null;
+                for (let n in (type(d?.nodes)=='array' ? d.nodes : [])) {
+                    if (n?.excluded===true) continue;
+                    const h=type(n?.host)=='string' ? trim(n.host) : '';
+                    if (!h) continue;
+                    ep=parse_ep(h) ?? {host:h,port:type(n.port)=='int' ? n.port : 443};
+                    break;
+                }
+            }
+            if (ep) push(targets,{id:name,host:ep.host,port:ep.port,proto:o.protocol=='hysteria2' ? 'udp' : 'tcp'});
+        } else if (k=='xsteer') {
+            if (type(lo.rtt_us)=='int' && lo.rtt_us>0) results[name]={ok:true,rtt_ms:max(1,int(lo.rtt_us/1000+0.5)),method:'tcp'};
+            else {
+                const ep=parse_ep(lo.entry ?? lo.endpoint);
+                if (ep) push(targets,{id:name,host:ep.host,port:ep.port,proto:'tcp'});
+            }
+        }
+    }
+    const pinged=p.tcpPing?.(targets) ?? {};
+    for (let k in keys(pinged)) results[k]=pinged[k];
+    for (let g in groups) {
+        let best=null;
+        for (let m in (type(outs[g]?.members)=='array' ? outs[g].members : [])) {
+            const r=results[m];
+            if (r?.ok && type(r.rtt_ms)=='int' && (best===null || r.rtt_ms<best)) best=r.rtt_ms;
+        }
+        results[g]={ok:best!==null,rtt_ms:best,method:'tcp'};
+    }
+    return {ok:true,out,outputs:results};
+}
 export function reads(p) {
     let last=null;
     function snapshot(cmd) {
@@ -195,17 +367,88 @@ export function reads(p) {
         if (d.ok) last={at:time(), counts:{warn:d.warn,fail:d.fail}};
         return d;
     }
-    // Подмена DNS у провайдера: известные заблокированные имена DNS роутера отдаёт как 127.0.0.1 или
-    // 0.0.0.0. Имена из доменных списков правил ядро отвечает своими адресами (198.18.x) — их не трогаем:
-    // подмена видна ровно у тех, что не входят ни в одно правило, и они напрямую не откроются.
+    function has_encrypted_default_dns(spec) {
+        const dns=spec?.dns;
+        if (type(dns)!='object') return false;
+        const ups=type(dns.upstreams)=='object' ? dns.upstreams : {}, main=dns.upstream;
+        if (type(main)!='string' || !main) return false;
+        const u=ups[main];
+        if (type(u)!='object') return false;
+        const enc=x=>type(x?.url)=='string' && !!match(x.url,/^(https|h3|tls|quic):\/\//i);
+        if (enc(u)) return true;
+        if (type(u.servers)=='array') for (let s in u.servers) if (enc(ups[s])) return true;
+        return false;
+    }
+    function collect_rule_list_domains(spec) {
+        const found=[], has_srs_ref={v:false}, wanted=['instagram.com','facebook.com','x.com','linkedin.com'];
+        const list_ids={};
+        for (let r in (type(spec?.rules)=='array' ? spec.rules : [])) {
+            if (type(r)!='object' || r.enabled===false || r.out=='direct' || r.out=='block') continue;
+            for (let t in (type(r.to)=='array' ? r.to : [])) if (type(t)=='string' && t!='all') list_ids[t]=true;
+        }
+        if (!length(keys(list_ids))) return [];
+        const add=d=>{
+            if (type(d)!='string') return;
+            d=lc(trim(d));
+            if (!d || index(d,'*')>=0 || !match(d,/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\.[a-z]{2,}$/)) return;
+            if (index(found,d)<0 && length(found)<4) push(found,d);
+        };
+        const lists=type(spec?.lists)=='object' ? spec.lists : {};
+        for (let id in keys(list_ids)) {
+            const l=lists[id];
+            if (type(l)!='object') continue;
+            if (type(l.srs)=='array' && length(l.srs)) has_srs_ref.v=true;
+            for (let d in (type(l.domains)=='array' ? l.domains : [])) {
+                if (length(found)>=4) break;
+                add(d);
+            }
+            for (let rel in (type(l.domains_file)=='array' ? l.domains_file : [])) {
+                if (length(found)>=4) break;
+                if (type(rel)!='string') continue;
+                const txt=local_text(p.base+'/'+rel,65536) ?? '';
+                for (let line in split(txt,'\n')) {
+                    line=trim(split(line,'#')[0]);
+                    if (line) add(line);
+                    if (length(found)>=4) break;
+                }
+            }
+        }
+        if (has_srs_ref.v && length(found)<4) {
+            for (let n in wanted) {
+                if (length(found)>=4) break;
+                const ex=p.ctl('explain',[n]);
+                if (ex?.code===0 && !ex.error && type(ex.stdout)=='string' && !match(ex.stdout,/(direct|напрямую|по умолчанию|не совпало|нет правил|block|блокир)/i))
+                    add(n);
+            }
+        }
+        return found;
+    }
+    function resolve_bad(r) {
+        if (!r) return null;
+        const text=type(r.text)=='string' ? r.text : '';
+        const ans=split(text,/Name:/)[1] ?? '';
+        const ips=[];
+        for (let m in match(ans,/Address:[ \t]*([0-9a-fA-F.:]+)/g) ?? []) {
+            const ip=m[1];
+            push(ips,ip);
+            if (match(ip,/^(127\.|0\.0\.0\.0$|::$|::1$)/)) return ip;
+        }
+        if (match(text,/NXDOMAIN|can't find|Non-existent domain/i)) return 'NXDOMAIN';
+        if (r.code!==0 || !length(ips)) return 'нет ответа';
+        return null;
+    }
+    // Проверка незащищённого DNS — только при выполнении ВСЕХ 3 условий:
+    // 1) по умолчанию включён незащищённый DNS; 2) домен есть в списке активного правила;
+    // 3) нет нормального ответа (NXDOMAIN / 127.0.0.1 / 0.0.0.0 / нет ответа).
     function dns_poison() {
+        const spec=source(p).spec;
+        if (!spec || has_encrypted_default_dns(spec)) return [];
+        const cands=collect_rule_list_domains(spec);
+        if (!length(cands)) return [];
         const bad=[];
-        for (let n in ['instagram.com','facebook.com','x.com','linkedin.com']) {
-            const r=p.resolve?.(n);
-            if (r?.code!==0 || type(r.text)!='string') continue;
-            const ans=split(r.text,/Name:/)[1] ?? '';
-            for (let m in match(ans,/Address:\s*([0-9.]+)/g) ?? [])
-                if (match(m[1],/^(127\.|0\.0\.0\.0$)/)) { push(bad,n); break; }
+        for (let n in cands) {
+            const why=resolve_bad(p.resolve?.(n));
+            if (why) push(bad,{name:n,why});
         }
         return bad;
     }
@@ -215,8 +458,8 @@ export function reads(p) {
         const bad=dns_poison();
         if (length(bad)) {
             if (type(d.checks)!='array') d.checks=[];
-            push(d.checks,{id:'dns_poison',verdict:'warn',what:`DNS провайдера подменяет адреса: ${join(', ',bad)} → 127.0.0.1`,
-                why:'Эти сайты не входят ни в одно правило, поэтому идут напрямую и не откроются. Включите нужную категорию (например, Meta для Instagram и Facebook) в правиле VPN: тогда steer резолвит их сам и ведёт через выбранное подключение.'});
+            push(d.checks,{id:'dns_poison',verdict:'warn',what:'Проблема с незащищённым DNS: '+join(', ',map(bad,x=>x.name+' ('+x.why+')')),
+                why:'По умолчанию включён незащищённый DNS, и для доменов из ваших списков нет нормального ответа (NXDOMAIN / 127.0.0.1 / 0.0.0.0). Включите зашифрованный DNS (DoH, DoT или DoQ) в разделе «DNS».'});
             d.warn=(d.warn ?? 0)+1;
         }
         return d;
@@ -240,9 +483,10 @@ export function reads(p) {
             if (v?.code!==0 || v.error || type(status)!='object') return core_error('status',v);
             if (!last || time()<last.at || time()-last.at>=60) { const d=diag(); if (!d.ok) return d; }
             const devices=p.devices(); if (type(devices)!='object') return fail('netifd','Нет ответа netifd.');
-            return {ok:true,at:time(),status,diag:last.counts,hosts:hosts(p.leases(),p.ethers()),ifaces:map(keys(devices),name=>({name,up:devices[name].up===true,kind:devices[name].devtype ?? devices[name].type ?? 'unknown'}))};
+            return {ok:true,at:time(),status,traffic:traffic_record(p,status),diag:last.counts,hosts:hosts(p.leases(),p.ethers()),ifaces:map(keys(devices),name=>({name,up:devices[name].up===true,kind:devices[name].devtype ?? devices[name].type ?? 'unknown'}))};
         },
         nodes:a=>subscription_nodes(p,a?.out),
+        node_ping:a=>node_ping(p,a ?? {}),
         dns_log:()=>snapshot('dns-log'),
         dns_map:a=>dns_map(p,source(p),a ?? {}),
         explain:a=>{

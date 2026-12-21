@@ -27,7 +27,7 @@ const spec: Spec = {
   ],
 }
 let rev = 1
-const plugins: Record<string, string> = { vless: '2.3.0', awg: '2.3.0', net1: '1.5.0' }
+const plugins: Record<string, string> = { vless: '2.3.0', awg: '2.3.0' }
 const fresh = new URLSearchParams(location.search).get('core') === 'absent'
 /* ?zm=1 — Steer настроен из ZapretManager: мастер переноса; ?zm=fail — ядро отказало предпросмотру. */
 const zmParam = new URLSearchParams(location.search).get('zm')
@@ -51,7 +51,7 @@ function changePath(a?: Record<string, unknown>) {
 const xsPending = new Set<string>()
 if (v26 || v27) {
   plugins.xsteer = coreVersion
-  plugins.net1 = v27 ? '1.14.0' : '1.12.0'
+  plugins.xsteer = v27 ? '2.7.0' : '2.6.0'
   spec.outputs!.xs = { kind: 'xsteer', conf: 'xsteer/xs.conf', transport: 'auto' }
 }
 let coreJob: CoreStatus['job']
@@ -83,18 +83,52 @@ const withGroups = (outs: Record<string, any>) => {
   }
   return outs
 }
+const mkSeries = (at: number, baseD: number, baseU: number, phase: number): [number, number, number][] =>
+  Array.from({ length: 30 }, (_, i) => {
+    const t = at - (29 - i) * 3
+    const wave = 0.55 + 0.45 * Math.sin((i + phase) * 0.42) + 0.18 * Math.cos((i + phase) * 0.85)
+    const d = Math.max(0, Math.round(baseD * wave))
+    const u = Math.max(0, Math.round(baseU * (0.5 + 0.5 * Math.sin((i + phase) * 0.35 + 1.1))))
+    return [t, d, u]
+  })
 const live = () => {
   const k = (Date.now() - t0) / 1000
+  const at = Math.floor(Date.now() / 1000)
+  const nlU = ctr('nu', 4.1e8, 9e5, k), nlD = ctr('nd', 6.2e10, 3e7, k)
+  const wgU = ctr('wu', 2.2e8, 1e5, k), wgD = ctr('wd', 3.9e9, 2e6, k)
+  const wpU = ctr('au', 3.4e6, 1e3, k), wpD = ctr('ad', 2.1e7, 9e3, k)
+  const phase = Math.floor(k / 3)
   return {
-    ok: true, at: Math.floor(Date.now() / 1000),
+    ok: true, at,
     status: {
       features: ['output_tags', 'group_tags', 'group_pin', 'exclude', 'node_only_name', 'node_names'],
       outputs: withGroups({ nl: { up: true, rtt_ms: 38 + Math.round(Math.random() * 9), node: 'nl-ams-3', endpoint: 'ams3.example.net:443', exits: [{ node: 'nl-ams-3', ip: '203.0.113.41', cc: 'NL' }, { node: 'nl-ams-5', ip: '203.0.113.58', cc: 'NL' }] }, wg0: { up: true, rtt_ms: 12, endpoint: '198.51.100.7:51820', exit_ip: '198.51.100.7', exit_cc: 'DE' }, home: v27 ? { up: true, awg: { live: true, impl: 'userspace' } } : { up: false, failed: true, endpoint: 'home.example.org:51820' }, 'suwarp1': { up: true, rtt_ms: 44 }, 'suwarp2': { up: true, rtt_ms: 51 }, 'warp.1': { up: true, exit_ip: '104.28.40.17', exit_cc: 'NL' }, 'warp.2': { up: true }, }),
       channels: [
-        { name: 'nl_dom', out: 'nl', bytes: ctr('nu', 4.1e8, 9e5, k), down_bytes: ctr('nd', 6.2e10, 3e7, k), channels: ['Видео и соцсети'] },
-        { name: 'wg0_dev', out: 'wg0', bytes: ctr('wu', 2.2e8, 1e5, k), down_bytes: ctr('wd', 3.9e9, 2e6, k), channels: ['Телевизор в зале'] },
-        { name: 'warp_dom', out: 'WARP', bytes: ctr('au', 3.4e6, 1e3, k), down_bytes: ctr('ad', 2.1e7, 9e3, k), channels: ['ИИ-сервисы'] },
+        { name: 'nl_dom', out: 'nl', bytes: nlU, down_bytes: nlD, channels: ['Видео и соцсети'] },
+        { name: 'wg0_dev', out: 'wg0', bytes: wgU, down_bytes: wgD, channels: ['Телевизор в зале'] },
+        { name: 'warp_dom', out: 'WARP', bytes: wpU, down_bytes: wpD, channels: ['ИИ-сервисы'] },
       ],
+    },
+    traffic: {
+      since: at - 3600,
+      outputs: {
+        nl: { d: nlD, u: nlU },
+        wg0: { d: wgD, u: wgU },
+        WARP: { d: wpD, u: wpU },
+        suwarp1: { d: wpD, u: wpU },
+        suwarp2: { d: 0, u: 0 },
+      },
+      channels: {
+        nl_dom: { d: nlD, u: nlU },
+        wg0_dev: { d: wgD, u: wgU },
+        warp_dom: { d: wpD, u: wpU },
+      },
+      series: {
+        nl: mkSeries(at, 4.2e6, 2.8e5, phase),
+        wg0: mkSeries(at, 1.4e6, 1.1e5, phase + 5),
+        WARP: mkSeries(at, 6.4e5, 8.5e4, phase + 11),
+        suwarp1: mkSeries(at, 6.4e5, 8.5e4, phase + 11),
+      },
     },
     diag: { warn: 0, fail: 1 }, hosts, ifaces: [{ name: 'suwarp1', up: true, kind: 'wireguard' }, { name: 'suwarp2', up: true, kind: 'wireguard' }, { name: 'wg0', up: true, kind: 'wireguard' }, { name: 'eth1', up: true }, { name: 'br-lan', up: true }],
   }
@@ -387,7 +421,7 @@ export const bridge: Bridge = {
     core:{ version:coreInstalled ? coreVersion : null, running:coreInstalled && !firstApply, enabled:coreInstalled }, plugins:{}, plugins_available:[], kinds:coreInstalled ? ['direct','block','interface','group'] : [],
   } : ({ ok: true, mode: 'write', reasons: [], rev: `sha256:${rev}`, spec: JSON.parse(JSON.stringify(spec)), core: { version: coreVersion, running: true, enabled: true },
     plugins: { ...plugins },
-    plugins_available: ['vless', 'awg', 'hysteria2', 'proxy', 'xsteer', 'net1'].map((id) => ({ id, version: '2.3.0', source: 'seed', needs_network: id === 'awg', installed: id in plugins })), kinds: [...(plugins.recheck ? ['recheck'] : []), 'direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'warp', 'tgws', 'xsteer'] }),
+    plugins_available: ['vless', 'awg', 'hysteria2', 'proxy', 'xsteer'].map((id) => ({ id, version: '2.3.0', source: 'seed', needs_network: id === 'awg', installed: id in plugins })), kinds: ['direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'xsteer'] }),
   live: async () => fresh && firstApply ? {ok:false, code:'status', message:'Служба steer не запущена.'} : live(),
   catalog: async () => catalog,
   diag: async () => ({ ok: true, warn: 1, fail: 1, checks: [
@@ -488,11 +522,39 @@ export const bridge: Bridge = {
   subs: async () => ({ ok: true, items: [{ path: 'sub/stresskvn', outputs: ['nl'], known: true, host: 'panel.example.net/…', every: subEvery, at: Math.floor(Date.now() / 1000) - 3 * 3600, ok: true, nodes: 6 }] }),
   sub_set: async (a) => { subEvery = Number(a?.every ?? 0); return { ok: true } },
   node_settings: async () => ({ ok: true, editable: true, path: 'sub/stresskvn', rev: 'sha256:f1', profiles: [{ packetEncoding: 'xudp', streamSettings: { network: 'xhttp', security: 'tls', xhttpSettings: { mode: 'packet-up', xmux: {}, scMinPostsIntervalMs: '30-50' } } }] }),
-  plugin_status: async () => ({ ok: true, plugins: [{ id: 'net1', version: '1.9.10', state: 'enabled', update: '1.10.0', update_security: true, bad_versions: {}, used_by: ['vless'] }, { id: 'vless', version: '2.4.10', state: 'enabled', update: null, bad_versions: { '2.5.0': 'выход nl не поднялся за 60 с' } }], busy: false }),
+  plugin_status: async () => ({ ok: true, plugins: [{ id: 'xsteer', version: '2.6.0', state: 'enabled', update: '2.7.0', update_security: true, bad_versions: {}, used_by: [] }, { id: 'vless', version: '2.4.10', state: 'enabled', update: null, bad_versions: { '2.5.0': 'выход nl не поднялся за 60 с' } }], busy: false }),
   plugin_update: async (a) => { pjob = { id: 'j' + Date.now(), plugin: String(a?.id ?? 'all'), verb: 'update', polls: 0 }; return { ok: true, job: pjob.id } },
-  plugin_migrate: async () => { pjob = { id: 'j' + Date.now(), plugin: 'net1', verb: 'migrate', polls: 0 }; return { ok: true, job: pjob.id } },
+  plugin_migrate: async () => { pjob = { id: 'j' + Date.now(), plugin: 'all', verb: 'migrate', polls: 0 }; return { ok: true, job: pjob.id } },
   sub_refresh: async () => ({ ok: true, changed: false, nodes: 6 }),
   nodes: async () => ({ ok: true, usable: 6, skipped: v25 ? 3 : 1, ...(v25 ? { skipped_other: 1, skipped_reasons: [{ reason: 'Неизвестный flow', count: 1, example: 'Paris 1' }, { reason: 'pinnedPeerCertificateChainSha256: хеш цепочки не поддержан', count: 1, example: '' }] } : {}), nodes: ['🇳🇱 Амстердам', '🇩🇪 Франкфурт', '🇫🇮 Хельсинки', '🇷🇺 📱 Мобильный #4', '🇵🇱 📱 Мобильный #9', '🇳🇱 ⚡️ Быстрые до 1 Гбит'].map((name, index) => ({ index, name, cc: name.slice(0, 4).includes('🇳🇱') ? 'NL' : '', type: 'ws', security: 'tls' })) }),
+  node_ping: async (a) => {
+    await wait(250)
+    const out = typeof a?.out === 'string' ? a.out : ''
+    if (out === 'nl') {
+      return {
+        ok: true, out,
+        results: [
+          { index: 0, name: 'Амстердам', ok: true, rtt_ms: 42, method: 'tcp' },
+          { index: 1, name: 'Франкфурт', ok: true, rtt_ms: 36, method: 'tcp' },
+          { index: 2, name: 'Хельсинки', ok: true, rtt_ms: 29, method: 'tcp' },
+          { index: 3, name: 'Мобильный #4', ok: true, rtt_ms: 148, method: 'tcp' },
+          { index: 4, name: 'Мобильный #9', ok: false, rtt_ms: null, method: 'tcp' },
+          { index: 5, name: 'Быстрые до 1 Гбит', ok: true, rtt_ms: 51, method: 'tcp' },
+        ],
+      }
+    }
+    return {
+      ok: true, out,
+      outputs: {
+        nl: { ok: true, rtt_ms: 39, method: 'tcp' },
+        wg0: { ok: true, rtt_ms: 14, method: 'icmp' },
+        home: { ok: true, rtt_ms: 118, method: 'icmp' },
+        suwarp1: { ok: true, rtt_ms: 44, method: 'icmp' },
+        suwarp2: { ok: true, rtt_ms: 51, method: 'icmp' },
+        WARP: { ok: true, rtt_ms: 44, method: 'tcp' },
+      },
+    }
+  },
   select: async (a) => { const g = String(a?.group); if (a?.auto) delete pins[g]; else pins[g] = String(a?.member); return { ok: true } },
   plugin_install: async (a) => { pjob = { id: 'j' + Date.now(), plugin: String(a?.id), verb: 'install', polls: 0 }; return { ok: true, job: pjob.id } },
   plugin_remove: async (a) => { const id = String(a?.id); pjob = { id: 'j' + Date.now(), plugin: id, verb: 'remove', polls: 0 }; return { ok: true, job: pjob.id } },

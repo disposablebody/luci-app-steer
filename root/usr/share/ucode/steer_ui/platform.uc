@@ -272,13 +272,84 @@ export function adapter(opts) {
         fs.unlink(file); fs.unlink(out);
         return {status,body:text};
     }
-    // Хвост системного журнала: только для диагностики WARP, ключей warpbox в журнал не пишет.
-    // Ключ WARP без ядра (как в ZM): один туннель за вызов, чтобы уложиться в 30 с rpcd.
+    // Ключ WARP: один туннель за вызов, чтобы уложиться в 30 с rpcd.
     // WARP как в ZM: состояние интерфейсов suwarpN, быстро и без сети.
     // Ответ DNS роутера на имя: для проверки подмены у провайдера (127.0.0.1 вместо адреса).
     const resolve=name=>run(['/usr/bin/nslookup',name,'127.0.0.1'],null,4,false,'stdout');
     const warpZmStatus=()=>run([opts?.warpZmWorker ?? '/usr/libexec/steer-ui-warp-zm','status'],null,10,false,'stdout');
-    return {base,cli,target,explain,temp,sha,ctl,owner,subGet,post,warpZmStatus,resolve,trustedBase:()=>trusted(base),
+    // Параллельный TCP-ping / ICMP-ping целей (до 40 шт, пул до 8 потоков).
+    const tcpPing=targets=>{
+        const clean=[];
+        for (let t in (type(targets)=='array' ? slice(targets,0,40) : [])) {
+            if (type(t)!='object' || type(t.id)!='string' || !match(t.id,/^[a-zA-Z0-9_.:-]{1,64}$/)) continue;
+            const proto=index(['tcp','udp','icmp'],t.proto)>=0 ? t.proto : 'tcp';
+            // Ни адрес, ни устройство не начинаются с «-»: иначе ping принял бы их за ключ (адреса приходят из подписок).
+            const host=type(t.host)=='string' && match(t.host,/^[a-zA-Z0-9.:][a-zA-Z0-9.:-]{0,252}$/) ? t.host : '';
+            const port=type(t.port)=='int' && t.port>=1 && t.port<=65535 ? t.port : 443;
+            const dev=type(t.dev)=='string' && match(t.dev,/^[a-zA-Z0-9_.][a-zA-Z0-9_.-]{0,14}$/) ? t.dev : '';
+            if (!host && !dev) continue;
+            push(clean,join('|',[t.id,proto,host,''+port,dev]));
+        }
+        if (!length(clean)) return {};
+        const script=`
+TD=$(mktemp -d /tmp/su-ping.XXXXXX) || exit 1
+trap 'rm -rf "$TD"' EXIT
+one() {
+	IFS='|' read -r id proto host port dev <<EOF
+$1
+EOF
+	rtt=""
+	method="$proto"
+	url_h="$host"
+	case "$url_h" in *:*) url_h="[$url_h]" ;; esac
+	if [ "$proto" = icmp ]; then
+		if [ -n "$dev" ]; then
+			out=$(ping -I "$dev" -c 1 -W 2 1.1.1.1 2>/dev/null || true)
+		else
+			out=$(ping -c 1 -W 2 "$host" 2>/dev/null || true)
+		fi
+		rtt=$(printf '%s\\n' "$out" | sed -n 's/.*time=\\([0-9.]*\\).*/\\1/p' | head -n1 | awk '{ printf "%d", ($1 + 0.5) }')
+		[ "$rtt" = 0 ] && rtt=1
+	else
+		if [ -n "$host" ]; then
+			out=$(${curl} -s -o /dev/null --connect-timeout 2 --max-time 2 -w '%{time_namelookup} %{time_connect}' "http://$url_h:$port/" 2>/dev/null || true)
+			rtt=$(printf '%s\\n' "$out" | awk '$2+0 > 0 { d = ($2 - $1) * 1000; if (d < 1) d = 1; printf "%d", (d + 0.5) }')
+			method="tcp"
+		fi
+		if [ -z "$rtt" ] && [ "$proto" = udp ] && [ -n "$host" ]; then
+			out=$(ping -c 1 -W 2 "$host" 2>/dev/null || true)
+			rtt=$(printf '%s\\n' "$out" | sed -n 's/.*time=\\([0-9.]*\\).*/\\1/p' | head -n1 | awk '{ printf "%d", ($1 + 0.5) }')
+			[ "$rtt" = 0 ] && rtt=1
+			method="icmp"
+		fi
+	fi
+	if [ -n "$rtt" ]; then
+		printf '%s|1|%s|%s\\n' "$id" "$rtt" "$method" > "$TD/$2.res"
+	else
+		printf '%s|0||%s\\n' "$id" "$method" > "$TD/$2.res"
+	fi
+}
+n=0; i=0
+for line in "$@"; do
+	i=$((i + 1))
+	one "$line" "$i" &
+	n=$((n + 1))
+	if [ "$n" -ge 8 ]; then wait; n=0; fi
+done
+wait
+cat "$TD"/*.res 2>/dev/null || true
+`;
+        const r=run(['/bin/sh','-c',script,'steer-ui',...clean],null,12,false,'stdout');
+        const out={};
+        for (let line in split(r.text ?? '','\n')) {
+            const p=split(trim(line),'|');
+            if (length(p)<4 || !p[0]) continue;
+            out[p[0]]={ok:p[1]=='1',rtt_ms:p[1]=='1' ? int(p[2],10) : null,method:p[3] || 'tcp'};
+        }
+        return out;
+    };
+    const trafficFile=opts?.trafficFile ?? '/tmp/steer-ui-traffic.json';
+    return {base,cli,target,explain,temp,sha,ctl,owner,subGet,post,warpZmStatus,resolve,tcpPing,trafficFile,trustedBase:()=>trusted(base),
         offline:()=>{
             // Exit 2 alone can also mean a bad command. Never bootstrap on a timeout,
             // malformed reply, permission error, or merely a failed init status call.

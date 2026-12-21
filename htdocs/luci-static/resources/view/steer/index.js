@@ -11,7 +11,7 @@ var methodArgs = {
 	takeover_scan: [], takeover_apply: ['confirm'], takeover_reset: ['confirm'],
 	zm_migrate_scan: [], zm_migrate_preview: [], zm_migrate_apply: ['plan', 'confirm'], zm_migrate_undo: ['backup', 'confirm'],
 
-	core_status: [], core_install: [], update_status: ['force'], update_run: ['target'], awg_status: [], awg_install: [], state: [], live: [], diag: [], nodes: ['out'], explain: ['target'], dns_log: [], catalog: [],
+	core_status: [], core_install: [], update_status: ['force'], update_run: ['target'], awg_status: [], awg_install: [], state: [], live: [], diag: [], nodes: ['out'], node_ping: ['out'], explain: ['target'], dns_log: [], catalog: [],
 	node_settings: ['out'], plugin_status: [], plugin_update: ['id'], plugin_migrate: [], plugin_install: ['id'], plugin_remove: ['id'], plugin_job: ['job'], apply: ['rev', 'patch', 'files'],
 	zapret2_status: [], zapret2_results: ['key'], zapret2_test: ['mode', 'extra', 'domains', 'custom'], zapret2_stop: [], zapret2_apply: ['key', 'name', 'group'],
 	zapret2_auto: ['time', 'mode', 'youtube', 'nochange', 'run'], zapret2_install: ['update'], zapret2_clear: ['key'], zapret2_game: ['variant', 'fake', 'xtreme'], zapret2_discord: ['on'],
@@ -23,7 +23,7 @@ var methodArgs = {
 };
 
 // Unbatched calls with a long timeout: they download, install or rebuild.
-var longCalls = ['zm_migrate_preview', 'sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install',
+var longCalls = ['zm_migrate_preview', 'sub_refresh', 'core_status', 'core_install', 'update_status', 'awg_status', 'awg_install', 'node_ping',
 	'zapret2_apply', 'zapret2_game', 'zapret2_discord', 'zapret2_service', 'zapret2_latest', 'zapret2_exclude_set', 'zapret2_conf', 'warp_zm', 'apply', 'fetch_lists'];
 
 function loadBundle() {

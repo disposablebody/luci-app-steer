@@ -184,6 +184,7 @@ export function api(p) {
         remote_status:()=>remote_status(p),remote_journal:a=>remote_journal(p,a),remote_set:a=>remote_set(p,a),
         remote_pair:a=>remote_pair(p,a),remote_confirm:a=>remote_confirm(p,a),remote_cancel:a=>remote_cancel(p,a),remote_revoke:a=>remote_revoke(p,a),home_url:()=>home_url(p),push_set:a=>push_set(p,a),
         catalog:()=>catalog(p),apply:a=>apply(p,a),
+        node_ping:a=>reads(p).node_ping(a),
         warp_zm_status:()=>warp_zm_status(p),
         spec_history:()=>history_list(p),spec_history_get:a=>history_get(p,a),
         warp_zm:a=>{

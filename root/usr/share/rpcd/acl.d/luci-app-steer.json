@@ -37,7 +37,8 @@
           "zapret2_latest",
           "zapret2_exclude",
           "remote_status",
-          "remote_journal"
+          "remote_journal",
+          "node_ping"
         ]
       }
     },

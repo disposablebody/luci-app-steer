@@ -36,7 +36,8 @@
           "zapret2_results",
           "zapret2_log",
           "zapret2_latest",
-          "zapret2_exclude"
+          "zapret2_exclude",
+          "node_ping"
         ]
       }
     },

@@ -7,7 +7,7 @@ export const xsKeys = ['conf', 'stream', 'stream_port', 'bootstrap_file', 'trans
 
 export function xsUpgrade(state: State | null) {
   if (!coreAtLeast(state?.core.version, '2.6.0')) return 'Для xsteer 2 обновите Steer до 2.6.0 или новее.'
-  if (!coreAtLeast(state?.plugins.xsteer, '2.6.0')) return 'Установите плагин xsteer 2.6.0 или новее и net1 от 1.12.0.'
+  if (!coreAtLeast(state?.plugins.xsteer, '2.6.0')) return 'Установите плагин xsteer 2.6.0 или новее.'
   return ''
 }
 

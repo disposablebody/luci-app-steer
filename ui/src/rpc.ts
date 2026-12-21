@@ -59,9 +59,24 @@ export interface AwgLive {
 }
 export interface OutStatus { awg?: AwgLive; up?: boolean; failed?: boolean; unavail?: boolean; reason?: string; kind?: string; device?: string; [k: string]: unknown }
 export interface Channel { name: string; out: string; bytes?: number; down_bytes?: number; channels?: string[]; live?: boolean }
+export interface TrafficCounters { d: number; u: number }
+export interface TrafficSnapshot {
+  since: number
+  outputs: Record<string, TrafficCounters>
+  channels: Record<string, TrafficCounters>
+  series: Record<string, [number, number, number][]>
+}
+export interface NodePingResult { ok: boolean; rtt_ms: number | null; method?: string }
+export interface NodePingReply {
+  ok: true
+  out?: string
+  outputs?: Record<string, NodePingResult>
+  results?: ({ index: number; name: string } & NodePingResult)[]
+}
 export interface Live {
   at: number
   status: { outputs?: Record<string, OutStatus>; channels?: Channel[]; features?: string[] } | null
+  traffic?: TrafficSnapshot
   diag: { warn: number; fail: number }
   hosts: { mac: string; ip: string; name: string }[]
   ifaces: { name: string; up: boolean; kind?: string }[]
@@ -134,6 +149,7 @@ export const rpc = {
   live: () => call<Live>('live'),
   diag: () => call<Diag>('diag'),
   explain: (target: string) => call<{ text: string; rule?: string; output?: string; dns?: string }>('explain', { target }),
+  nodePing: (out?: string) => call<NodePingReply>('node_ping', out ? { out } : {}),
   dnsMap: (filters: DnsFilters) => call<DnsMap>('dns_map', { ...filters }),
   dnsLog: () => call<{ upstreams?: DnsUp[]; names?: { name: string; dns?: string; rule?: string; at?: number }[] }>('dns_log'),
   catalog: () => call<Catalog>('catalog'),
@@ -199,7 +215,7 @@ export const rpc = {
   pluginInstall: (id: string) => call<{ job: string }>('plugin_install', { id }),
   pluginRemove: (id: string) => call<{ job?: string }>('plugin_remove', { id }),
   /* Провал задания приходит как {ok:false, state:"failed", code, message, log_tail} — это ответ, а не исключение: журнал нужен человеку. */
-  /* steer 2.5.0: локальное состояние менеджера плагинов, ручной повтор обновления и совместный переход net1. */
+  /* steer 2.5.0: локальное состояние менеджера плагинов, ручной повтор обновления и совместный переход. */
   nodeApply: (rev: string, file: { path: string; rev: string; patch: PatchOp[] }) => call<{ rev: string; warn?: string }>('apply', { rev, patch: [], files: [file] }),
   /* Вкладка Zapret2: тест стратегий и автоподбор (бэкенд steer_ui.zapret2). Долгие задания идут в фоне. */
   z2Status: () => call<Z2Status>('zapret2_status'),

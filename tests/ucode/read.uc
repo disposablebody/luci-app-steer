@@ -13,14 +13,40 @@ p.packages=()=>({installed:true}); assert(m.state().mode=='readonly_splify2'); p
 const l=m.live(); assert(l.ok && l.status.channels[0].bytes==72 && l.diag.warn==1 && l.diag.fail==1 && l.ifaces[0].kind=='wireguard',l);
 assert(length(l.hosts)==2 && l.hosts[0].name=='Pixel-7' && l.hosts[0].ip=='192.0.2.1' && l.hosts[1].ip=='192.0.2.8',l.hosts);
 assert(m.live().ok && fs.readfile(base+'/diags')=='hit\n'); assert(m.diag().ok && fs.readfile(base+'/diags')=='hit\nhit\n');
-// Подмена DNS у провайдера: 127.0.0.1 на известные имена — предупреждение в диагностике, а живое состояние (live) её не зовёт.
-let resolved=0;
-p.resolve=n=>{ resolved++; return {code:0,text:'Server:\t\t127.0.0.1\nAddress:\t127.0.0.1:53\n\nNon-authoritative answer:\nName:\t'+n+'\nAddress: '+(n=='instagram.com' ? '127.0.0.1' : n=='x.com' ? '198.18.0.7' : '157.240.0.35')+'\n'}; };
-let dg=m.diag(), pz=filter(dg.checks,c=>c.id=='dns_poison');
-assert(length(pz)==1 && index(pz[0].what,'instagram.com')>=0 && index(pz[0].what,'x.com')<0 && pz[0].verdict=='warn',dg);
-p.resolve=n=>({code:0,text:'Server: 127.0.0.1\nAddress: 127.0.0.1:53\n\nName: '+n+'\nAddress: 157.240.0.35\n'});
-assert(!length(filter(m.diag().checks,c=>c.id=='dns_poison')));
-resolved=0; p.resolve=n=>{ resolved++; return {code:1}; }; m.live(); assert(resolved==0);
+// Проверка DNS: предупреждение ТОЛЬКО когда (1) по умолчанию незащищённый DNS,
+// (2) домен есть в списке активного правила, (3) нет нормального ответа (127.0.0.1 / 0.0.0.0 / NXDOMAIN).
+// Живое состояние (live) resolve не вызывает.
+{
+    const keep=fs.readfile(spec);
+    save(spec,'{"version":2,"lists":{"one":{"domains":["instagram.com","blocked.example"]}},"rules":[{"name":"r1","to":["one"],"out":"wg0"}]}');
+    let resolved=0;
+    p.resolve=n=>{ resolved++; return {code:0,text:'Server:\t\t127.0.0.1\nAddress:\t127.0.0.1:53\n\nNon-authoritative answer:\nName:\t'+n+'\nAddress: '+(n=='instagram.com' ? '127.0.0.1' : '0.0.0.0')+'\n'}; };
+    let dg=m.diag(), pz=filter(dg.checks,c=>c.id=='dns_poison');
+    assert(length(pz)==1 && index(pz[0].what,'instagram.com')>=0 && index(pz[0].what,'blocked.example')>=0 && pz[0].verdict=='warn',dg);
+    // NXDOMAIN тоже считается отсутствием нормального ответа.
+    p.resolve=n=>({code:1,text:'Server: 127.0.0.1\n** server can\'t find '+n+': NXDOMAIN\n'});
+    pz=filter(m.diag().checks,c=>c.id=='dns_poison');
+    assert(length(pz)==1 && index(pz[0].what,'NXDOMAIN')>=0,pz);
+    // Нормальные ответы / 198.18.x.x — предупреждения нет.
+    p.resolve=n=>({code:0,text:'Server: 127.0.0.1\nAddress: 127.0.0.1:53\n\nName: '+n+'\nAddress: 198.18.0.7\n'});
+    assert(!length(filter(m.diag().checks,c=>c.id=='dns_poison')));
+    // Если по умолчанию включён зашифрованный DNS — предупреждения нет.
+    save(spec,'{"version":2,"dns":{"upstream":"cf","upstreams":{"cf":{"url":"https://1.1.1.1/dns-query"}}},"lists":{"one":{"domains":["instagram.com"]}},"rules":[{"name":"r1","to":["one"],"out":"wg0"}]}');
+    p.resolve=n=>({code:0,text:'Server: 127.0.0.1\nName: '+n+'\nAddress: 127.0.0.1\n'});
+    assert(!length(filter(m.diag().checks,c=>c.id=='dns_poison')));
+    // Если домена нет в списках активных правил — предупреждения нет.
+    save(spec,'{"version":2,"lists":{"one":{"srs":["lists/core/a.srs"]}}}');
+    resolved=0;
+    assert(!length(filter(m.diag().checks,c=>c.id=='dns_poison')) && resolved==0);
+    // live() не вызывает resolve и накапливает трафик в RAM-файле.
+    resolved=0; p.resolve=n=>{ resolved++; return {code:1}; };
+    const lv=m.live(); assert(resolved==0 && type(lv.traffic)=='object' && type(lv.traffic.channels)=='object');
+    // TCP-ping выходов.
+    save(spec,'{"version":2,"outputs":{"wg0":{"kind":"interface","device":"wg0"}}}');
+    p.tcpPing=ts=>({wg0:{ok:true,rtt_ms:21,method:'icmp'}});
+    const pr=m.node_ping({}); assert(pr.ok && pr.outputs.wg0.ok && pr.outputs.wg0.rtt_ms==21,pr);
+    save(spec,keep);
+}
 for (let t in ['example.org','xn--e1afmkfd.xn--p1ai','2001:db8::1','192.0.2.3']) assert(m.explain({target:t}).text=='route '+t,t);
 p.idn=t=>'xn--e1afmkfd.xn--p1ai'; assert(m.explain({target:'пример.рф'}).text=='route xn--e1afmkfd.xn--p1ai');
 for (let t in ['-evil','bad..name','999.0.0.0','bad;sh','ok\n', 'bad::h']) assert(!m.explain({target:t}).ok,t);

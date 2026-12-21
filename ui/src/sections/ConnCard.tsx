@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { arr, bytes, kindLabel, outState, outTitle, plural, str, sumBytes } from '../model'
-import type { Live, Obj } from '../rpc'
+import type { Live, NodePingResult, Obj } from '../rpc'
 import { useStore } from '../store'
 import { useNodes, variantCount, variantsText } from '../nodes'
 import { SvcIco, State } from '../ui/kit'
@@ -17,15 +17,35 @@ export function connIcon(o: Obj): [string, string] {
   return ICON[k === 'tunnel' ? str(o.protocol) : k] ?? ['#475569', k.slice(0, 2).toUpperCase()]
 }
 
-/* История скорости по выходам: копится из опросов live (раз в 3 с), живёт пока открыта страница.
- * Трафик правила, ведущего в группу, ядро считает на группе. Прирост за опрос относим и к группе,
- * и к члену, которого группа выбрала в этот момент (по цепочке: группа → warp → warp.2), чтобы
- * у finka не было «нет трафика», когда через неё идёт всё правило «Финляндия». */
+/* История скорости по выходам: берётся из накопленного роутером live.traffic.series (tmpfs,
+ * живёт до перезагрузки) и дублируется в sessionStorage как запасной кэш, чтобы графики
+ * не начинались с нуля при открытии страницы. */
 type Sample = { at: number; down: number; up: number }
+const SPARK_KEY = 'steer-ui:spark-v1'
 const hist = new Map<string, Sample[]>()
 const acc = new Map<string, { down: number; up: number }>()
 const prevCh = new Map<string, { down: number; up: number }>()
 let lastAt = 0
+let restored = false
+function restoreHist() {
+  if (restored) return
+  restored = true
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(SPARK_KEY) || '{}') as Record<string, Sample[]>
+    if (raw && typeof raw === 'object') {
+      for (const [k, list] of Object.entries(raw)) {
+        if (Array.isArray(list) && list.length) hist.set(k, list.slice(-40))
+      }
+    }
+  } catch { /* приватный режим */ }
+}
+function saveHist() {
+  try {
+    const obj: Record<string, Sample[]> = {}
+    for (const [k, list] of hist.entries()) if (list.length) obj[k] = list.slice(-40)
+    sessionStorage.setItem(SPARK_KEY, JSON.stringify(obj))
+  } catch { /* квота или приватный режим */ }
+}
 export function chain(out: string, live: Live | null): string[] {
   const outs = live?.status?.outputs ?? {}
   const seen: string[] = []
@@ -37,13 +57,31 @@ export function chain(out: string, live: Live | null): string[] {
   }
   return seen
 }
-/** Байты выхода: свои каналы и каналы групп, которые сейчас выбрали этот выход. */
+/** Байты выхода: сперва накопленные роутером до перезагрузки (live.traffic.outputs), иначе live.status. */
 export function viaBytes(name: string, live: Live | null) {
+  const persisted = live?.traffic?.outputs?.[name]
+  if (persisted && typeof persisted.d === 'number' && typeof persisted.u === 'number') {
+    return { down: persisted.d, up: persisted.u }
+  }
   return sumBytes(live, (c) => c.out === name || !!c.out?.startsWith(name + '.') || chain(c.out, live).slice(1).includes(name)) ?? { down: 0, up: 0 }
 }
 function record(live: Live | null, names: string[]) {
+  restoreHist()
   if (!live?.status || live.at === lastAt) return
   lastAt = live.at
+  const serverSeries = live.traffic?.series
+  if (serverSeries && typeof serverSeries === 'object') {
+    for (const [k, rows] of Object.entries(serverSeries)) {
+      if (!Array.isArray(rows) || !rows.length) continue
+      const parsed = rows
+        .filter((x): x is [number, number, number] => Array.isArray(x) && x.length >= 3)
+        .map(([at, down, up]) => ({ at: Number(at), down: Math.max(0, Number(down)), up: Math.max(0, Number(up)) }))
+        .slice(-40)
+      if (parsed.length) hist.set(k, parsed)
+    }
+    saveHist()
+    return
+  }
   for (const c of live.status.channels ?? []) {
     const cur = { down: c.down_bytes ?? 0, up: c.bytes ?? 0 }
     const was = prevCh.get(c.name)
@@ -61,9 +99,19 @@ function record(live: Live | null, names: string[]) {
     if (h.length > 41) h.shift()
     hist.set(n, h)
   }
+  saveHist()
 }
-function rates(name: string) {
+function rates(name: string, live: Live | null) {
+  restoreHist()
+  const serverSeries = live?.traffic?.series?.[name]
+  if (serverSeries && serverSeries.length) {
+    const h = serverSeries.slice(-40)
+    return h.map(([, down, up]) => ({ down: Math.max(0, down), up: Math.max(0, up) }))
+  }
   const h = hist.get(name) ?? []
+  if (!h.length) return []
+  // Если в h уже записаны скорости (а не накопительные суммы), отдаём напрямую.
+  if (h.length > 1 && h[h.length - 1].down < h[0].down) return h.map((p) => ({ down: p.down, up: p.up }))
   const r: { down: number; up: number }[] = []
   for (let i = 1; i < h.length; i++) {
     const dt = Math.max(1, h[i].at - h[i - 1].at)
@@ -73,17 +121,79 @@ function rates(name: string) {
 }
 const rate = (n: number) => (n < 1 ? '0' : bytes(n)) + '/с'
 
-function Spark({ data, tone }: { data: { down: number; up: number }[]; tone: string }) {
-  const W = 200, H = 30, n = 40
-  const pts = [...Array(Math.max(0, n - data.length)).fill({ down: 0, up: 0 }), ...data.slice(-n)]
-  const max = Math.max(1, ...pts.map((p) => p.down), ...pts.map((p) => p.up))
-  const line = (k: 'down' | 'up') => pts.map((p, i) => `${((i / (n - 1)) * W).toFixed(1)},${(H - 2 - (p[k] / max) * (H - 4)).toFixed(1)}`).join(' ')
+/** Монотонный кубический сплайн (Fritsch–Carlson): плавная кривая без «звона» и уходов ниже нуля. */
+export function smoothPath(pts: { x: number; y: number }[], baselineY?: number): string {
+  const n = pts.length
+  if (!n) return ''
+  if (n === 1) return `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`
+  const dx: number[] = []
+  const m: number[] = []
+  for (let i = 0; i < n - 1; i++) {
+    const d = Math.max(1e-3, pts[i + 1].x - pts[i].x)
+    dx.push(d)
+    m.push((pts[i + 1].y - pts[i].y) / d)
+  }
+  const t: number[] = new Array(n).fill(0)
+  t[0] = m[0]
+  t[n - 1] = m[n - 2]
+  for (let i = 1; i < n - 1; i++) {
+    t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2
+  }
+  for (let i = 0; i < n - 1; i++) {
+    if (Math.abs(m[i]) < 1e-6) { t[i] = 0; t[i + 1] = 0; continue }
+    const a = t[i] / m[i], b = t[i + 1] / m[i], s = a * a + b * b
+    if (s > 9) { const k = 3 / Math.sqrt(s); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i] }
+  }
+  let d = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3
+    const c1x = pts[i].x + h
+    const c2x = pts[i + 1].x - h
+    let c1y = pts[i].y + t[i] * h
+    let c2y = pts[i + 1].y - t[i + 1] * h
+    if (baselineY !== undefined) {
+      c1y = Math.min(baselineY, Math.max(1, c1y))
+      c2y = Math.min(baselineY, Math.max(1, c2y))
+    }
+    d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${pts[i + 1].x.toFixed(1)},${pts[i + 1].y.toFixed(1)}`
+  }
+  return d
+}
+
+const peakMap = new Map<string, number>()
+function Spark({ id, data, tone }: { id: string; data: { down: number; up: number }[]; tone: string }) {
+  const W = 200, H = 32, n = 40, base = H - 2
+  const slice = data.slice(-n)
+  const pts = [...Array(Math.max(0, n - slice.length)).fill({ down: 0, up: 0 }), ...slice]
+  const rawMax = Math.max(1, ...pts.map((p) => p.down), ...pts.map((p) => p.up))
+  const prevPeak = peakMap.get(id) ?? rawMax
+  const max = rawMax >= prevPeak ? rawMax : Math.max(rawMax, prevPeak * 0.85)
+  peakMap.set(id, max)
+  const mapPts = (k: 'down' | 'up') => pts.map((p, i) => ({
+    x: (i / (n - 1)) * W,
+    y: base - (Math.max(0, p[k]) / max) * (H - 6),
+  }))
+  const downPts = mapPts('down')
+  const upPts = mapPts('up')
+  const downPath = smoothPath(downPts, base)
+  const upPath = smoothPath(upPts, base)
+  const areaPath = `${downPath} L${W},${base} L0,${base} Z`
+  const last = downPts[downPts.length - 1]
+  const hasNow = (slice[slice.length - 1]?.down ?? 0) >= 1
   const color = tone === 'bad' ? 'var(--an-danger)' : 'var(--an-accent)'
+  const gid = `sr-sp-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
   return (
     <svg class="sr-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
-      <polygon points={`0,${H} ${line('down')} ${W},${H}`} fill={color} opacity=".14" />
-      <polyline points={line('down')} fill="none" stroke={color} stroke-width="1.5" vector-effect="non-scaling-stroke" />
-      <polyline points={line('up')} fill="none" stroke="var(--an-text-muted)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
+      <defs>
+        <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color={color} stop-opacity="0.28" />
+          <stop offset="100%" stop-color={color} stop-opacity="0.01" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill={`url(#${gid})`} />
+      <path d={upPath} fill="none" stroke="var(--an-text-muted)" stroke-width="1" stroke-dasharray="3 3" stroke-linecap="round" stroke-linejoin="round" opacity=".75" vector-effect="non-scaling-stroke" />
+      <path d={downPath} fill="none" stroke={color} stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+      {hasNow && last && <circle cx={last.x.toFixed(1)} cy={last.y.toFixed(1)} r="2.2" fill={color} />}
     </svg>
   )
 }
@@ -162,14 +272,18 @@ export function VariantsBadge({ name, o }: { name: string; o: Obj }) {
   return n === null ? null : <span class="sr-badge sr-variants-badge" title="Узлы подписки — их выбирают в правилах, в «Куда»">{variantsText(n)}</span>
 }
 
-export function ConnCard({ name, o, live, used, names, onOpen }: { name: string; o: Obj; live: Live | null; used: number; names: string[]; onOpen: () => void }) {
+export const rttTone = (rtt: number | null | undefined, ok?: boolean) =>
+  ok === false || rtt == null ? 'bad' : rtt < 100 ? 'ok' : rtt <= 250 ? 'warn' : 'bad'
+
+export function ConnCard({ name, o, live, used, names, ping, onOpen }: { name: string; o: Obj; live: Live | null; used: number; names: string[]; ping?: NodePingResult; onOpen: () => void }) {
   record(live, names)
   const s = outState(name, o, live)
   const b = viaBytes(name, live)
-  const r = rates(name)
+  const r = rates(name, live)
   const now = r[r.length - 1] ?? { down: 0, up: 0 }
   const st = live?.status?.outputs?.[name] ?? {}
-  const rtt = (st.rtt_ms ?? st.latency_ms) as number | undefined
+  const rtt = (ping ? ping.rtt_ms : (st.rtt_ms ?? st.latency_ms)) as number | null | undefined
+  const showGraph = r.some((x) => x.down >= 1 || x.up >= 1) || (b.down + b.up) > 0
   const endpoint = str(st.endpoint as string) || (o.kind === 'xsteer' && str(o.node)) || str(o.device) || (str(o.subscription) ? str(o.subscription).replace(/^sub\//, '').replace(/^az-[a-f0-9]{32}\.sub$/, 'AmneziaVPN') : '')
   const [color, mark] = connIcon(o)
   return (
@@ -188,8 +302,8 @@ export function ConnCard({ name, o, live, used, names, onOpen }: { name: string;
       </div>
       <div class="sr-conn2-facts">{str(o.kind) === 'tunnel' && <VariantsBadge name={name} o={o} />}{facts(name, o, live).map((x) => <span key={x}>{x}</span>)}</div>
       <div class="sr-conn2-traffic">
-        {r.some((x) => x.down >= 1 || x.up >= 1) ? <>
-          <Spark data={r} tone={s.tone} />
+        {showGraph ? <>
+          <Spark id={name} data={r} tone={s.tone} />
           <div class="sr-conn2-rate">
             <span>↓ <b>{rate(now.down)}</b></span>
             <span class="sr-muted">↑ {rate(now.up)}</span>
@@ -197,7 +311,14 @@ export function ConnCard({ name, o, live, used, names, onOpen }: { name: string;
         </> : <span class="sr-conn2-idle">нет трафика</span>}
       </div>
       <div class="sr-tile-foot">
-        <State tone={s.tone} text={rtt ? `${s.text} · ${rtt} мс` : s.text} />
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <State tone={s.tone} text={rtt ? `${s.text} · ${rtt} мс` : s.text} />
+          {ping && (
+            <span class={`sr-rtt ${rttTone(ping.rtt_ms, ping.ok)}`} title={ping.method ? `Проверка: ${ping.method.toUpperCase()}` : undefined}>
+              {ping.ok && ping.rtt_ms != null ? `${ping.rtt_ms} мс` : 'таймаут'}
+            </span>
+          )}
+        </span>
         <span>{bytes(b.down + b.up)} · {used ? `правил: ${used}` : 'не используется'}</span>
       </div>
     </div>

@@ -19,7 +19,7 @@ function upgrade(p,version) {
     if (!since(version,6))
         return fail('upgrade','Для xsteer 2 обновите Steer до 2.6.0 или новее.');
     const list=installed(p) ?? [], plugin=filter(list,v=>v.id=='xsteer')[0];
-    if (!since(plugin?.version,6)) return fail('plugin','Установите xsteer 2.6.0 или новее и net1 от 1.12.0.');
+    if (!since(plugin?.version,6)) return fail('plugin','Установите xsteer 2.6.0 или новее.');
     return null;
 }
 // state is a projection. apply patches the unredacted source and leaves untouched fields intact.

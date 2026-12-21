@@ -17,7 +17,6 @@ const PLUGINS: { id: string; name: string; text: string; color: string; mark: st
   { id: 'hysteria2', name: 'Hysteria2', text: 'Протокол по QUIC', color: '#8b5cf6', mark: 'HY' },
   { id: 'proxy', name: 'Прокси', text: 'Trojan, Shadowsocks, VMess, SOCKS, HTTP', color: '#0ea5e9', mark: 'PX' },
   { id: 'xsteer', name: 'xsteer', text: 'Подключение по приглашению или файлу профиля', color: '#334155', mark: 'XS' },
-  { id: 'net1', name: 'Сетевая библиотека', text: 'net1: общая часть протоколов VLESS, Hysteria2, Прокси, xsteer, WARP', color: '#64748b', mark: 'N1' },
 ]
 const TONE: Record<string, 'bad' | 'warn' | 'ok' | 'idle'> = { fail: 'bad', warn: 'warn', note: 'idle', ok: 'ok' }
 
@@ -228,7 +227,7 @@ function Plugins() {
   }, [job])
   const start = async (id: string, verb: Verb) => {
     if (verb === 'remove' && !(await askConfirm(`Удалить плагин «${id}»?`, { title: 'Удалить плагин?', ok: 'Удалить', danger: true }))) return
-    if (verb === 'migrate' && !(await askConfirm('Обновить библиотеку net1 и все плагины, которые от неё зависят, одним переходом? Подключения на пару секунд перезапустятся', { title: 'Обновить net1 и плагины?', ok: 'Обновить' }))) return
+    if (verb === 'migrate' && !(await askConfirm('Обновить совместимые плагины одним переходом? Подключения на пару секунд перезапустятся', { title: 'Обновить плагины вместе?', ok: 'Обновить' }))) return
     setJob({ id: '', plugin: id, verb, state: 'running' })
     try {
       const r = verb === 'install' ? await rpc.pluginInstall(id) : verb === 'remove' ? await rpc.pluginRemove(id)
@@ -254,7 +253,7 @@ function Plugins() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {busy && <Spin decorative />}
             <span><b>{VERB[job.verb]} {job.plugin === 'all' ? 'плагинов' : job.plugin}</b> — {busy ? 'идёт…' : job.state === 'done' ? `готово${job.updated ? `: ${job.updated}` : ''}` : `ошибка${job.message ? `: ${job.message}` : ''}`}</span>
-            {!busy && job.action === 'plugin_migrate' && w && <Btn sm kind="primary" onClick={() => void start('net1', 'migrate')}>Обновить вместе</Btn>}
+            {!busy && job.action === 'plugin_migrate' && w && <Btn sm kind="primary" onClick={() => void start('all', 'migrate')}>Обновить вместе</Btn>}
             {!busy && <span style={{ marginLeft: 'auto' }}><IconBtn icon="x" label="Скрыть" onClick={() => setJob(null)} /></span>}
           </div>
           {job.log && <pre class="sr-mono sr-joblog">{job.log}</pre>}

@@ -202,7 +202,7 @@ export function syncWarpGroup(d: { outputs?: Record<string, Obj>; rules?: Obj[] 
 export function zmOutputs(d: { outputs?: Record<string, Obj>; rules?: Obj[] }, devices: string[]) {
   syncWarpGroup(d, devices)
 }
-/* Правила с выходов kind: warp (в steer 2.8 их нет) — на группу «WARP»; сами выходы warp убираются. */
+/* Правила с устаревших выходов kind: warp — на группу «WARP»; сами выходы warp убираются. */
 export function zmTakeover(d: { outputs?: Record<string, Obj>; rules?: Obj[] }): number {
   const outs = d.outputs ?? {}
   const warps = Object.entries(outs).filter(([, o]) => str(o.kind) === 'warp').map(([n]) => n)
@@ -689,7 +689,7 @@ export function WarpZm({ onBestEndpoint, onPickEndpoint }: {
           {groupOk && <p class="sr-small sr-muted">Группа «WARP» в подключениях — выберите «WARP» в правилах на вкладке «Правила и VPN» и нажмите «Сохранить и применить».</p>}
           {inGroup && coreWarps.length > 0 && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <Btn disabled={!w} onClick={() => { void askConfirm(`Правила с «${coreWarps.join('», «')}» (${coreRules}) перейдут на «WARP», а прежний WARP ядра (в steer 2.8 его нет) будет убран из подключений. Продолжить?`, { title: 'Перевести правила на WARP?', ok: 'Перевести' }).then((ok) => { if (ok) edit((d) => { zmTakeover(d) }) }) }}>
+              <Btn disabled={!w} onClick={() => { void askConfirm(`Правила с «${coreWarps.join('», «')}» (${coreRules}) перейдут на «WARP», а прежний WARP будет убран из подключений. Продолжить?`, { title: 'Перевести правила на WARP?', ok: 'Перевести' }).then((ok) => { if (ok) edit((d) => { zmTakeover(d) }) }) }}>
                 Перевести правила с WARP ядра
               </Btn>
             </div>

@@ -9,9 +9,9 @@ import { xsKeys, xsUpgrade } from '../xsteer'
 import { NodeSettings, SkippedNodes } from './NodeSettings'
 import { arr, bytes, coreAtLeast, isConnection, isGenerated, kindLabel, outState, outTitle, safeId, str, uniqueKey } from '../model'
 import { hasMethod, rpc, type Obj, type SubInfo, errText } from '../rpc'
-import { forgetNodes } from '../nodes'
+import { flagOf, forgetNodes, splitFlag, useNodes } from '../nodes'
 import { removalNote, removeConnection, rulesUsing } from '../route'
-import { VariantsBadge, viaBytes } from './ConnCard'
+import { rttTone, VariantsBadge, viaBytes } from './ConnCard'
 import { Block, Btn, CheckedText, Field, Group as Labeled, IconBtn, Page, Row, Seg, Spin, State, Switch, askConfirm } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { Num } from '../ui/Num'
@@ -192,10 +192,11 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
                       <div style={{ marginTop: 12 }}><NodeSettings name={name} protocol={str(o.protocol) || 'vless'} pending={!!st.files[str(o.subscription) || `sub/${name}`]} /></div>
                     </details>
                   )}
+                  {hasMethod('node_ping') && !st.files[str(o.subscription) || `sub/${name}`] && <NodePingPanel name={name} />}
                 </>
               )}
               {kind === 'group' && <Group name={name} o={o} others={others.map(([n]) => n)} />}
-              {(kind === 'warp' || kind === 'tgws') && <p class="sr-small sr-sec">Такого подключения в steer 2.8 нет: удалите его{kind === 'warp' ? ' или переведите правила на WARP-туннели (вкладка WARP)' : ''}.</p>}
+              {(kind === 'warp' || kind === 'tgws') && <p class="sr-small sr-sec">Это устаревшее подключение больше не поддерживается: удалите его{kind === 'warp' ? ' или переведите правила на группу WARP (вкладка WARP)' : ''}.</p>}
               {kind === 'xsteer' && <XsFields name={name} o={o} />}
             </div>
           </Block>
@@ -228,6 +229,59 @@ function EditConn({ name, onBack }: { name: string; onBack: () => void }) {
         </div>
       </div>
     </div>
+  )
+}
+
+function NodePingPanel({ name }: { name: string }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [rows, setRows] = useState<{ index: number; name: string; ok: boolean; rtt_ms: number | null; method?: string }[] | null>(null)
+  const list = useNodes(name, !!rows)
+  const run = async () => {
+    setBusy(true); setErr('')
+    try {
+      const r = await rpc.nodePing(name)
+      const sorted = [...(r.results ?? [])].sort((a, b) => {
+        const sa = a.ok && a.rtt_ms != null ? a.rtt_ms : 99999
+        const sb = b.ok && b.rtt_ms != null ? b.rtt_ms : 99999
+        return sa - sb || a.index - b.index
+      })
+      setRows(sorted)
+    } catch (e) { setErr(errText(e)) }
+    setBusy(false)
+  }
+  return (
+    <details class="sr-details">
+      <summary><Icon name="chevron" size={16} />Проверка задержки узлов <span class="sr-muted sr-small">— TCP-ping</span></summary>
+      <div class="sr-form" style={{ marginTop: 10 }}>
+        <div>
+          <Btn sm kind="ghost" disabled={busy} onClick={() => void run()}>
+            {busy ? <Spin size={13} decorative /> : <Icon name="refresh" size={14} />}
+            Проверить TCP-ping
+          </Btn>
+        </div>
+        {err && <p class="sr-small sr-state bad">{err}</p>}
+        {rows && (
+          <div class="sr-list">
+            {rows.map((r) => {
+              const meta = list && list.ok !== false ? list.nodes?.find((n) => n.index === r.index) : undefined
+              const f = splitFlag(r.name || `Узел ${r.index + 1}`, meta?.cc)
+              return (
+                <div class="sr-row" key={r.index} style={{ padding: '6px 0' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    {f.cc && <span class="sr-flag" aria-hidden="true">{flagOf(f.cc)}</span>}
+                    <span class="sr-small" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+                    {meta?.type && <span class="sr-small sr-muted">{meta.type}</span>}
+                  </span>
+                  <span class={`sr-rtt ${rttTone(r.rtt_ms, r.ok)}`}>{r.ok && r.rtt_ms != null ? `${r.rtt_ms} мс` : 'таймаут'}</span>
+                </div>
+              )
+            })}
+            {!rows.length && <p class="sr-small sr-muted">Нет узлов для проверки.</p>}
+          </div>
+        )}
+      </div>
+    </details>
   )
 }
 

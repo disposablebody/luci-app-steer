@@ -1,5 +1,11 @@
 #!/bin/sh /etc/rc.common
 START=99
-start() {
-    /usr/libexec/steer-ui-fw-sync || logger -t steer-ui 'Не удалось синхронизировать зону при запуске'
+USE_PROCD=1
+
+start_service() {
+	/usr/libexec/steer-ui-fw-sync || logger -t steer-ui 'Не удалось синхронизировать зону при запуске'
+	procd_open_instance "traffic"
+	procd_set_param command /usr/bin/ucode -e "import {sample_loop} from 'steer_ui.read'; sample_loop();"
+	procd_set_param respawn 3600 10 0
+	procd_close_instance
 }
