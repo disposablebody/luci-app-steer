@@ -53,6 +53,12 @@ assert(m.live().ok && fs.readfile(base+'/diags')=='hit\n'); assert(m.diag().ok &
         // Свежий файл сборщика live только читает: счётчики не трогает.
         const r3=traffic_read(tp,stat(99000));
         assert(r3.series.nl[0][1]==1000 && sprintf('%J',r3)==sprintf('%J',traffic_read(tp,stat(5))),r3);
+        // Группа переключилась: новый выход получает только прирост. Два правила в один выход складываются.
+        fs.unlink(tf);
+        const grp=(sel,n)=>({outputs:{g:{group:{selected:sel}},a:{},b:{}},channels:[{name:'c',out:'g',down_bytes:n,bytes:0},{name:'k',out:'a',down_bytes:7,bytes:0}]});
+        const g1=traffic_record(tp,grp('a',100)); assert(g1.outputs.a.d==107 && g1.outputs.g.d==100,g1.outputs);
+        save(tf,sprintf('%J',{...json(fs.readfile(tf)),at:now-5,mark:now-5}));
+        const g2=traffic_record(tp,grp('b',101)); assert(g2.outputs.a.d==107 && g2.outputs.b.d==1 && g2.outputs.g.d==101,g2.outputs);
         fs.unlink(tf);
     }
     // TCP-ping выходов.

@@ -229,8 +229,10 @@ export function traffic_record(p,status) {
         for (let o in traffic_chain(c.out,outs)) if (index(hit,o)<0) push(hit,o);
         for (let o in keys(outs)) if (type(c.out)=='string' && index(c.out,o+'.')===0 && index(hit,o)<0) push(hit,o);
         for (let o in hit) {
-            if (type(st.tot_out[o])!='object') st.tot_out[o]={d:cur_d,u:cur_u};
-            else if (type(prev)=='object') st.tot_out[o]={d:int(st.tot_out[o].d ?? 0)+dd,u:int(st.tot_out[o].u ?? 0)+du};
+            // Счётчик канала целиком — только при первой встрече с каналом: выход, на который группа переключилась
+            // позже, получает лишь прирост, а не всё, что прошло через прежний.
+            const known=type(prev)=='object', t=st.tot_out[o];
+            st.tot_out[o]={d:int(t?.d ?? 0)+(known ? dd : cur_d),u:int(t?.u ?? 0)+(known ? du : cur_u)};
             out_dd[o]=(out_dd[o] ?? 0)+dd;
             out_du[o]=(out_du[o] ?? 0)+du;
         }

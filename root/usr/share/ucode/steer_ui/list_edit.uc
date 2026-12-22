@@ -56,7 +56,12 @@ export function parse_overlay(p,text) {
     }
     for (let k in ['add','remove']) {
         if (type(v[k] ?? [])!='array' || length(v[k] ?? [])>MAX) return null;
-        for (let s in (v[k] ?? [])) { const x=entry(s); if (!x) return null; push(out[k],x); }
+        for (let s in (v[k] ?? [])) {
+            // Убранное — строка исходника как есть: регистр и чужой формат (full:…) менять нельзя, иначе она не найдётся.
+            const x=k=='remove' ? raw(s) : entry(s);
+            if (!x) return null;
+            push(out[k],x);
+        }
     }
     return out;
 };

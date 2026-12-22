@@ -1,6 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 import {methods as m,p,base,save,spec,manifest} from './fixture.uc';
+import {parse_overlay,materialize} from 'steer_ui.list_edit';
 // srs-read в фикстуре — подменяемый текст; остальные команды идут как есть.
 let srs='a.example\nb.example\n192.0.2.0/24\n';
 const run=p.command;
@@ -33,6 +34,14 @@ r=m.apply({rev:p.rev(),patch:[],files:[{path:'lists/ui-edit/yt.json',text:sprint
 assert(r.code=='file',r);
 r=m.apply({rev:p.rev(),patch:[],files:[{path:'lists/ui-edit/yt.json',text:'{"base":{"srs":["/etc/passwd"]}}'}]});
 assert(r.code=='file' && index(r.detail,'повреждены')>=0,r);
+
+// Убирается строка исходника как есть: регистр, IPv6 и чужой формат не мешают.
+save(base+'/lists/raw.lst','Example.COM\nfull:exact.net\n2001:DB8::/32\nplain.org\n');
+{
+    const o=parse_overlay(p,sprintf('%J',{base:{domains_file:['lists/raw.lst']},add:[],remove:['Example.COM','full:exact.net','2001:DB8::/32']}));
+    const b=materialize(p,o,rel=>p.target(rel),5);
+    assert(b.domains=='plain.org\n' && b.prefixes=='192.0.2.255/32\n',b);
+}
 
 // Обновление каталога: исходник новый, добавленное и удалённое сохраняются; пустая часть — заглушка.
 save(base+'/manifest',sprintf('%J',manifest));
