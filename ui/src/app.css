@@ -1045,3 +1045,10 @@ button.sr-svc:disabled { cursor: not-allowed; }
   .sr, .sr *, .sr *::before, .sr *::after { animation: none !important; transition: none !important; }
   .sr .sr-spin { animation: sr-spin 1.8s linear infinite !important; }
 }
+
+/* Состав списка в окне правки */
+.sr-list-entries { max-height: 42vh; overflow: auto; border: 1px solid var(--an-glass-border); border-radius: 10px; }
+.sr-list-entry { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 2px 6px 2px 12px; font-size: 13px; }
+.sr-list-entry + .sr-list-entry { border-top: 1px solid var(--an-glass-border); }
+.sr-list-entry > .sr-mono { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-list-entry.add { color: var(--an-success); }

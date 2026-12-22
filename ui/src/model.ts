@@ -180,6 +180,15 @@ export function catalogServices(cat: Catalog | null): Svc[] {
 /** Путь файла списка в спеке относительно /etc/steer. */
 const listFiles = (l: Obj) => [...arr(l.srs), ...arr(l.domains_file), ...arr(l.prefixes_file)].map((p) => p.replace(/^\/etc\/steer\//, ''))
 
+/** Правленый список: исходник не трогается, спека ссылается на собранные панелью файлы (steer_ui.list_edit). */
+export const editPaths = (name: string) => ({ json: `lists/ui-edit/${name}.json`, domains: `lists/ui-edit/${name}.lst`, prefixes: `lists/ui-edit/${name}.ip.lst` })
+export const isEdited = (name: string, l: Obj | undefined) => !!l && listFiles(l).some((f) => f === editPaths(name).domains || f === editPaths(name).prefixes)
+const CONTENT = ['srs', 'domains_file', 'prefixes_file', 'domains', 'prefixes']
+/** Чем список наполнен (файлы и строки) и чем сужен (протокол, порты, all) — правка меняет только первое. */
+export const listContent = (l: Obj): Obj => Object.fromEntries(Object.entries(l).filter(([k]) => CONTENT.includes(k)))
+export const listNarrow = (l: Obj): Obj => Object.fromEntries(Object.entries(l).filter(([k]) => !CONTENT.includes(k)))
+export const hasContent = (l: Obj | undefined) => !!l && Object.keys(listContent(l)).length > 0
+
 /** Какой сервис каталога стоит за списком спеки: по файлу (lists/<file>), иначе по имени. */
 export function serviceOfList(name: string, list: Obj | undefined, svcs: Svc[]): Svc | undefined {
   if (list) {
@@ -189,7 +198,8 @@ export function serviceOfList(name: string, list: Obj | undefined, svcs: Svc[]):
     if (hit) return hit
   }
   const plain = name.replace(/^(ui_cat_|cat_|svc_)/, '').toLowerCase()
-  return svcs.find((s) => s.id.split(':').pop()?.toLowerCase() === plain)
+  // Правленый список каталога ссылается на собранные файлы, а не на файл каталога: узнаём по имени.
+  return svcs.find((s) => s.id.split(':').pop()?.toLowerCase() === plain || listNameFor(s) === name)
 }
 
 /** Подпись своего списка — из содержимого: у ядра нет ключа для названия (неизвестный ключ — отказ). */

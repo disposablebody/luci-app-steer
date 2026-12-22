@@ -3,7 +3,7 @@
 Объект ubus `steer-ui` (rpcd, ucode). Все ответы — объект с `ok: true|false`. При отказе:
 `{ ok: false, code: "<машинный код>", message: "<по-русски, для человека>", detail?: "<текст ядра>" }`.
 Никаких произвольных путей и shell-команд из параметров. ACL: `luci-app-steer` read — все методы
-чтения; write — `apply`, `awg_install`, `plugin_install`, `plugin_remove`, `plugin_update`, `plugin_migrate`, `fetch_lists`, `sub_set`, `sub_refresh`, `engine`, `select`, `xsteer_import`, `xsteer_enroll`, `xsteer_cleanup`, `xsteer_sub_import`, `xsteer_sub_reenroll`, `xsteer_select`, `xsteer_probe`, `xsteer_rebuild`, `amnezia_preview`, `amnezia_import`, `amnezia_cleanup`.
+чтения; write — `apply`, `awg_install`, `plugin_install`, `plugin_remove`, `plugin_update`, `plugin_migrate`, `fetch_lists`, `lists_source`, `sub_set`, `sub_refresh`, `engine`, `select`, `xsteer_import`, `xsteer_enroll`, `xsteer_cleanup`, `xsteer_sub_import`, `xsteer_sub_reenroll`, `xsteer_select`, `xsteer_probe`, `xsteer_rebuild`, `amnezia_preview`, `amnezia_import`, `amnezia_cleanup`.
 
 Модель: панель держит **исходное дерево спеки** (то, что лежит в `/etc/steer/spec.yaml`, через
 `steer spec source --json`) и правит его точечно. Неизвестные ключи никогда не теряются: бэкенд
@@ -390,12 +390,13 @@ UI запрашивает по 32 записи только по действи�
 
 ### `catalog` → каталог списков splify2-lists
 ```jsonc
-{ "ok": true, "version": "2026-12-03_02-07", "base_url": "…",
+{ "ok": true, "version": "2026-12-03_02-07", "base_url": "…", "source": "https://…/lists.json", "default_source": "https://…/lists.json",
   "entries": [ { "id":"itdoginfo:youtube", "name":"YouTube", "category":"video", "file":"itdoginfo/youtube.srs",
                  "format":"srs"|"domains"|"prefixes", "url":"https://…", "present": true, "count": 412 } ] }
 ```
-Источник — `lists.json` релиза splify2/splify2-lists (кэш на роутере `/etc/steer/lists/lists.json`, обновляется
-`fetch_lists`). `present` — файл лежит в `/etc/steer/lists/<file>`. Категория — поле каталога или
+Источник — `lists.json` релиза splify2/splify2-lists или свой манифест того же формата (`lists_source`; кэш на
+роутере `/etc/steer/lists/lists.json`, обновляется `fetch_lists`). `source` — откуда сейчас скачивается манифест,
+`default_source` — исходный адрес. `present` — файл лежит в `/etc/steer/lists/<file>`. Категория — поле каталога или
 сопоставление бэкенда (video, social, messengers, ai, games, cloud, other).
 
 ### `plugin_job` `{ job }` — состояние задания (read)
@@ -480,6 +481,22 @@ files: [                                  // необязательно; пут�
 сам менеджер. Настройки плагина не удаляются (`--force` и `--purge` не применяются).
 
 ### `fetch_lists` → обновить `lists.json` и уже используемые файлы каталога; `{ ok, updated, failed[] }`.
+Исходники правленых списков тоже обновляются, а сами списки пересобираются с теми же правками; имя списка,
+который не пересобрался, попадает в `failed`.
+### `lists_source` `{ url?: "https://…", reset?: true }` → `{ ok, source, default_source }` (write).
+Свой манифест каталога хранится в `/etc/steer/ui-lists-source.json`; `reset` или исходный адрес возвращают
+splify2-lists. Без параметров — только читает. Каталог по новому адресу скачивает следующий `fetch_lists`.
+### `list_view` `{ name, list, q?, limit? }` → состав списка (read).
+`list` — объект списка из черновика спеки. Читаются только файлы под `/etc/steer/lists` (`.srs` — через
+`steer srs-read`). Ответ: `{ ok, base, edit, missing[], total:{domains,prefixes}, found, truncated, domains[], prefixes[] }`,
+не больше 5000 строк; `q` ищет подстроку. Если список уже собран из правок, `base` — его исходник, а
+`edit` — `{ base, add[], remove[] }`.
+
+**Правка списка.** Исходник (каталог, ссылка, свой файл) не меняется. Панель кладёт правки в
+`lists/ui-edit/<имя>.json` (`{ base, add, remove }`) обычным вложением `apply`, а спека ссылается на
+`lists/ui-edit/<имя>.lst` и `<имя>.ip.lst`: их собирает бэкенд при применении и после каждого `fetch_lists`
+(исходник − `remove` + `add`). Сами эти файлы прислать нельзя. Если часть опустела, в файле остаётся заглушка,
+которая ничего не совпадает (`empty.steer-ui.invalid`, `192.0.2.255/32`): пустой файл ядро не примет.
 ### `engine` `{ action: "start"|"stop"|"restart" }` → `/etc/init.d/steer …`; `{ ok, running }`.
 
 ### `awg_status {}` (read) и `awg_install {}` (write)

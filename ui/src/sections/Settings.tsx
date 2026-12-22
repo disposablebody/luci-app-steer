@@ -1,8 +1,9 @@
 import { ResetClean, Takeover } from './Takeover'
 import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../icons'
-import { canWrite, edit, load, setFlash, useStore } from '../store'
-import { coreAtLeast, plural, str } from '../model'
+import { canWrite, edit, load, reloadCatalog, setFlash, useStore } from '../store'
+import { catalogServices, coreAtLeast, editPaths, hasContent, isEdited, listLabel, plural, str } from '../model'
+import { ListEditor } from './ListEditor'
 import { hasMethod, rpc, RpcError, type Check, type Diag, type PluginRow, type PluginStatus, errText } from '../rpc'
 import { Block, Btn, IconBtn, Modal, Page, Spin, State, SvcIco, askConfirm } from '../ui/kit'
 import type { Spec } from '../rpc'
@@ -163,19 +164,23 @@ function Engine() {
   )
 }
 
-/* ── Списки сайтов (каталог splify2-lists) ───────────────────────────────── */
+/* ── Списки сайтов: каталог (источник меняется), состав и правка списков настройки ─────────── */
 function Lists() {
   const st = useStore()
   const w = canWrite()
   const cat = st.catalog
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<{ updated: number; failed: string[] } | { error: string } | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
   const present = cat?.entries.filter((e) => e.present).length ?? 0
   const used = new Set(Object.values(st.draft?.lists ?? {}).flatMap((l) => Object.values(l).flat().map(String)))
   const inUse = cat?.entries.filter((e) => used.has('lists/' + e.file)).length ?? 0
+  const svcs = catalogServices(cat)
+  const mine = Object.entries(st.draft?.lists ?? {}).filter(([, l]) => hasContent(l))
   const fetchAll = async () => {
     setBusy(true); setRes(null)
     try { setRes(await rpc.fetchLists()); await load(true) } catch (e) { setRes({ error: errText(e) }) }
+    await reloadCatalog()
     setBusy(false)
   }
   const ver = cat?.version?.replace(/^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})$/, '$3.$2.$1 $4:$5')
@@ -189,7 +194,61 @@ function Lists() {
       {res && ('error' in res
         ? <div class="sr-callout bad" style={{ marginTop: 8 }}>{res.error}</div>
         : <p class="sr-small sr-sec" style={{ marginTop: 8 }}>Обновлено: {res.updated}{res.failed.length ? ` · не скачались: ${res.failed.join(', ')}` : ''}</p>)}
+      {hasMethod('lists_source') && <ListsSource busy={busy} onSaved={() => void fetchAll()} />}
+      {mine.length > 0 && hasMethod('list_view') && <details class="sr-details" style={{ marginTop: 10 }}>
+        <summary><Icon name="chevron" size={16} />Списки в настройке <span class="sr-muted sr-small">— {mine.length}, состав и правка</span></summary>
+        <div class="sr-list" style={{ marginTop: 6 }}>
+          {mine.map(([name, l]) => {
+            const lb = listLabel(name, st.draft, svcs)
+            return (
+              <div class="sr-row" key={name}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}><SvcIco sm color={lb.color} mark={lb.mark} />
+                  <span class="sr-row-label" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{lb.label}{isEdited(name, l) || st.files[editPaths(name).json] ? <small>с правками</small> : null}</span></div>
+                <Btn sm kind="ghost" onClick={() => setOpen(name)}>{w ? 'Открыть' : 'Смотреть'}</Btn>
+              </div>
+            )
+          })}
+        </div>
+      </details>}
+      {open && <ListEditor name={open} onClose={() => setOpen(null)} />}
     </Block>
+  )
+}
+
+/** Откуда панель берёт каталог: манифест lists.json формата splify2-lists. */
+function ListsSource({ busy, onSaved }: { busy: boolean; onSaved: () => void }) {
+  const st = useStore()
+  const w = canWrite()
+  const [cur, setCur] = useState<{ source: string; default_source: string } | null>(null)
+  const [url, setUrl] = useState('')
+  const [err, setErr] = useState('')
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    const c = st.catalog
+    if (c?.source && c.default_source) { setCur({ source: c.source, default_source: c.default_source }); setUrl(c.source) }
+    else if (w) rpc.listsSource({}).then((r) => { setCur(r); setUrl(r.source) }, () => {})
+  }, [st.catalog?.source])
+  if (!cur) return null
+  const save = async (a: { url: string } | { reset: true }) => {
+    setSaving(true); setErr('')
+    try { const r = await rpc.listsSource(a); setCur(r); setUrl(r.source); onSaved() } catch (e) { setErr(errText(e)) }
+    setSaving(false)
+  }
+  const own = cur.source !== cur.default_source
+  const valid = /^https:\/\/\S+$/.test(url.trim())
+  return (
+    <details class="sr-details" style={{ marginTop: 10 }} open={own}>
+      <summary><Icon name="chevron" size={16} />Источник каталога <span class="sr-muted sr-small">— {own ? 'свой' : 'splify2-lists'}</span></summary>
+      <div class="sr-form" style={{ marginTop: 10 }}>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input aria-label="Ссылка на манифест каталога" class="sr-mono" disabled={!w} value={url} placeholder={cur.default_source} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
+          {w && <Btn sm kind="primary" disabled={saving || busy || !valid || url.trim() === cur.source} onClick={() => void save({ url: url.trim() })}>Сохранить</Btn>}
+        </div>
+        <span class="sr-small sr-muted">Ссылка https:// на lists.json в формате splify2-lists (поля version, base_url, domain_lists, categories). После сохранения каталог скачается заново; правки списков сохранятся.</span>
+        {err && <p role="alert" class="sr-small sr-callout bad">{err}</p>}
+        {w && own && <div><Btn sm kind="ghost" disabled={saving || busy} onClick={() => void save({ reset: true })}>Вернуть splify2-lists</Btn></div>}
+      </div>
+    </details>
   )
 }
 

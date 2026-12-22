@@ -133,6 +133,8 @@ const live = () => {
     diag: { warn: 0, fail: 1 }, hosts, ifaces: [{ name: 'suwarp1', up: true, kind: 'wireguard' }, { name: 'suwarp2', up: true, kind: 'wireguard' }, { name: 'wg0', up: true, kind: 'wireguard' }, { name: 'eth1', up: true }, { name: 'br-lan', up: true }],
   }
 }
+const LISTS_DEFAULT = 'https://github.com/splify2/splify2-lists/releases/latest/download/lists.json'
+let listsSource = LISTS_DEFAULT
 const catalog = { ok: true, ...(catalogJson as { version: string; entries: { file: string }[] }), entries: (catalogJson as { entries: { file: string }[] }).entries.map((e, i) => ({ ...e, present: i % 3 !== 0 })) }
 
 function applyPatch(root: Json, ops: PatchOp[]) {
@@ -423,7 +425,7 @@ export const bridge: Bridge = {
     plugins: { ...plugins },
     plugins_available: ['vless', 'awg', 'hysteria2', 'proxy', 'xsteer'].map((id) => ({ id, version: '2.3.0', source: 'seed', needs_network: id === 'awg', installed: id in plugins })), kinds: ['direct', 'block', 'interface', 'awg', 'group', 'tunnel', 'xsteer'] }),
   live: async () => fresh && firstApply ? {ok:false, code:'status', message:'Служба steer не запущена.'} : live(),
-  catalog: async () => catalog,
+  catalog: async () => ({ ...catalog, source: listsSource, default_source: LISTS_DEFAULT }),
   diag: async () => ({ ok: true, warn: 1, fail: 1, checks: [
     { id: 'output', verdict: 'fail', what: 'выход home: awg0 не отвечает, трафик канала остановлен', why: 'выход вернётся сам, как только устройство ответит; проверьте туннель и его сервер' },
     { id: 'doh', verdict: 'note', what: 'клиент может обходить DNS роутера', why: 'браузер с DNS-over-HTTPS резолвит сам: выключите DoH в браузере или пользуйтесь адресными списками' },
@@ -498,6 +500,18 @@ export const bridge: Bridge = {
     return { ok: true, rev: `sha256:${rev}` }
   },
   fetch_lists: async () => { await wait(800); return { ok: true, updated: 3, failed: [] } },
+  lists_source: async (a?: { url?: string; reset?: boolean }) => {
+    if (a?.reset) listsSource = LISTS_DEFAULT
+    else if (a?.url) { if (!/^https:\/\//.test(a.url)) return { ok: false, code: 'invalid_args', message: 'Нужна ссылка https://' }; listsSource = a.url }
+    return { ok: true, source: listsSource, default_source: LISTS_DEFAULT }
+  },
+  list_view: async (a?: { name?: string; list?: Record<string, unknown>; q?: string }) => {
+    await wait(300)
+    const name = a?.name ?? 'x', q = (a?.q ?? '').toLowerCase()
+    const domains = Array.from({ length: 40 }, (_, i) => `${name.replace(/^[a-z]+_/, '')}${i ? i : ''}.example.com`).filter((d) => !q || d.includes(q))
+    const prefixes = ['203.0.113.0/24', '198.51.100.0/24'].filter((d) => !q || d.includes(q))
+    return { ok: true, base: a?.list ?? {}, edit: null, missing: [], total: { domains: 40, prefixes: 2 }, found: domains.length + prefixes.length, truncated: false, domains, prefixes }
+  },
   engine: async () => ({ ok: true, running: true }),
   zm_migrate_scan: async () => ({ ok: true, source: 'zm', detected: true, spec_version: 2, zm_version: '26.12.6', core_version: '2.4.8', blocked: null, undo: null,
     outputs: [{ id: 'zm_warp', kind: 'interface', device: 'zmwarp', warp: true, protocol: null, subscription: null, members: 0, on_fail: 'direct' },

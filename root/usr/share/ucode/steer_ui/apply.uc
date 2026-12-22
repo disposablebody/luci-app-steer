@@ -11,6 +11,7 @@ import {active_job} from 'steer_ui.plugin_jobs';
 import {force as force_xdns,sync as sync_xdns} from 'steer_ui.xdns';
 import {absent,emptySpec,bootstrap_mode,coexist,idle_daemon,mode,source,untrusted} from 'steer_ui.read';
 import {history_push} from 'steer_ui.history';
+import {EDIT_DIR,edit_paths,parse_overlay,materialize,why as edit_why} from 'steer_ui.list_edit';
 
 // Preserve original numeric tokens, including uint64/decimals outside VM precision.
 const token = /"([^"\\]|\\.)*"|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/g;
@@ -194,7 +195,7 @@ export function apply(p,a,prepare) {
         let dirty=false;
         for (let path in keys(db)) if (!(path in refs)) { delete db[path]; dirty=true; }
         if (!boot && !length(a.patch) && !length(files) && !dirty && !xdns.changed) { sync_xdns(p,xdns.plan); return {ok:true,rev}; }
-        const tx=transaction(p), paths={}, seen={}, patched=[], deadline=time()+20, marker=p.base+'/.steer-ui-pending';
+        const tx=transaction(p), paths={}, seen={}, patched=[], edits=[], deadline=time()+20, marker=p.base+'/.steer-ui-pending';
         let marked=false, uncertain=false, result,rejected;
         try {
             for (let f in files) {
@@ -219,6 +220,8 @@ export function apply(p,a,prepare) {
                     push(patched,{dst:r.dst,rev:f.rev});
                 } else if ('text' in f) {
                     if (!put(r.tmp,f.text)) die('io');
+                    const m=match(f.path,regexp('^'+EDIT_DIR+'([A-Za-z0-9_][A-Za-z0-9_.-]*)\\.json$'));
+                    if (m) push(edits,{name:m[1],text:f.text});
                     if (prepare && f.rev) push(patched,{dst:r.dst,rev:f.rev});
                     if (f.path in db) { delete db[f.path]; dirty=true; }
                 } else if (index(f.path,'sub/')===0) {
@@ -231,6 +234,19 @@ export function apply(p,a,prepare) {
                 // GitHub и работает без него. Свежие версии потом приносит обновление каталога.
                 else if (!(index(f.path,'lists/')===0 && p.seedList?.(f.path,r.tmp)) && !p.download(f.url,r.tmp,deadline-time())) die('download');
                 paths[f.path]=paths['./'+f.path]=paths[r.dst]=r.tmp;
+            }
+            // Правленый список собирается здесь, из исходника на роутере или скачанного этим же применением.
+            for (let e in edits) {
+                const ov=parse_overlay(p,e.text), out=edit_paths(e.name);
+                if (!ov) { p.why=sprintf('Правки списка %s повреждены — отмените изменения и повторите.',e.name); die('file'); }
+                const built=materialize(p,ov,rel=>paths[rel] ?? p.target(rel),max(1,min(10,deadline-time())));
+                if (built.error) { p.why=sprintf('Список %s: %s',e.name,edit_why(built)); die('file'); }
+                for (let part in [[out.domains,built.domains],[out.prefixes,built.prefixes]]) {
+                    if (part[0] in seen) { p.why=sprintf('Файл %s собирает панель, его нельзя прислать.',part[0]); die('file'); }
+                    const r=tx.stage(part[0]);
+                    if (!put(r.tmp,part[1])) die('io');
+                    paths[part[0]]=paths['./'+part[0]]=paths[r.dst]=r.tmp;
+                }
             }
             if (dirty) {
                 const metadata=stage_store(tx,db);

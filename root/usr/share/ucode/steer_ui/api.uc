@@ -5,7 +5,8 @@ import {fail,decode,local_text,core_version,since} from 'steer_ui.platform';
 import {apply,locked,error} from 'steer_ui.apply';
 import {put} from 'steer_ui.files';
 import {subs,sub_set,refresh} from 'steer_ui.subs';
-import {catalog,fetch_lists} from 'steer_ui.catalog';
+import {catalog,fetch_lists,set_lists_source} from 'steer_ui.catalog';
+import {list_view} from 'steer_ui.list_edit';
 import {start_job,plugin_job,manage_plugins,start_warp_zm_job,active_job} from 'steer_ui.plugin_jobs';
 import {plugin_status} from 'steer_ui.plugin_catalog';
 import {node_settings} from 'steer_ui.node_settings';
@@ -241,6 +242,7 @@ export function api(p) {
         subs:()=>{ const s=source(p); return s.spec ? subs(p,s.spec) : fail('no_source',s.spec_error); },
         sub_set:a=>write(spec=>sub_set(p,spec,a)), sub_refresh:a=>write((spec,rev)=>refresh(p,spec,a ?? {},rev)),
         fetch_lists:()=>write(spec=>fetch_lists(p,spec)),
+        lists_source:a=>write(()=>set_lists_source(p,a ?? {})),list_view:a=>list_view(p,a ?? {}),
         // Служба управляется и на чистом роутере до первой спеки: демон без спеки ничего не меняет,
         // а первая запись теперь работает и при запущенной службе.
         engine:a=>index(['start','stop','restart'],a.action)<0 ? bad() : profile_write(()=>{

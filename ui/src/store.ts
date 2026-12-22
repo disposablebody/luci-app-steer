@@ -139,7 +139,10 @@ export async function load(keepDraft = false) {
   } catch (e) {
     set({ loading: false, loadError: errText(e) })
   }
-  if (!s.catalog) rpc.catalog().then((c) => set({ catalog: c, catalogError: null })).catch((e) => set({ catalogError: errText(e) }))
+  if (!s.catalog) void reloadCatalog()
+}
+export function reloadCatalog() {
+  return rpc.catalog().then((c) => set({ catalog: c, catalogError: null })).catch((e) => set({ catalogError: errText(e) }))
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined

@@ -2,7 +2,7 @@ import { Fragment, type ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from '../icons'
 import { addFile, canWrite, edit, getStore, useStore } from '../store'
-import { CATEGORIES, countryName, arr, narrowOf, catalogServices, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
+import { CATEGORIES, countryName, arr, narrowOf, catalogServices, hasContent, clientLabel, isConnection, isGenerated, kindLabel, listLabel, listNameFor, listObjFor, outState, outTitle, ruleOn, safeId, serviceOfList, str, uniqueKey, type Svc } from '../model'
 import { hasMethod, rpc, RpcError, type NodePingResult, type Obj, type Spec, type XsNode, errText } from '../rpc'
 import { connections, ensureLoc, fitsLatency, isLocation, locBase, locName, matchesWords, routeOf, setRoute, type Mode, type Route } from '../route'
 import { flagOf, splitFlag, useNodes, variantCount, variantsText } from '../nodes'
@@ -13,6 +13,7 @@ import { Countries } from '../ui/Countries'
 import { Block, Btn, Dot, Field, Group, ListText, Modal, Seg, Spin, State, SvcIco, Switch } from '../ui/kit'
 import { Select } from '../ui/Select'
 import { allowedSvc, useSubServices } from '../xsServices'
+import { ListEditor } from './ListEditor'
 
 export default function RuleEditor({ index, onBack, onIndex }: { index: number | 'new'; onBack: () => void; onIndex: (i: number) => void }) {
   const st = useStore()
@@ -617,7 +618,7 @@ function What({ rule, index }: { rule: Obj; index: number }) {
   const [q, setQ] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [find, setFind] = useState(false)
-  const [info, setInfo] = useState<Svc | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setFind(true) } }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
@@ -680,7 +681,7 @@ function What({ rule, index }: { rule: Obj; index: number }) {
               const blocked = !!ok && !(svc && ok(svc))
               return <span class={'sr-chip' + (blocked ? ' sr-chip-bad' : '')} key={t} title={blocked ? 'Подписка не пропускает этот адрес' : undefined}>
                 <SvcIco sm color={l.color} mark={l.mark} />
-                {svc ? <button type="button" class="sr-chip-label" title={`Состав списка «${l.label}»`} onClick={() => setInfo(svc)}>{l.label}</button> : <span class="sr-chip-text" title={l.label}>{l.label}</span>}
+                {hasContent(spec.lists?.[t]) ? <button type="button" class="sr-chip-label" title={`Состав списка «${l.label}»`} onClick={() => setOpen(t)}>{l.label}</button> : <span class="sr-chip-text" title={l.label}>{l.label}</span>}
                 {blocked && <span class="sr-small"> · нода не пропустит</span>}
                 {w && <button type="button" aria-label={`Убрать ${l.label}`} onClick={() => remove(t)}><Icon name="x" size={12} /></button>}
               </span>
@@ -691,7 +692,7 @@ function What({ rule, index }: { rule: Obj; index: number }) {
             <div style={{ marginBottom: 8 }}>Эти списки есть на роутере, но не входят ни в одно правило, поэтому не работают:</div>
             <div class="sr-chips">{orphans.map((t) => {
               const l = listLabel(t, spec, catalog)
-              return <span class="sr-chip" key={t}><SvcIco sm color={l.color} mark={l.mark} /><span class="sr-chip-text" title={l.label}>{l.label}</span>
+              return <span class="sr-chip" key={t}><SvcIco sm color={l.color} mark={l.mark} />{hasContent(spec.lists?.[t]) ? <button type="button" class="sr-chip-label" title={`Состав списка «${l.label}»`} onClick={() => setOpen(t)}>{l.label}</button> : <span class="sr-chip-text" title={l.label}>{l.label}</span>}
                 <button type="button" class="sr-chip-label" onClick={() => adopt(t)}>В правило</button>
                 <button type="button" aria-label={`Удалить список ${l.label}`} title="Удалить список" onClick={() => drop(t)}><Icon name="x" size={12} /></button></span>
             })}</div>
@@ -715,7 +716,7 @@ function What({ rule, index }: { rule: Obj; index: number }) {
       </Block>
       {!all && <OwnList index={index} rule={rule} />}
       {find && <FindModal svcs={svcs} onSvc={onSvc} toggle={toggle} onClose={() => setFind(false)} />}
-      {info && <SvcInfo s={info} onClose={() => setInfo(null)} />}
+      {open && <ListEditor name={open} onClose={() => setOpen(null)} />}
     </div>
   )
 }
@@ -728,21 +729,6 @@ function SvcTile({ s, on, disabled, onToggle }: { s: Svc; on: boolean; disabled:
       <span class="sr-svc-name">{s.name}{s.qual && <span class="sr-svc-qual"> · {s.qual}</span>}</span>
       <span class="sr-tick" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>
     </button>
-  )
-}
-
-function SvcInfo({ s, onClose }: { s: Svc; onClose: () => void }) {
-  const e = s.entry
-  const dom = (e as unknown as { domains?: string[] })?.domains ?? []
-  return (
-    <Modal title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}><SvcIco color={s.color} mark={s.mark} />{s.name}</span>} onClose={onClose}>
-      <div class="sr-form">
-        <div class="sr-small sr-sec">Источник: {e?.source || '—'} · формат: {e?.format}{e?.count ? ` · записей: ${e.count}` : ''}</div>
-        {dom.length ? <div class="sr-chips">{dom.slice(0, 80).map((d) => <span class="sr-chip sr-mono" key={d}>{d}</span>)}{dom.length > 80 && <span class="sr-more">ещё {dom.length - 80}</span>}</div>
-          : <p class="sr-muted sr-small">Полный состав набора хранится в файле на роутере{e?.present === false ? ' и скачается при применении' : ''}.</p>}
-        {e?.url && <div class="sr-mono sr-muted" style={{ wordBreak: 'break-all' }}>{e.url}</div>}
-      </div>
-    </Modal>
   )
 }
 

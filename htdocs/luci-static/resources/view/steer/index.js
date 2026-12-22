@@ -19,7 +19,7 @@ var methodArgs = {
 	remote_status: [], remote_journal: ['limit'], remote_set: ['enabled', 'label', 'host', 'profile'], remote_pair: [],
 	remote_confirm: ['id', 'sas', 'role', 'days', 'name'], remote_cancel: ['id'], remote_revoke: ['id'],
 	warp_zm_status: [], spec_history: [], spec_history_get: ['id'], warp_zm: ['cmd', 'count', 'repick', 'minutes', 'cfg'],
-	select: ['group', 'member', 'auto'], subs: [], sub_set: ['path', 'every'], sub_refresh: ['path'], fetch_lists: [], engine: ['action']
+	select: ['group', 'member', 'auto'], subs: [], sub_set: ['path', 'every'], sub_refresh: ['path'], fetch_lists: [], lists_source: ['url', 'reset'], list_view: ['name', 'list', 'q', 'limit'], engine: ['action']
 };
 
 // Unbatched calls with a long timeout: they download, install or rebuild.

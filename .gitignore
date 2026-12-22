@@ -2,3 +2,4 @@
 /ui/dist/
 /build/
 /*.bundle
+.context/

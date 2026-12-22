@@ -2,7 +2,22 @@
 import * as fs from 'fs';
 import {decode,fail,local_text,safe_rel,https,MiB} from 'steer_ui.platform';
 import {put,transaction} from 'steer_ui.files';
-const manifest='https://github.com/splify2/splify2-lists/releases/latest/download/lists.json';
+import {edit_paths,edited_lists,materialize} from 'steer_ui.list_edit';
+// Источник каталога можно сменить на свой манифест того же формата (lists.json splify2-lists).
+const default_source='https://github.com/splify2/splify2-lists/releases/latest/download/lists.json', SOURCE='/ui-lists-source.json';
+export function lists_source(p) {
+    const v=decode(local_text(p.base+SOURCE,4096));
+    return https(v?.url) ? v.url : default_source;
+};
+export function set_lists_source(p,a) {
+    const url=type(a?.url)=='string' ? trim(a.url) : null;
+    if (a?.reset===true || url==default_source) { if (fs.lstat(p.base+SOURCE) && !fs.unlink(p.base+SOURCE)) return fail('io','Не удалось сохранить источник списков.'); }
+    else if (url) {
+        if (!https(url)) return fail('invalid_args','Нужна ссылка https:// на манифест lists.json.');
+        if (!put(p.base+SOURCE,sprintf('%J\n',{url}))) return fail('io','Не удалось сохранить источник списков.');
+    }
+    return {ok:true,source:lists_source(p),default_source};
+};
 const groups={video:/youtube|netflix|twitch|tiktok|vimeo/,social:/facebook|instagram|twitter|reddit/,messengers:/telegram|whatsapp|discord|signal|viber/,ai:/openai|chatgpt|anthropic|gemini|claude/,games:/steam|xbox|playstation|blizzard|roblox|riot|games/,cloud:/cloud|amazon|azure|digitalocean/};
 function category(r) {
     if (r.category=='other' || r.category in groups) return r.category;
@@ -29,7 +44,8 @@ function parse(p,m,packaged) {
 }
 export function catalog(p) {
     const path=p.base+'/lists/lists.json';
-    return fs.lstat(path) ? parse(p,decode(local_text(path,8*MiB)),false) : parse(p,p.packaged(),true);
+    const r=fs.lstat(path) ? parse(p,decode(local_text(path,8*MiB)),false) : parse(p,p.packaged(),true);
+    return r.ok ? {...r,source:lists_source(p),default_source} : r;
 };
 export function catalog_domains_path(e) {
     return 'lists/ui-catalog/'+e.file+'.domains.lst';
@@ -53,11 +69,14 @@ export function fetch_lists(p,spec,budget) {
         for (let field in ['srs','domains_file','prefixes_file','url'])
             for (let val in (type(l?.[field])=='array' ? l[field] : [l?.[field]])) if (type(val)=='string') used[val]=true;
     }
+    // Исходники правленых списков обновляются как используемые, собранные файлы — пересобираются ниже.
+    const edits=edited_lists(p,spec);
+    for (let e in edits) for (let field in ['srs','domains_file','prefixes_file']) for (let val in (e.ov.base[field] ?? [])) used[val]=true;
     const referenced=rel=>rel in used || './'+rel in used || p.base+'/'+rel in used;
     let updated=0,result;
     try {
         const row=tx.stage('lists/lists.json');
-        if (!p.download(manifest,row.tmp,deadline-time())) result=fail('download','Не удалось обновить каталог по HTTPS.');
+        if (!p.download(lists_source(p),row.tmp,deadline-time())) result=fail('download','Не удалось обновить каталог по HTTPS.');
         else {
             const m=parse(p,decode(local_text(row.tmp,8*MiB)),false);
             if (!m.ok) result=m;
@@ -89,6 +108,21 @@ export function fetch_lists(p,spec,budget) {
                         }
                         if (changed) updated++;
                     } catch (_) { t.undo(); push(failed,e.id); }
+                    t.clean();
+                }
+                for (let e in edits) {
+                    const t=transaction(p), out=edit_paths(e.name);
+                    try {
+                        const built=materialize(p,e.ov,rel=>p.target(rel),max(1,min(10,deadline-time())));
+                        if (built.error) die('edit');
+                        let changed=false;
+                        for (let part in [[out.domains,built.domains],[out.prefixes,built.prefixes]]) {
+                            const r=t.stage(part[0]);
+                            if (!put(r.tmp,part[1])) die('io');
+                            if (!r.old || p.sha(r.old)!==p.sha(r.tmp)) { t.install(r); changed=true; }
+                        }
+                        if (changed) updated++;
+                    } catch (_) { t.undo(); push(failed,e.name); }
                     t.clean();
                 }
                 result={ok:true,updated,failed};

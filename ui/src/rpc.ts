@@ -94,7 +94,13 @@ export interface AwgStatus {
 export interface Check { id: string; verdict: 'ok' | 'note' | 'warn' | 'fail' | string; what?: string; why?: string }
 export interface Diag { checks: Check[]; warn: number; fail: number }
 export interface CatalogEntry { id: string; name: string; category?: string; file: string; format: 'srs' | 'domains' | 'prefixes'; url?: string; present?: boolean; count?: number; source?: string }
-export interface Catalog { version: string; entries: CatalogEntry[] }
+export interface Catalog { version: string; entries: CatalogEntry[]; source?: string; default_source?: string }
+/** Правки списка (lists/ui-edit/<имя>.json): исходник и что к нему добавлено / из него убрано. */
+export interface ListEdit { base: Obj; add: string[]; remove: string[] }
+export interface ListView {
+  base: Obj; edit: ListEdit | null; missing: string[]; total: { domains: number; prefixes: number }
+  found: number; truncated: boolean; domains: string[]; prefixes: string[]
+}
 export interface DnsUp { name: string; url?: string; proto?: string; via?: string | null; state?: string; ok?: number; fail?: number; last_ms?: number }
 export type PatchOp = { op: 'set'; path: (string | number)[]; value: Json } | { op: 'del'; path: (string | number)[] }
   | { op: 'insert'; path: (string | number)[]; value: Json } | { op: 'move'; path: (string | number)[]; to: number }
@@ -199,6 +205,8 @@ export const rpc = {
   zmMigrateUndo: (backup: string, confirm: boolean) => call<{ backup: string; running: boolean }>('zm_migrate_undo', { backup, confirm }),
   zmMigrateAccess: (method: 'zm_migrate_apply' | 'zm_migrate_undo') => call<{ access: boolean }>('write_access', { method }),
   fetchLists: () => call<{ updated: number; failed: string[] }>('fetch_lists'),
+  listsSource: (a: { url: string } | { reset: true } | Record<string, never>) => call<{ source: string; default_source: string }>('lists_source', a),
+  listView: (name: string, list: Obj, q?: string) => call<ListView>('list_view', { name, list, ...(q ? { q } : {}) }),
   engine: (action: 'start' | 'stop' | 'restart') => call<{ running: boolean }>('engine', { action }),
   nodeSettings: (out: string) => call<{ editable: false } | { editable: true; format: 'xray' | 'uri'; path: string; rev: string; profiles: Obj[] }>('node_settings', { out }),
   /* Узлы подписки выхода-туннеля (бэкенд nodes): без адресов серверов. */
